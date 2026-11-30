@@ -236,6 +236,13 @@ give Status its own tmux server (`libtmux.Server(socket_name="status")` in
 `startStatus.py`) so one session cannot take the other down. The panel keeps
 on/off working while Status is down.
 
+Done on 2026-11-30 at a quiet time: `tmux kill-server`, then, with `DISPLAY=:0`
+so the Status screen reaches the TV, `bash -ic` running `python startROS.py` in
+`~/catkin_ws/src/scr_control` (skipping the launcher's `catkin_make`), then
+`python startStatus.py` in `~/scr.status_display`. Check one process per server,
+port 5000 listening, and on, Sun, Stop, off from the panel. tmux fell from about
+7 GB to 4 MB. COS stays offline while its sensor is in use for other work.
+
 ## Startup and rollback
 
 The client does not install or change OS services. The deployment launcher
