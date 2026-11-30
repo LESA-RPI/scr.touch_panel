@@ -224,6 +224,18 @@ coordinating shared room ownership. Service autostart on the Ubuntu room compute
 is unverified. A restart can interrupt controls and passive/acquisition consumers.
 Keep the panel's own autostart separate from room-server maintenance.
 
+Room computer memory (found 2026-11-30): ROS and Status run in one tmux 1.8
+server. After 31 days it held about 7 GB (RAM plus swap) while its panes held
+under 1 MB of text; it grows during busy output and does not shrink. On 26-27 Nov
+the system ran out of memory and killed shells inside tmux, which stopped the
+Status server, four Status clients and the ROS `cos` node. Restarting Status
+alone does not free that memory. Suggested to the room owner, at a quiet time:
+restart the room computer (or the tmux server) and run `startROS.sh` then
+`startStatus.sh` as usual; plan that restart about every three weeks; optionally
+give Status its own tmux server (`libtmux.Server(socket_name="status")` in
+`startStatus.py`) so one session cannot take the other down. The panel keeps
+on/off working while Status is down.
+
 ## Startup and rollback
 
 The client does not install or change OS services. The deployment launcher
