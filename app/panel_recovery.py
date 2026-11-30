@@ -276,7 +276,8 @@ class PanelRecovery:
             # Confirmed or not, the panel still owns the lights. A failed result
             # ends the helper; a fresh one reads the lights before the next change.
             self.recovery.finish_write(request["request_id"])
-            if state != "completed":
+            if state != "completed" and not (response.get("status_offline") is True
+                                             and response.get("outcome_unknown") is False):
                 self.reconnect_after_exit = True
         elif action == "acquire" and state == "ready":
             if response.get("fixtures") != 10:

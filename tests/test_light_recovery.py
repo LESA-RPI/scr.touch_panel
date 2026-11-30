@@ -619,3 +619,79 @@ def test_observation_main_loop_never_dispatches_a_write_or_restores(
     assert journal[-1]["result"]["preserved"]
     assert journal[-1]["result"]["restored"] is False
     assert calls and all(name in ("get_lights", "get_sources") for name, args in calls)
+
+
+class OfflineProgrammes:
+    """Status refused the connection: no Kill or Run request was delivered."""
+
+    def __init__(self):
+        self.requests = []
+
+    def stop(self):
+        self.requests.append("stop")
+        raise adapter.StatusOffline(adapter.STATUS_OFFLINE)
+
+    def start(self, name):
+        pytest.fail("An offline Status cannot start a programme")
+
+
+def test_status_offline_still_allows_on_off_when_lights_are_steady():
+    room, programmes = Room(), OfflineProgrammes()
+    lights = adapter.Lights(room.call, keep_settings=True, programmes=programmes,
+                            sleep=lambda seconds: None)
+    lights.acquire()
+    result = lights.apply("channels", {"values": list(adapter.PRESETS["Fid"])})
+    assert result["state"] == "completed" and not lights.failed
+    assert programmes.requests == ["stop"] and room.writes == [adapter.PRESETS["Fid"]]
+
+
+def test_status_offline_leaves_changing_lights_alone():
+    room, programmes = Room(), OfflineProgrammes()
+    lights = adapter.Lights(room.call, keep_settings=True, programmes=programmes,
+                            sleep=lambda seconds: None)
+    lights.acquire()
+    original_call, reads = room.call, []
+
+    def call(name, *args):  # A Sun/Circ process still running changes every read.
+        if name == "get_lights":
+            reads.append(True)
+            room.state[min(room.state)] = (len(reads),) * 8
+        return original_call(name, *args)
+
+    lights.call = call
+    with pytest.raises(ValueError, match="offline. Lights are changing"):
+        lights.apply("channels", {"values": list(adapter.PRESETS["Off"])})
+    assert not room.writes
+
+
+def test_status_offline_programme_request_is_reported_without_uncertainty():
+    room, programmes = Room(), OfflineProgrammes()
+    lights = adapter.Lights(room.call, keep_settings=True, programmes=programmes,
+                            sleep=lambda seconds: None)
+    lights.acquire()
+    with pytest.raises(adapter.StatusOffline, match="Lights unchanged"):
+        lights.run_programme("Sun")
+    assert not lights.failed and not room.writes and lights.programme is None
+    stopped = lights.run_programme("Stop")
+    assert stopped["state"] == "completed" and "offline" in stopped["detail"]
+    assert lights.apply("channels", {"values": list(adapter.PRESETS["Off"])})["state"] == "completed"
+
+
+def test_legacy_return_with_status_offline_confirms_steady_lights():
+    room, programmes = Room(), OfflineProgrammes()
+    lights = adapter.Lights(room.call, keep_settings=True, programmes=programmes,
+                            sleep=lambda seconds: None)
+    result = lights.return_legacy()
+    assert result["state"] == "ready" and result["manual_blocked"] is False
+    assert programmes.requests == ["stop"] and not room.writes
+
+
+def test_refused_status_connection_is_recognised_as_offline():
+    import socket as sockets
+    probe = sockets.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()  # Nothing listens here, so the connection is refused.
+    client = adapter.StatusProgrammes("http://127.0.0.1:%d" % port)
+    with pytest.raises(adapter.StatusOffline):
+        client.stop()

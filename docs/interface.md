@@ -52,7 +52,12 @@ Status service supplied by private `SCR_STATUS_URL`/`--status-url` configuration
 HTTP acceptance is not process-running or completion confirmation. Before an
 explicit manual lighting action, the helper requests both programmes stop and
 requires two stable drive snapshots, including after a helper restart and when
-no programme is remembered. Navigation and ownership release do not
+no programme is remembered. If Status refuses the connection (nothing was
+delivered), the same two stable snapshots alone allow the change: Sun/Circ send
+commands every few milliseconds, so a running programme fails them. A refused
+Sun/Circ request returns `failed` with `status_offline: true` and
+`outcome_unknown: false`; the helper stays connected and on/off keeps working.
+Timeouts and other Status errors stay uncertain. Navigation and ownership release do not
 start, stop or restore a programme.
 
 `blind` accepts `name: "lift"`, `"open"` or `"close"` and uses the original

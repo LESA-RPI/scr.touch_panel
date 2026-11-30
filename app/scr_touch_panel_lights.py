@@ -8,6 +8,7 @@ bounded trials restore only exactly reproducible, uniform starting presets.
 from __future__ import print_function
 import argparse
 import ast
+import errno
 import json
 import math
 import os
@@ -39,6 +40,13 @@ GRADIENT = dict(
     (xy, tuple(100 if channel == colour else 0 for channel in range(8)))
     for xy, colour in zip(sorted(COORDINATES), (0, 0, 1, 2, 3, 4, 5, 6, 7, 7))
 )
+
+
+class StatusOffline(ValueError):
+    """Status refused the connection, so no programme request was delivered."""
+
+
+STATUS_OFFLINE = "The room service for Sun and Circ is offline."
 
 
 class StatusProgrammes(object):
@@ -76,7 +84,13 @@ class StatusProgrammes(object):
             signal.alarm(max(1, int(math.ceil(min(5, remaining)))))
         response = None
         try:
-            response = urlopen(request, timeout=5)
+            try:
+                response = urlopen(request, timeout=5)
+            except (IOError, OSError) as error:
+                # Only a refused connection proves nothing was sent; timeouts stay uncertain.
+                if getattr(getattr(error, "reason", error), "errno", None) == errno.ECONNREFUSED:
+                    raise StatusOffline(STATUS_OFFLINE)
+                raise
             body = response.read(4097)
             if response.getcode() != 202 or len(body) > 4096:
                 raise ValueError("Status did not accept the programme request")
@@ -168,7 +182,7 @@ class Lights(object):
         self.observe_only = observe_only
         self.baseline = self.current = None
         self.baseline_name = None
-        self.changed = self.failed = False
+        self.changed = self.failed = self.status_offline = False
         self.programmes, self.sleep = programmes, sleep
         self.programme = None
         self.blinds_connected, self.blinds_failed = blinds_connected, False
@@ -314,7 +328,7 @@ class Lights(object):
                     or self.failed or self.blinds_failed or self.baseline is not None):
                 raise ValueError("Legacy return requires a fresh persistent controller and Status programmes")
             self.can_write()
-            self.programmes.stop()
+            self.request_stop()
             self.sleep(0.25)
             result = self.acquire()
             if result.get("manual_blocked") is not False:
@@ -327,17 +341,31 @@ class Lights(object):
             self.failed = True
             raise
 
+    def request_stop(self):
+        """Ask Status to stop Sun/Circ; return False if Status is offline.
+
+        Sun and Circ send a light command every few milliseconds, so the
+        callers' two matching reads still show that no programme is running.
+        """
+        try:
+            self.programmes.stop()
+            return True
+        except StatusOffline:
+            return False
+
     def stop_programmes(self):
         """Qualify quiescent drive after stop acceptance, without claiming job health."""
         if self.observe_only:
             raise ValueError("Connection checks are read-only")
         self.can_write()
-        self.programmes.stop()
+        self.status_offline = not self.request_stop()
         self.sleep(0.25)
         state = self.read()
         self.sleep(0.25)
         if self.read() != state:
-            raise ValueError("Programme stop accepted but lights are still changing")
+            raise ValueError(STATUS_OFFLINE + " Lights are changing, so they were left alone."
+                             if self.status_offline else
+                             "Programme stop accepted but lights are still changing")
         self.programme = None
         if self.baseline is None:
             self.baseline = state
@@ -352,6 +380,8 @@ class Lights(object):
         try:
             self.stop_programmes()
             if name != "Stop":
+                if self.status_offline:
+                    raise StatusOffline(STATUS_OFFLINE + " Lights unchanged.")
                 self.can_write()
                 self.changed = True
                 self.current = None
@@ -359,12 +389,17 @@ class Lights(object):
                 self.programme = name
             result = {
                 "state": "completed",
-                "detail": ("Programme stop accepted; drive settings stable."
+                "detail": (STATUS_OFFLINE + " Lights are steady, so no programme is running."
+                           if self.status_offline else
+                           "Programme stop accepted; drive settings stable."
                            if name == "Stop" else name + " start request accepted; running status unavailable."),
                 "manual_blocked": name != "Stop",
             }
             result.update(self.capabilities())
             return result
+        except StatusOffline:
+            # Nothing was delivered and the lights were read steady: nothing is uncertain.
+            raise
         except Exception:
             self.failed = True
             raise
@@ -787,10 +822,12 @@ def main():
                         "detail": str(error),
                         "outcome_unknown": lights.failed or lights.blinds_failed,
                         "stable": False,
+                        "status_offline": isinstance(error, StatusOffline),
                     },
                 )
-                if action == "acquire" and not lights.failed:
-                    continue  # Status Stop remains usable when read-only acquisition fails.
+                if action in ("acquire", "programme") and not lights.failed:
+                    # Nothing was sent: a refused Sun/Circ request leaves on/off usable.
+                    continue
                 break
     finally:
         deadline[0] = clock() + 30

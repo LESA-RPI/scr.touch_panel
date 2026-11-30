@@ -253,6 +253,9 @@ of Git. Only the fixed original `sun`/`circ` Run/Kill requests are admitted.
 Omitting it leaves programme controls unavailable while ordinary lighting remains
 usable. Automatic return from Legacy also requires this existing programme service
 to stop Sun/Circ; without it, lighting stays uncertain with Check connection available.
+If the configured Status service is down (connection refused), on/off, scenes and
+Legacy return still work when two reads show the lights steady; Sun/Circ show
+"the room service is offline". Ask the room owner to restart Status.
 Capability advertisement identifies configured services, not their health;
 qualify request acceptance and stable readback before a live change.
 Legacy and the light adapter use independent interpreter settings. The launcher

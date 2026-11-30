@@ -507,3 +507,18 @@ def test_full_helper_pipe_fails_closed_without_blocking(recoverable):
             assert LightingRecovery(recoverable.recovery.path).public()["write_blocked"]
         finally:
             os.close(read_fd)
+
+
+def test_offline_status_keeps_the_helper_and_explains_sun_and_circ(recoverable, monkeypatch):
+    worker = live_helper(recoverable)
+    starts = []
+    monkeypatch.setattr(recoverable, "start_worker", lambda **kwargs: starts.append(kwargs))
+    assert recoverable.request("programme", {"name": "Sun"})
+    monkeypatch.setattr(panel.select, "select", lambda *unused: ([], [], []))
+    recoverable.worker_buffer = json.dumps({"version": 1, "request_id": recoverable.pending["request_id"],
+        "state": "failed", "detail": "The room service for Sun and Circ is offline. Lights unchanged.",
+        "outcome_unknown": False, "stable": False, "status_offline": True}) + "\n"
+    REAL_POLL_WORKER(recoverable)
+    assert recoverable.light_state == "ready" and not getattr(recoverable, "reconnect_after_exit", False)
+    assert recoverable.worker is worker and starts == []
+    assert recoverable.recovery.state["status"] == "normal"

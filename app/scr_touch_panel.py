@@ -2309,6 +2309,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                 action = completed_request["action"]
                 self.emit("light_result", result=response)
                 state = response["state"]
+                # Status refused a Sun/Circ request: nothing was sent and the helper stays.
+                status_offline = (state == "failed" and response.get("status_offline") is True
+                                  and response.get("outcome_unknown") is False)
                 self.adapter_metadata(response)
                 self.confirmed_intent = (
                     (action, completed_request["arguments"])
@@ -2319,9 +2322,11 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                     "completed": "ready",
                     "released": "disconnected",
                     "checked": "failed" if self.ownership_blocked() else "ready",
-                }.get(state, state)
+                }.get(state, "ready" if status_offline else state)
                 detail = response.get("detail", "Lighting ready.")
-                if state == "failed":
+                if status_offline:
+                    detail = "Sun and Circ are unavailable: the room service is offline. On, off and scenes still work."
+                elif state == "failed":
                     # Full exception text remains in the emitted result/receipt.
                     # Keep the touch feedback bounded, even for verbose ROS errors.
                     detail = "That change could not be confirmed." if action in ("cct", "channels", "gradient", "programme", "blind") else "Lighting could not be read."
@@ -2362,7 +2367,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                 self.lighting_feedback(detail)
                 if hasattr(self, "recovery"):
                     self.recovery_result(completed_request, response)
-                self.status_text.set("" if state in ("ready", "completed", "checked") else detail)
+                self.status_text.set("" if state in ("ready", "completed", "checked") or status_offline else detail)
                 if action == "release":
                     self.release_confirmed = state == "released" and (
                         response.get("preserved") is True
@@ -2384,7 +2389,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                         )
                 elif self.release_target and state != "failed":
                     self.request("release")
-                elif state == "failed":
+                elif state == "failed" and not status_offline:
                     self.release_target = None
                     self.cancel_intent()
                     self.status_text.set(detail + (" " + RECONNECTING if getattr(self, "reconnect_after_exit", False) else " Press Check connection to try again."))
