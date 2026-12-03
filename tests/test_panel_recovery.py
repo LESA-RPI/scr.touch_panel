@@ -503,8 +503,12 @@ def test_full_helper_pipe_fails_closed_without_blocking(recoverable):
             worker.stdin = pipe
             assert not recoverable.request("channels", {"values": [0] * 8})
             assert recoverable.pending is None
-            assert recoverable.recovery_snapshot()["needs_staff"]
-            assert LightingRecovery(recoverable.recovery.path).public()["write_blocked"]
+            assert recoverable.light_state == "failed"
+            # Same lost-write policy as a broken pipe: no staff call, a fresh read first.
+            assert recoverable.recovery.state["status"] == "normal"
+            assert not recoverable.recovery_snapshot()["needs_staff"]
+            assert recoverable.reconnect_after_exit
+            assert recoverable.worker is worker
         finally:
             os.close(read_fd)
 

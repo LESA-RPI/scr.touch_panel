@@ -4,6 +4,8 @@ from types import SimpleNamespace
 from io import BytesIO, StringIO
 import json
 import datetime
+import os
+import stat
 import threading
 
 import pytest
@@ -1080,8 +1082,9 @@ def test_journal_failures_never_acknowledge_unsaved_power_requests(
     for kind in ("persist", "output-only", "mirror"):
         path = None if kind == "output-only" else str(tmp_path / (kind + ".jsonl"))
 
-        def fsync(unused):
-            if kind == "persist":
+        def fsync(descriptor):
+            # Fail the event's own sync, not the writer's startup directory sync.
+            if kind == "persist" and not stat.S_ISDIR(os.fstat(descriptor).st_mode):
                 raise OSError("Injected persistence failure")
 
         monkeypatch.setattr(event_journal.os, "fsync", fsync)
