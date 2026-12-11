@@ -695,3 +695,104 @@ def test_refused_status_connection_is_recognised_as_offline():
     client = adapter.StatusProgrammes("http://127.0.0.1:%d" % port)
     with pytest.raises(adapter.StatusOffline):
         client.stop()
+
+
+class SilentRoom(Room):
+    """Light 2,0 is off the network: the room service answers `sources: []` for it."""
+
+    def __init__(self, silent=((2, 0),)):
+        super().__init__()
+        self.silent = set(silent)
+
+    def call(self, name, *args):
+        if name == "get_sources" and tuple(args) in self.silent:
+            return SimpleNamespace(sources=[])
+        if name == "sources":
+            assert tuple(args[8:]) not in self.silent, "A silent light must not be written"
+            self.writes.append(tuple(args))
+            self.state[tuple(args[8:])] = adapter.setter_words(args[:8])
+            return SimpleNamespace(cmdstr=str(list(args[:8])))
+        return super().call(name, *args)
+
+
+def persistent(room, programmes=None):
+    return adapter.Lights(room.call, keep_settings=True,
+                          programmes=programmes or LegacyProgrammes(),
+                          sleep=lambda seconds: None)
+
+
+def test_one_silent_light_still_returns_from_legacy_and_names_it():
+    room = SilentRoom()
+    lights = persistent(room)
+    result = lights.return_legacy()
+    assert result["state"] == "ready" and result["manual_blocked"] is False
+    assert result["fixtures"] == 10 and result["silent"] == [[2, 0]]
+    assert len(result["fixture_words"]) == 9 and not room.writes
+
+
+def test_one_silent_light_still_allows_on_off_confirmed_on_the_rest():
+    room = SilentRoom()
+    lights = persistent(room)
+    lights.acquire()
+    result = lights.apply("channels", {"values": list(adapter.PRESETS["Off"])})
+    assert result["state"] == "completed" and result["silent"] == [[2, 0]]
+    assert not lights.failed and room.writes == [adapter.PRESETS["Off"]]
+
+
+def test_gradient_skips_a_silent_light():
+    room = SilentRoom()
+    lights = persistent(room)
+    lights.gradient_connected = True
+    lights.acquire()
+    result = lights.apply_gradient()
+    assert result["state"] == "completed" and len(room.writes) == 9
+    assert all(tuple(write[8:]) != (2, 0) for write in room.writes)
+
+
+def test_three_silent_lights_fail_the_read():
+    room = SilentRoom(silent=((0, 0), (2, 0), (5, 2)))
+    with pytest.raises(ValueError, match="3 of 10 lights are not answering"):
+        persistent(room).acquire()
+
+
+def test_a_light_answering_only_one_read_is_named_not_called_a_scene_change():
+    room, answers = SilentRoom(silent=()), []
+    original = room.call
+
+    def call(name, *args):
+        if name == "get_sources" and tuple(args) == (2, 0):
+            answers.append(True)
+            if len(answers) > 1:
+                return SimpleNamespace(sources=[])
+        return original(name, *args)
+
+    room.call = call
+    result = observer(room).check()
+    assert result["state"] == "failed" and result["detail"] == adapter.FLAPPING
+
+
+def test_a_hanging_light_is_named_and_still_uncertain():
+    room = Room()
+    original = room.call
+
+    def call(name, *args):
+        if name == "get_sources" and tuple(args) == (2, 0):
+            raise RuntimeError("Lighting service deadline expired; outcome may be unknown")
+        return original(name, *args)
+
+    lights = adapter.Lights(call, keep_settings=True, programmes=LegacyProgrammes(),
+                            sleep=lambda seconds: None)
+    with pytest.raises(RuntimeError):
+        lights.check()
+    assert lights.reading == (2, 0) and lights.failed
+
+
+def test_light_problem_wording():
+    from panel_common import light_problem
+    assert light_problem({"state": "ready", "silent": [[2, 0]]}) == (
+        "9 of 10 lights answer; light 2,0 is not answering. Check its power and network cable.")
+    assert light_problem({"state": "failed", "fixture": [2, 0], "silent": []}) == (
+        "Light 2,0 did not answer. Check its power and network cable.")
+    assert light_problem({"state": "ready", "silent": []}, "old") == ""
+    assert light_problem({"state": "failed"}, "old") == "old"
+    assert light_problem({"state": "ready", "silent": [["x", 0]]}) == ""

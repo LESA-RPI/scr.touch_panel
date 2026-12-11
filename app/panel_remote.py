@@ -49,6 +49,7 @@ def snapshot(panel):
             "intensity": panel.intensity.get(),
             "channels": [v.get() for v in panel.channel_values],
             "message": panel.light_message.replace(" input / level ", " · level "),
+            "problem": getattr(panel, "light_problem", ""),
             "recent": panel.confirmed_light.replace(" input / level ", " · level "),
             "confirmed_age_s": (
                 None

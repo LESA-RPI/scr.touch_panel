@@ -60,6 +60,15 @@ Sun/Circ request returns `failed` with `status_offline: true` and
 Timeouts and other Status errors stay uncertain. Navigation and ownership release do not
 start, stop or restore a programme.
 
+A light that answers `get_sources` with an empty list is off the network. Reads,
+stability checks and readback then cover the answering lights only, and every
+reply lists the silent ones as `silent: [[x, y], ...]`; Gradient skips them. More
+than two silent lights, or a light that answers one read and not the next, fails
+the read. A light that hangs or answers malformed values still fails it and
+stays uncertain; that failure names the light as `fixture: [x, y]`. The panel
+and website show which light to check. The room light service connects to lights
+only when it starts, so a light that comes back needs that service restarted.
+
 `blind` accepts `name: "lift"`, `"open"` or `"close"` and uses the original
 whole-room service sequence. Lift requests lift 100; Open requests tilt 50;
 Close requests tilt 100 followed after two seconds by lift 0. Returned values

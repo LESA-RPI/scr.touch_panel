@@ -72,6 +72,10 @@ class PanelRecovery:
             result.update(status="offline", title="Lighting connection unavailable", detail="Check the connection without changing the lights.")
         if self.pending and self.pending.get("action") == "check":
             result.update(status="checking", title="Checking lighting", detail="Reading settings safely.", can_check=False)
+        problem = getattr(self, "light_problem", "")
+        if problem and result["status"] in ("uncertain", "offline"):
+            # Say which light is out before asking for another check.
+            result["detail"] = problem + " " + result["detail"]
         result["can_check"] = bool(result["can_check"] and self.args.live_lights and not self.pending and not self.queued_intent and not self.power_busy() and not self.release_target and not self.closing and (ignore_touch or not self.press_active) and self.mode != "original" and not self.legacy_alive() and getattr(self, "legacy_stopping_at", None) is None)
         if self.worker and (not getattr(self, "worker_ready", False) or self.worker.stdin.closed or self.worker.poll() is not None):
             result["can_check"] = False

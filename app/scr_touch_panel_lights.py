@@ -36,6 +36,9 @@ COORDINATES = {
     (5, 0),
     (5, 2),
 }
+# A fixture that answers with an empty reading is off the network: the room
+# keeps working on the rest, but never on fewer than eight confirmed lights.
+MAX_SILENT = 2
 GRADIENT = dict(
     (xy, tuple(100 if channel == colour else 0 for channel in range(8)))
     for xy, colour in zip(sorted(COORDINATES), (0, 0, 1, 2, 3, 4, 5, 6, 7, 7))
@@ -47,6 +50,7 @@ class StatusOffline(ValueError):
 
 
 STATUS_OFFLINE = "The room service for Sun and Circ is offline."
+FLAPPING = "A light answered one read and not the next; check its power and network cable."
 
 
 class StatusProgrammes(object):
@@ -187,6 +191,9 @@ class Lights(object):
         self.programme = None
         self.blinds_connected, self.blinds_failed = blinds_connected, False
         self.gradient_connected = gradient_connected
+        # Lights that answered the last read with nothing, and the light being
+        # read when a read failed (named in the failure, then cleared).
+        self.silent, self.reading = (), None
 
     def capabilities(self):
         return {
@@ -200,6 +207,7 @@ class Lights(object):
             "manual_blocked": (self.observe_only or self.failed or self.blinds_failed
                                or self.programme is not None or self.baseline is None),
             "observation_only": self.observe_only,
+            "silent": [list(xy) for xy in self.silent],
         }
 
     def coordinates(self):
@@ -212,10 +220,24 @@ class Lights(object):
         return sorted(coords)
 
     def read(self):
-        return dict(
-            (xy, words(list(self.call("get_sources", *xy).sources)))
-            for xy in self.coordinates()
-        )
+        """Read every light; an empty answer means that light is off the network.
+
+        A hang or a malformed answer still fails the whole read, naming the light.
+        """
+        state, silent = {}, []
+        for xy in self.coordinates():
+            self.reading = xy
+            values = list(self.call("get_sources", *xy).sources)
+            if values:
+                state[xy] = words(values)
+            else:
+                silent.append(xy)
+        self.reading = None
+        if len(silent) > MAX_SILENT:
+            raise ValueError("%d of 10 lights are not answering; check the room light network."
+                             % len(silent))
+        self.silent = tuple(silent)
+        return state
 
     def acquire(self):
         if self.observe_only:
@@ -229,10 +251,12 @@ class Lights(object):
             if not self.keep_settings:
                 raise
             name = None
-        if self.read() != state:
+        again = self.read()
+        if again != state:
             if self.keep_settings:
                 result = {"state": "ready", "baseline": None, "fixtures": 10,
-                          "detail": "Lights are changing. Stop the programme before manual control."}
+                          "detail": (FLAPPING if set(again) != set(state) else
+                                     "Lights are changing. Stop the programme before manual control.")}
                 result.update(self.capabilities())
                 return result
             raise ValueError("Light settings are changing; live controls stay off")
@@ -277,6 +301,7 @@ class Lights(object):
                 self.failed = True
             raise
         stable = first == state
+        flapping = set(first) != set(state)
         # Bounded trials must keep their own state so they can restore it.
         # Room control simply adopts what the lights show now.
         external_change = (not self.observe_only and not self.keep_settings
@@ -301,7 +326,8 @@ class Lights(object):
             "power": "on" if any(any(values) for values in state.values()) else "off",
             "ownership_verified": False,
             "outcome_unknown": self.failed or self.blinds_failed,
-            "detail": ("Light settings are changing; connection is not confirmed."
+            "detail": (FLAPPING if flapping else
+                       "Light settings are changing; connection is not confirmed."
                        if not stable else
                        "Another controller changed the lights; control remains blocked."
                        if external_change else
@@ -309,10 +335,10 @@ class Lights(object):
                        if blocked else
                        "Current settings read twice on 10 lights."),
         }
-        uniform = list(state.values())[0]
+        uniform = list(state.values())[0]  # read() guarantees at least eight lights
         if all(values == uniform for values in state.values()):
             result["words"] = list(uniform)
-        if state == dict((xy, setter_words(values)) for xy, values in GRADIENT.items()):
+        if state == dict((xy, setter_words(GRADIENT[xy])) for xy in state):
             result["scene"] = "Gradient"
         result.update(self.capabilities())
         return result
@@ -416,10 +442,13 @@ class Lights(object):
             self.can_write()
             self.changed = True
             self.current = None
-            for xy, values in sorted(GRADIENT.items()):
+            # A silent light can block a per-light write, so leave it out.
+            targets = dict((xy, values) for xy, values in GRADIENT.items()
+                           if xy not in self.silent)
+            for xy, values in sorted(targets.items()):
                 self.can_write()
                 self.call("sources", *(list(values) + list(xy)))
-            expected = dict((xy, setter_words(values)) for xy, values in GRADIENT.items())
+            expected = dict((xy, setter_words(values)) for xy, values in targets.items())
             actual = self.read()
             if actual != expected:
                 raise ValueError("Gradient fixture drive readback differs from the command")
@@ -823,8 +852,11 @@ def main():
                         "outcome_unknown": lights.failed or lights.blinds_failed,
                         "stable": False,
                         "status_offline": isinstance(error, StatusOffline),
+                        # The light being read when it hung or answered badly.
+                        "fixture": list(lights.reading) if lights.reading else None,
                     },
                 )
+                lights.reading = None
                 if action in ("acquire", "programme") and not lights.failed:
                     # Nothing was sent: a refused Sun/Circ request leaves on/off usable.
                     continue

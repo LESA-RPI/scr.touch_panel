@@ -107,6 +107,14 @@ reads after an uncertain handoff. Success keeps current settings and restores
 Ready; failure leaves the button available. Staff can inspect the deployed version,
 current owner and private receipts if the connection remains unavailable.
 
+If the panel says a light is not answering (for example "light 2,0"), the other
+lights keep working. Check that light's power and network cable. The room light
+service only connects to lights when it starts, so once the light is back, the
+light service on the room computer needs a restart at a quiet time before the
+panel can use it again. Found on 2026-12-11: light 2,0 dropped off the network; before this change the panel then refused every
+light change and Check connection could not clear it. The same pattern appears
+on 26 and 31 Oct and 5 Nov.
+
 Never restart ROS/Status, delete ownership state or retry an uncertain setter to
 clear a block. Record deployment/recovery results in the private `.local/README.md`.
 
@@ -242,6 +250,11 @@ so the Status screen reaches the TV, `bash -ic` running `python startROS.py` in
 `python startStatus.py` in `~/scr.status_display`. Check one process per server,
 port 5000 listening, and on, Sun, Stop, off from the panel. tmux fell from about
 7 GB to 4 MB. COS stays offline while its sensor is in use for other work.
+
+Checked 2026-12-11 (day 11 after that restart): tmux about 1.2 GB and the Status
+server (`Status_v4.py`) about 1.8 GB, together about 3 GB of the computer's 8 GB.
+Both grow by roughly 250 MB a day, so plan the restart about every two weeks,
+not three, until the cause is fixed.
 
 ## Startup and rollback
 

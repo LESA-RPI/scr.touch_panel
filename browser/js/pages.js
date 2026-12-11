@@ -26,7 +26,7 @@ export function status() {
   if (lights.state === 'connecting') return { key: 'busy', label: 'Connecting…', detail: 'The panel is reading the lights. Controls appear in a moment.' };
   if (recovery.write_blocked || lights.state === 'failed') return { key: 'warn', label: 'Check needed', detail: recovery.detail || 'A change could not be confirmed. Press Check connection to confirm current settings.' };
   if (lights.state === 'disconnected') return { key: 'warn', label: 'Lighting offline', detail: 'The panel cannot reach the lighting service. Check connection tries again without changing anything.' };
-  if (s.can_control) return { key: 'ready', label: 'Ready', detail: 'Lighting controls work on the panel and here.' };
+  if (s.can_control) return { key: 'ready', label: 'Ready', detail: lights.problem ? `Lighting controls work. ${lights.problem}` : 'Lighting controls work on the panel and here.' };
   return { key: 'warn', label: 'Not ready', detail: recovery.detail || 'Lighting controls are paused.' };
 }
 

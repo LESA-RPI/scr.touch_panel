@@ -184,6 +184,28 @@ def confirmation_age(now, confirmed_at):
     return "%d d ago" % (seconds // 86400)
 
 
+def light_problem(response, previous=""):
+    """Name the light behind a fixture problem, in words a room user can act on."""
+    def position(value):
+        if (isinstance(value, list) and len(value) == 2
+                and all(type(v) is int and 0 <= v <= 9 for v in value)):
+            return "light %d,%d" % tuple(value)
+        return None
+
+    fixture = position(response.get("fixture")) if response.get("state") == "failed" else None
+    if fixture:
+        return fixture.capitalize() + " did not answer. Check its power and network cable."
+    silent = response.get("silent")
+    if not isinstance(silent, list):
+        return previous
+    names = [position(value) for value in silent[:10]]
+    if not names or None in names:
+        return ""
+    return "%d of 10 lights answer; %s %s not answering. Check %s power and network cable." % (
+        10 - len(names), " and ".join(names), "is" if len(names) == 1 else "are",
+        "its" if len(names) == 1 else "their")
+
+
 def confirmed_power(response):
     """Describe confirmed drive readback, never optical or continuously live state."""
     if response.get("state") == "completed" and response.get("scene") == "Gradient" and response.get("fixtures") == 10:

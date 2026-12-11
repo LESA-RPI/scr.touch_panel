@@ -62,6 +62,7 @@ from panel_common import (
     confirmation_age,
     confirmed_power,
     confirmed_scene,
+    light_problem,
     health,
     light_selection,
     monotonic,
@@ -366,7 +367,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         return label
 
     def lighting_feedback(self, message):
-        self.light_message = message
+        problem = getattr(self, "light_problem", "")
+        self.light_message = message + (" " + problem if problem else "")
         self.refresh_confirmation_age()
 
     def refresh_confirmation_age(self):
@@ -1227,6 +1229,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.light_capabilities = response.get("capabilities", getattr(self, "light_capabilities", {}))
         self.blinds_connected = response.get("blinds_connected", previous) is True
         self.programme = response.get("programme", getattr(self, "programme", None))
+        self.light_problem = light_problem(response, getattr(self, "light_problem", ""))
         if previous != self.blinds_connected and getattr(self, "advanced_page", None) == "screen":
             self.rebuild_advanced_detail()
 
