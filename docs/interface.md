@@ -76,7 +76,7 @@ one dedicated key whose `authorized_keys` entry forces that script (`command=`,
 `no-pty`, no forwarding), so only its fixed verbs exist. Every output line is one
 JSON object; the last has `result`.
 
-- `status` (read-only, every 5 minutes): `lights_answering`, `lights_missing`,
+- `status` (read-only, every 5 minutes): `lights_answering`, `lights_missing` (count),
   `light_service`, `ros_master`, `status_service`, `programme_running`, `memory`
   (`available_mb`, `swap_used_mb`, `tmux_mb`, `status_mb`), `power` (inlet `watts`,
   on/off for the Lights, TOF sensors and HVAC outlets) and `uptime_days`.
@@ -346,3 +346,11 @@ values and pure helpers. Preset mixtures remain in `app/scr_touch_panel_lights.p
 shared control metadata and the browser export derive their available scene IDs
 from those mixtures. `browser/room-content.json` is generated fallback data and is
 checked against its exporter in tests, including the plain About version.
+
+The script reads light addresses from the light service's own configuration and
+the power strip address from the existing power client, so no address is kept in
+this repository. It ignores a dropped connection (SIGHUP, closed pipe) so a restart
+always finishes. The panel waits 5 minutes after an unanswered status before
+asking again and then shows only "Room computer: Not reachable". A scene is put
+back only by the check that follows a restart within 2 minutes; Restart lights is
+also on Room services for staff.

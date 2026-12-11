@@ -128,3 +128,14 @@ def test_room_script_refuses_anything_but_its_fixed_verbs(verb, monkeypatch, cap
     monkeypatch.setattr(sys, "argv", ["room_action.py"])
     assert module.main() == 2
     assert json.loads(capsys.readouterr().out)["result"] == "refused"
+
+
+def test_unreachable_room_computer_backs_off_and_says_so(key):
+    popen, calls = scripted([], exit_code=255)
+    actions = RoomActions("room@host", key, popen=popen)
+    actions.status = dict(STATUS)  # an older good reply must not be shown as current
+    actions.start("status")
+    finish(actions)
+    assert not actions.due(), "no ssh retry on every tick"
+    assert actions.rows() == [{"name": "Room computer", "state": "missing",
+                               "text": "Not reachable · lighting may still work"}]

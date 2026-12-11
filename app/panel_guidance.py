@@ -8,6 +8,7 @@ from command_reference import command_tokens
 from help_reference import reference
 import sys
 import tkinter as tk
+from time import monotonic
 
 
 class PanelGuidance:
@@ -251,6 +252,10 @@ class PanelGuidance:
         self.diagnostics_check = self.button(row, "Check now", self.check_room_diagnostics)
         self.diagnostics_check.config(font=(self.font_family, 17), pady=10)
         self.diagnostics_check.pack(side="right")
+        self.diagnostics_restart = self.button(row, "Restart lights", self.restart_lights_pressed)
+        self.diagnostics_restart.config(font=(self.font_family, 17), pady=10)
+        if self.room_actions.configured and self.args.live_lights:
+            self.diagnostics_restart.pack(side="right", padx=(0, 10))
         self.diagnostics_rows = tk.Frame(
             self.body, bg=self.bg, highlightthickness=1, highlightbackground=self.border
         )
@@ -265,11 +270,27 @@ class PanelGuidance:
 
     def check_room_diagnostics(self):
         self.refresh_status()
+        self.room_actions.start("status")
         self.update_room_diagnostics()
 
     def update_room_diagnostics(self):
         data = self.room_diagnostics()
         detail = ("Checking now. " if data["checking"] else "") + data["detail"]
+        actions = self.room_actions
+        armed = getattr(self, "restart_armed_at", None)
+        if actions.running == "restart-lights":
+            detail = "Restarting lights: " + (actions.progress or "working on the room computer.")
+        elif armed is not None and monotonic() - armed <= 10:
+            detail = self.RESTART_EXPLAINED
+        elif actions.result and actions.result.get("verb") == "restart-lights":
+            detail = "Last restart: " + actions.result.get("detail", actions.result.get("result", ""))
+        restart = self.diagnostics_restart
+        text = ("Restarting…" if actions.running == "restart-lights"
+                else "Tap again to restart" if armed is not None and monotonic() - armed <= 10
+                else "Restart lights")
+        style = "disabled" if actions.running else "normal"
+        if restart.cget("text") != text or restart.cget("state") != style:
+            restart.config(text=text, state=style)
         age = data["age_s"]
         if age is None:
             observed = "No successful service check yet."
@@ -300,8 +321,8 @@ class PanelGuidance:
                 )
             for name, status, text in entries:
                 row = tk.Frame(self.diagnostics_rows, bg=self.bg)
-                row.pack(fill="x", padx=18, pady=10)
-                self.label(row, name, 19).pack(side="left")
+                row.pack(fill="x", padx=18, pady=5)
+                self.label(row, name, 17).pack(side="left")
                 result = self.label(row, text or ("Listed" if status == "listed" else "Missing"), 17)
                 result.config(fg=self.good if status == "listed" else self.warning)
                 result.pack(side="right")

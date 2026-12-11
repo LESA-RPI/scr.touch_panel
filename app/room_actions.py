@@ -21,7 +21,8 @@ class RoomActions:
         self.buffer = ""
         self.started = 0.0
         self.status = None        # last good status reply
-        self.status_at = None     # clock() of that reply
+        self.status_at = None     # clock() of the last status attempt
+        self.reachable = None     # did the last status attempt answer?
         self.progress = ""        # latest step text of a running action
         self.result = None        # last finished action's result line
 
@@ -92,14 +93,18 @@ class RoomActions:
                         else "The room computer took too long to answer."}
         finished["verb"] = verb
         if verb == "status":
-            if finished.get("result") == "status":
-                self.status, self.status_at = finished, self.clock()
+            self.status_at, self.reachable = self.clock(), finished.get("result") == "status"
+            if self.reachable:
+                self.status = finished
         else:
             self.result, self.progress = finished, ""
         return finished
 
     def rows(self):
         """Plain-language Room services rows from the last status reply."""
+        if self.reachable is False:
+            return [{"name": "Room computer", "state": "missing",
+                     "text": "Not reachable · lighting may still work"}]
         status = self.status
         if not status:
             return []

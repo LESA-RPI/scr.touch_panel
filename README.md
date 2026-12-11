@@ -141,7 +141,14 @@ idle choices, not light settings or recording state.
 
 **Check connection** reads current settings without changing
 them or repeating a command. If a change cannot be confirmed, the panel reads the
-lights again and controls return; press the control again if needed. **Room tools → System & help** provides guidance. **Website offline** means
+lights again and controls return; press the control again if needed.
+If a light is not answering or Check connection does not help, press **Restart
+lights** on the panel and tap it again to confirm. It restarts the room light
+service; if a light is off the network, all lights go dark for about a minute
+while the power strip switches them off and on. The last scene comes back
+afterwards. It is also under **System & help → Room services**, which shows the
+lights, light service, Sun/Circ, room computer memory and power strip.
+**Room tools → System & help** provides guidance. **Website offline** means
 the page cannot reach the panel; it reconnects automatically.
 Opening guide pages operates no devices; its labelled scene buttons are explicit
 room actions. A two-second stationary

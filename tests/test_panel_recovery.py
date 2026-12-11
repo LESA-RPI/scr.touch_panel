@@ -526,3 +526,91 @@ def test_offline_status_keeps_the_helper_and_explains_sun_and_circ(recoverable, 
     assert recoverable.light_state == "ready" and not getattr(recoverable, "reconnect_after_exit", False)
     assert recoverable.worker is worker and starts == []
     assert recoverable.recovery.state["status"] == "normal"
+
+
+def room_computer(tmp_path, restart_reply):
+    """Real RoomActions whose ssh prints scripted replies, chosen by verb."""
+    from room_actions import RoomActions
+    key = tmp_path / "scr_room_action"
+    key.write_text("test key")
+    replies = {"status": {"result": "status", "lights_answering": 10, "light_service": True},
+               "restart-lights": restart_reply}
+    sent = []
+
+    def popen(command, **kwargs):
+        sent.append(command[-1])
+        read, write = os.pipe()
+        os.write(write, (json.dumps(replies[command[-1]]) + "\n").encode())
+        os.close(write)
+        return SimpleNamespace(stdout=os.fdopen(read, "rb"), poll=lambda: 0, wait=lambda: 0,
+                               kill=lambda: None)
+    return RoomActions("room@host", str(key), popen=popen), sent
+
+
+def finish_room_action(view):
+    import time
+    for unused in range(200):
+        if view.room_actions.running is None:
+            return
+        view.poll_room_actions()
+        time.sleep(0.02)
+    pytest.fail("Room action did not finish")
+
+
+def test_restart_lights_needs_two_taps_then_checks_and_restores_the_scene(recoverable, tmp_path, monkeypatch):
+    view = recoverable
+    view.room_actions, sent = room_computer(
+        tmp_path, {"result": "done", "detail": "Lights restarted; all 10 answer."})
+    view.room_actions.status_at = panel.monotonic()  # no background status during this test
+    worker = live_helper(view)
+    view.confirmed_scene = "Fid"
+    view.light_problem = "9 of 10 lights answer; light 2,0 is not answering."
+    assert view.restart_lights_available()
+    view.restart_lights_pressed()
+    assert sent == [] and view.restart_armed_at is not None, "first tap only explains"
+    view.restart_lights_pressed()
+    assert sent == ["restart-lights"]
+    snapshot = view.recovery_snapshot()
+    assert snapshot["status"] == "restarting" and snapshot["write_blocked"]
+    assert view.restart_lights_blocker() == "The room computer is busy. Try again in a moment."
+    finish_room_action(view)
+    assert ("room_action_result" in [event for event, unused in view.events])
+    requests = [json.loads(line) for line in worker.stdin.getvalue().splitlines()]
+    assert [item["action"] for item in requests] == ["check"]
+    applied = []
+    monkeypatch.setattr(view, "preset", applied.append)
+    view.recovery_result(view.pending, {"state": "checked", "stable": True})
+    view.pending = None
+    for scheduled in view.scheduled:
+        scheduled[-1]()
+    assert applied == ["Fid"]
+    assert view.restore_after_restart is None
+
+
+@pytest.mark.parametrize("reply", [
+    {"result": "refused", "detail": "Sun/Circ is running. Press Stop first."},
+    {"result": "failed", "detail": "The light service did not stop. Lights unchanged."},
+])
+def test_refused_or_failed_restart_explains_and_changes_nothing(recoverable, tmp_path, reply):
+    view = recoverable
+    view.room_actions, sent = room_computer(tmp_path, reply)
+    view.room_actions.status_at = panel.monotonic()
+    worker = live_helper(view)
+    view.confirmed_scene = "Fid"
+    view.light_problem = "light 2,0 is not answering."
+    view.restart_lights_pressed()
+    view.restart_lights_pressed()
+    finish_room_action(view)
+    assert reply["detail"] in view.messages
+    assert worker.stdin.getvalue() == b"", "no light request after a refused restart"
+    assert view.restore_after_restart is None
+
+
+def test_restart_is_refused_on_the_panel_while_a_programme_runs(recoverable, tmp_path):
+    view = recoverable
+    view.room_actions, sent = room_computer(tmp_path, {"result": "done"})
+    live_helper(view)
+    view.programme = "Sun"
+    view.restart_lights_pressed()
+    view.restart_lights_pressed()
+    assert sent == [] and "Press Stop on Sun/Circ first." in view.messages

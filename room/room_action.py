@@ -19,6 +19,7 @@ import fcntl
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -30,9 +31,10 @@ except ImportError:  # Python 2.7
 
 HOME = os.path.expanduser("~")
 STATE = os.path.join(HOME, ".cache", "scr-panel-recovery")
-LIGHTS = ["192.168.0.%d" % n for n in range(111, 121)]
+# Addresses come from the room's own files, so none are kept in this repository.
+LIGHT_CONF = HOME + "/catkin_ws/src/scr_control/scripts/lights/SCR_OctaLight_conf.txt"
+POWER_CLIENT = HOME + "/scr.status_display/Clients/Power_Client.py"
 COORDINATES = ["0 0", "0 2", "1 1", "2 0", "2 2", "3 0", "3 2", "4 1", "5 0", "5 2"]
-PDU = ("192.168.0.250", 161)
 LIGHTS_OUTLET = 2
 SHOWN_OUTLETS = {2: "Lights", 3: "TOF sensors", 8: "HVAC"}
 COOLDOWN_S = 300
@@ -45,8 +47,30 @@ ROS = ("source /opt/ros/indigo/setup.bash; source %s/catkin_ws/devel/setup.bash;
 
 
 def say(**values):
-    print(json.dumps(values, sort_keys=True))
-    sys.stdout.flush()
+    """One JSON line; a dropped connection must never stop a restart half way."""
+    try:
+        print(json.dumps(values, sort_keys=True))
+        sys.stdout.flush()
+    except (IOError, OSError):
+        pass
+
+
+def lights():
+    """The ten light addresses, from the light service's own configuration."""
+    found = []
+    for line in open(LIGHT_CONF):
+        line = line.strip()
+        if line == "-":
+            break
+        if re.match(r"^\d+\.\d+\.\d+\.\d+$", line):
+            found.append(line)
+    return found
+
+
+def pdu_address():
+    found = re.search(r"UdpTransportTarget\(\(\s*['\"]([^'\"]+)['\"]\s*,\s*(\d+)",
+                      open(POWER_CLIENT).read())
+    return found.group(1), int(found.group(2))
 
 
 def run(command, timeout=20):
@@ -58,7 +82,7 @@ def run(command, timeout=20):
 
 
 def answering():
-    return [ip for ip in LIGHTS
+    return [ip for ip in lights()
             if subprocess.call(["ping", "-c", "1", "-W", "1", ip],
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE) == 0]
 
@@ -92,8 +116,8 @@ def programme_running():
 
 
 def port_open(port):
-    return run("echo > /dev/tcp/127.0.0.1/%d" % port, 3)[0] == 0 or \
-        run("echo > /dev/tcp/192.168.0.2/%d" % port, 3)[0] == 0
+    host = run("hostname -I", 3)[1].split()[:1] or ["127.0.0.1"]
+    return any(run("echo > /dev/tcp/%s/%d" % (h, port), 3)[0] == 0 for h in ["127.0.0.1"] + host)
 
 
 def readings():
@@ -141,7 +165,7 @@ class Pdu(object):
         return re.search(r"CommunityData\(\s*['\"]([^'\"]+)['\"]", open(path).read()).group(1)
 
     def target(self):
-        return self.cmdgen.UdpTransportTarget(PDU, timeout=3, retries=1)
+        return self.cmdgen.UdpTransportTarget(pdu_address(), timeout=3, retries=1)
 
     def get(self, oid):
         error, status, index, rows = self.gen.getCmd(
@@ -179,7 +203,7 @@ def status():
     up = answering()
     result = {
         "lights_answering": len(up),
-        "lights_missing": sorted(set(LIGHTS) - set(up)),
+        "lights_missing": len(set(lights()) - set(up)),
         "light_service": server_pid() not in (None, -1),
         "ros_master": port_open(11311),
         "status_service": port_open(5000),
@@ -227,7 +251,7 @@ def restart_lights():
         if server_pid():
             return say(result="failed", detail="The light service did not stop. Lights unchanged.")
 
-    missing = sorted(set(LIGHTS) - set(answering()))
+    missing = sorted(set(lights()) - set(answering()))
     if missing:
         say(step="power", detail="%d light(s) off the network. Turning the lights off and on; "
                                  "the room goes dark for about a minute." % len(missing))
@@ -276,6 +300,7 @@ VERBS = {"status": status, "restart-lights": restart_lights}
 
 
 def main():
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)  # keep going if the panel disconnects
     verb = (os.environ.get("SSH_ORIGINAL_COMMAND") or " ".join(sys.argv[1:])).strip()
     if verb not in VERBS:
         say(result="refused", detail="Unknown room action.")

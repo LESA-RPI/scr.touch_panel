@@ -197,13 +197,13 @@ class PanelRecovery:
         blocker = self.restart_lights_blocker()
         if blocker:
             self.lighting_feedback(blocker)
-            self.update_recovery_view()
+            self.refresh_room_views()
             return
         now = monotonic()
         armed = getattr(self, "restart_armed_at", None)
         if armed is None or now - armed > 10:
             self.restart_armed_at = now
-            self.update_recovery_view()
+            self.refresh_room_views()
             return
         self.restart_armed_at = None
         # Remember what the room showed, so it can be put back afterwards.
@@ -217,7 +217,7 @@ class PanelRecovery:
         else:
             self.lighting_feedback("The room computer could not be reached. Ask the room host.")
         self.update_light_buttons()
-        self.update_recovery_view()
+        self.refresh_room_views()
 
     def poll_room_actions(self):
         actions = getattr(self, "room_actions", None)
@@ -228,8 +228,8 @@ class PanelRecovery:
         before = actions.progress
         result = actions.poll()
         if result is None:
-            if actions.running == "restart-lights" and actions.progress != before:
-                self.update_recovery_view()
+            if actions.progress != before or getattr(self, "system_diagnostics_visible", False):
+                self.refresh_room_views()
             return
         if result["verb"] == "restart-lights":
             self.emit("room_action_result", result=result)
@@ -238,15 +238,25 @@ class PanelRecovery:
                 self.lighting_feedback(result.get("detail", "Lights restarted.") + " Checking the lights.")
                 actions.status_at = None  # refresh Room services soon
                 if self.recovery_snapshot()["can_check"]:
+                    self.restore_until = monotonic() + 120
                     self.check_connection()
+                else:
+                    self.restore_after_restart = None
+                if not getattr(self, "restore_after_restart", None):
+                    self.lighting_feedback(result.get("detail", "Lights restarted.")
+                                           + " Choose a light setting when lighting is ready.")
             else:
                 self.restore_after_restart = None
                 self.lighting_feedback(result.get("detail") or "Lights could not be restarted. Ask the room host.")
             self.update_light_buttons()
+        self.refresh_room_views()
+
+    def refresh_room_views(self):
         self.update_recovery_view()
-        if getattr(self, "advanced_page", None) == "system" and hasattr(self, "diagnostics_rows"):
+        if getattr(self, "system_diagnostics_visible", False) and hasattr(self, "diagnostics_restart"):
             try:
-                self.update_room_diagnostics()
+                if self.diagnostics_restart.winfo_exists():
+                    self.update_room_diagnostics()
             except tk.TclError:
                 pass
 
@@ -429,6 +439,8 @@ class PanelRecovery:
         elif state == "failed" and action in ("acquire", "check"):
             self.lighting_feedback("Lighting could not be read. Press Check connection to try again.")
         restore = getattr(self, "restore_after_restart", None)
+        if restore and monotonic() > getattr(self, "restore_until", 0):
+            restore = self.restore_after_restart = None  # never change the lights later, uninvited
         if (restore and action in ("acquire", "check", "return_legacy")
                 and (state == "ready" or (state == "checked" and response.get("stable") is True))):
             # The lights power up dim after a restart; put back what the room showed.
