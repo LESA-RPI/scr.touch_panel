@@ -38,13 +38,17 @@ percentages, which cannot reproduce arbitrary fractional drive settings.
 
 ## Switching and recovery
 
-Home combines stacked Lights on/off with time and outdoor weather. Blind
-callbacks check the saved permission and controller connection; movement defaults
-to Locked. The helper exposes whole-room blinds when the existing lift/tilt
-services are advertised. Room tools → Lighting groups
-white-light adjustments, scenes, programmes and the channel editor. Home returns to everyday
-controls. All light controls share one latest selection queue. Wait for
-confirmation to distinguish a selection from a result.
+The panel's left rail has **Home · Lights · Guide · Settings**. Home combines
+Lights on/off with time and outdoor weather. Blind movement defaults to Locked
+and requires the existing room blind controls to be connected. **Lights** groups
+White light, Scenes, Programmes and Channels. All light controls share one latest
+selection queue. Wait for confirmation before trying another change.
+
+**Settings** opens Screen, Appearance, Date & weather, System and About. **System**
+has two columns. **Room** shows the lighting status, Check connection, Restart
+lights and Room health. **This panel** shows panel health with Restart panel,
+Shut down and Open Legacy app. The small **Legacy** item at the bottom of the
+panel rail opens the same fallback.
 
 Scenes includes the original ten-fixture Gradient when the coordinate service is
 available. Programmes exposes the original Sun/Circ requests through the existing
@@ -55,15 +59,17 @@ it back. Opening Beta pages does not stop
 programmes or send lighting setters. Blind commands use the same
 helper, with service acknowledgements rather than measured physical positions.
 
-System & help explains each reference command's computer, purpose and expected
-result. The panel shows one command step at a time; the browser can copy each
-step or the complete topic and provides documentation links. Neither interface
-executes these references. Service-start commands use `cd ... && python ...` so
-a failed directory change cannot launch the script from another directory.
+In **Settings → System**, **Help and maintenance steps** opens a separate view.
+It explains each reference command's computer, purpose and expected result. The
+panel shows one step at a time. The website shows all steps, each with a Copy
+button, and provides documentation links. These commands are references for staff.
+Service-start commands use `cd ... && python ...` so a failed directory change
+cannot launch the script from another directory.
 
-Legacy starts the unchanged original app on demand after preserving helper release
-and successful exit. Beta owns its child process group and shows a navigation
-strip above it; website lighting pauses. Back to Home closes Legacy (TERM, up to
+**Settings → System → Open Legacy app** starts the unchanged original app
+after the lighting helper has released control and exited. Beta owns its child
+process group and shows a navigation strip above it. Website lighting pauses.
+**Home** closes Legacy (TERM, up to
 three seconds, then KILL if needed), waits for exit, then stops Sun/Circ and reads
 all ten fixtures twice. Matching stable settings return to Ready without restoring
 an old scene. A Legacy crash or window close uses the same path. Failed returns
@@ -108,12 +114,15 @@ Ready; failure leaves the button available. Staff can inspect the deployed versi
 current owner and private receipts if the connection remains unavailable.
 
 If the panel says a light is not answering (for example "light 2,0"), the other
-lights keep working. Press **Restart lights** on the panel (tap twice). It restarts
-the room light service and, if a light is off the network, switches all ceiling
-lights off and on through the power strip first (dark for about a minute), then
-puts the last scene back. If the light still does not answer, check its power and
-network cable. Room services (System & help) shows lights answering, the light
-service, Status, room computer memory and the power strip.
+lights keep working. On the touch panel, open **Settings → System** and tap
+**Restart lights** in the **Room** column. Read the explanation and tap again
+within 10 seconds to confirm. This action is panel-only so someone in the room
+can see the lights. It restarts the room light service and, if a light is off the
+network, first cycles the ceiling lights through the power strip (dark for about a minute), then
+puts the last confirmed setting back after checking the lights. If the light
+still does not answer, check its power and network cable. Room health shows rows
+for the room services, lights answering, the light service, Sun/Circ and TV
+display, room computer memory and the power strip.
 
 Setting up room actions (done 2026-12-11): copy `room/room_action.py` to
 `~/scr-panel-room/` on the room computer; on the panel, `ssh-keygen -t ed25519 -f
@@ -145,11 +154,11 @@ or restore light settings. Remove this private file to reset appearance.
 A direct preview saves preferences only when `--preferences PATH` is supplied.
 `blinds_enabled` is a strict boolean, defaults to false and is saved separately
 from Home visibility. Changing this setting never sends a blind command.
-Screen & controls omits unlocking until the helper reports a connected controller.
+Settings → Screen omits unlocking until the blind controls are connected.
 Its permission controls update when connection state changes, including while the
 page remains open. Unlocking changes permission only; explicit Home buttons move blinds.
-Room tools → Date & weather selects Celsius or Fahrenheit. Old preference files
-default to Fahrenheit. Direct previews can use `--temperature-unit c` or `f`.
+Settings → Date & weather selects the time format and Celsius or Fahrenheit.
+Old preference files default to Fahrenheit. Direct previews can use `--temperature-unit c` or `f`.
 Switching units converts cached data; it does not fetch again or change room controls.
 Screen settings save `idle_timeout` as 0, 60, 300 or 900 seconds, defaulting to
 300 seconds. `blinds_display` defaults to `disabled`; `hidden` removes the blind section
@@ -190,9 +199,9 @@ The [Open-Meteo forecast API](https://open-meteo.com/en/docs) provides temperatu
 feels-like temperature, today's high/low and maximum rain probability, condition,
 sunrise and sunset in the panel timezone. The public endpoint needs
 no API key for its free non-commercial use; review its terms for other uses.
-Date & weather displays attribution and model time. Home keeps these details
-out of the everyday view. It starts one helper at most
-every 15 minutes while Home or the clock view is open, bounds its response to 32 KiB and kills
+Settings → Date & weather displays attribution and model time. Home keeps these
+details out of the everyday view. The panel starts one weather helper at most
+every 15 minutes while Home or the screen saver is open, bounds its response to 32 KiB and kills
 the helper after eight seconds. Requests never use the Tk thread. A failed
 refresh labels the last available data; data older than 30 minutes has an age
 warning. Weather never drives lights, screen themes.
@@ -209,7 +218,7 @@ the qualified Raspberry Pi OS image; other hosts may select another family with
 
 ## Room guide and troubleshooting
 
-Demo & guide separates a four-topic room tour from four control-help topics.
+**Guide** separates the room tour from help with the controls.
 The tour uses static channel/ranging illustrations and a selectable ceiling
 schematic. Its source snapshot is identified in `app/ceiling_map.json`; Project-X
 owns the canonical geometry. Update that snapshot only from reviewed source
@@ -218,18 +227,18 @@ live devices. It omits unmapped wall sensors and unverified fixture positions.
 Opening pages or changing map families starts no equipment or recording.
 The lighting story's explicit scene buttons share the normal controller guards
 and confirmation feedback. Safe page links keep the selected guide topic.
-The fixed header badge reflects the existing lighting adapter state, with no extra
-network polling. Its icons and labels distinguish Ready, Sending, Checking,
-Uncertain and Offline. Preview never reports Ready; Legacy shows its own mode.
+The slim Beta header has one lighting status chip. It reflects the existing
+connection state with no extra network request. Choose it for connection help.
+About shows the version and build.
 
-Room tools → System & help offers read-only Check connection alongside panel
-controls and reference instructions. Reference commands are never executed by the interface.
-Room diagnostics opens a secondary view with cached service registrations,
-observation age, the latest check result and Check now. It uses the existing
-bounded metadata worker and its 60-second automatic cadence. A failed check
-retains the last successful observation and its original age. Gateway-mode
-website diagnostics reuse that owner cache; standalone diagnostics retain their
-own bounded probe. These checks never query a sensor or start a room service.
+**Settings → System** shows **Room health** directly in the Room column, with the
+name and result of each check, their age and **Check now**. The service check uses
+the existing bounded metadata worker and its 60-second automatic cadence. A
+failed check retains the last successful observation and its original age. The
+website shows the same rows and age from the panel snapshot. It offers Check now
+and Check connection, and points to the touch panel for Restart lights. Standalone
+diagnostics retain their own bounded probe. These checks never query a sensor or
+start a room service.
 TV/Status currently accepts pushed measurements without a verified read API.
 Direct HVAC getters share an unlocked controller connection with the existing
 HVAC client; use its passive feed for future readings, without another getter

@@ -29,9 +29,9 @@ function render(force = false) {
   else if (page === 'settings') body = pages.settings(rest || (device() === 'phone' ? '' : 'screen'), device());
   else body = pages.home(device());
   const legacy = store.state?.mode === 'original' && store.reachable
-    ? `<div class="banner"><p>The touch panel is showing Legacy controls. Lighting here is paused.</p><button class="btn quiet" data-cmd="home" data-label="Return panel to Home" ${busy() ? 'disabled' : ''}>Return panel to Home</button></div>` : '';
+    ? `<div class="banner"><p>The original app is open on the touch panel.</p><button class="btn quiet" data-cmd="home" data-label="Return panel to Home" ${busy() ? 'disabled' : ''}>Return panel to Home</button></div>` : '';
   const notice = store.notice ? `<p class="notice ${store.notice.warn ? 'warn' : ''}" role="alert">${esc(store.notice.text)} <button class="link" data-dismiss>Dismiss</button></p>` : '';
-  const html = `${legacy}${notice}<header class="pagehead"><h1>${titles[page]}</h1>${pages.chip()}</header>${body}`;
+  const html = `${legacy}${notice}<header class="pagehead"><h1>${titles[page]} <small class="beta">Beta</small></h1>${pages.chip()}</header>${body}`;
   if (html !== lastHtml) {
     const main = $('page');
     morph(main, html);

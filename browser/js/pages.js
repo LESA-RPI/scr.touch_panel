@@ -19,16 +19,19 @@ const content = () => store.content || {};
 // ---------- Shared state wording ----------
 export function status() {
   const s = S(), lights = L(), recovery = s.lighting_recovery || {};
-  if (!store.reachable) return { key: 'off', label: 'Website offline', detail: "This page can't reach the touch panel right now. It reconnects by itself." };
-  if (!s.available) return { key: 'warn', label: 'Panel unavailable', detail: s.detail || 'The touch panel is not accepting website controls.' };
-  if (s.mode === 'original') return { key: 'off', label: 'Legacy open', detail: 'The touch panel is showing the original (Legacy) controls. Return panel to Home to close Legacy and restore lighting controls.' };
-  if (recovery.status === 'restarting') return { key: 'busy', label: 'Restarting lights…', detail: recovery.detail || 'The room computer is restarting the light service.' };
-  if (store.pending || store.awaiting || s.busy || lights.state === 'applying') return { key: 'busy', label: 'Working…', detail: 'A change is on its way. Other lighting buttons wait until it is confirmed.' };
-  if (lights.state === 'connecting') return { key: 'busy', label: 'Connecting…', detail: 'The panel is reading the lights. Controls appear in a moment.' };
-  if (recovery.write_blocked || lights.state === 'failed') return { key: 'warn', label: 'Check needed', detail: recovery.detail || 'A change could not be confirmed. Press Check connection to confirm current settings.' };
-  if (lights.state === 'disconnected') return { key: 'warn', label: 'Lighting offline', detail: 'The panel cannot reach the lighting service. Check connection tries again without changing anything.' };
-  if (s.can_control) return { key: 'ready', label: 'Ready', detail: lights.problem ? `Lighting controls work. ${lights.problem}` : 'Lighting controls work on the panel and here.' };
-  return { key: 'warn', label: 'Not ready', detail: recovery.detail || 'Lighting controls are paused.' };
+  if (!store.reachable) return { key: 'off', label: 'Website offline', detail: 'Join the room Wi-Fi and wait for this page to reconnect.' };
+  if (!s.available) return { key: 'warn', label: 'Check needed', detail: 'Use the touch panel or ask the room host for help.' };
+  if (s.mode === 'original') return { key: 'off', label: 'Legacy open', detail: 'Return the touch panel to Home to use the website controls again.' };
+  if (recovery.status === 'restarting') return { key: 'busy', label: 'Restarting lights…', detail: 'Wait for the lights to finish restarting before using the controls.' };
+  if (lights.state === 'connecting' || ['checking', 'returning'].includes(recovery.status)) {
+    return { key: 'busy', label: 'Connecting…', detail: 'Wait for the panel to check the lights.' };
+  }
+  if (store.pending || store.awaiting || s.busy || lights.state === 'applying') return { key: 'busy', label: 'Working…', detail: 'Wait for the current request to finish before trying another.' };
+  if (s.can_control && !recovery.write_blocked && !['failed', 'disconnected'].includes(lights.state)) {
+    return { key: 'ready', label: 'Ready', detail: 'Use Home or Lights to change the room lighting.' };
+  }
+  const detail = recovery.can_check ? 'Press Check connection to check the current light settings.' : 'Ask the room host for help if the controls stay unavailable.';
+  return { key: 'warn', label: 'Check needed', detail };
 }
 
 export const canLight = () => Boolean(store.reachable && S().can_control && !busy());
@@ -46,10 +49,10 @@ export function readback() {
   let text, warn = false;
   if (pending) text = pending.status === 'unknown' ? `<b>Waiting to hear back about ${esc(pending.label)}…</b> Don't press it again.` : `<b>Sending ${esc(pending.label)}…</b>`;
   else if (awaiting) text = `<b>${esc(awaiting.label)}</b> sent · waiting for the lights to confirm…`;
-  else if (st.key === 'ready' || st.key === 'busy') text = `<b>${lightsNow()}</b> · confirmed ${ago(L().confirmed_age_s)}`;
+  else if (st.key === 'ready' || st.key === 'busy') text = `<b>${esc(lightsNow())}</b> · confirmed ${ago(L().confirmed_age_s)}`;
   else {
     warn = st.key === 'warn';
-    text = `<b>${esc(st.label)}.</b> ${esc(st.detail)} <span class="muted">Last known: ${lightsNow().toLowerCase()}, ${ago(L().confirmed_age_s)}.</span>`;
+    text = `<b>${esc(st.label)}.</b> ${esc(st.detail)} <span class="muted">Last confirmed: ${esc(lightsNow().toLowerCase())}, ${ago(L().confirmed_age_s)}.</span>`;
   }
   return `<p class="readback ${warn ? 'warn' : ''}" role="status">${text}</p>`;
 }
@@ -102,7 +105,7 @@ function blindsBlock() {
   if (prefs.blinds_display === 'hidden') return '';
   let body;
   if (!blinds.connected) body = '<p class="muted">Blind controls are not connected right now.</p>';
-  else if (!blinds.enabled) body = '<p class="muted">Blinds are locked so they are not moved by accident. <a class="link" href="#settings/screen">Unlock in Settings ›</a></p>';
+  else if (!blinds.enabled) body = '<p class="muted">Blinds are locked so they are not moved by accident.</p><a class="link" href="#settings/screen">Unlock in Settings ›</a>';
   else {
     const ok = blinds.available && store.reachable && !busy();
     body = `<div class="blinds">${(content().blind_actions || [['lift', 'Lift blinds'], ['open', 'Open slats'], ['close', 'Close & lower']])
@@ -118,7 +121,7 @@ export function home(device) {
       <div class="date">${roomTime(s, { weekday: 'long', month: 'long', day: 'numeric' })}</div>`;
   const statusRow = device === 'desktop' ? `<div class="status-row">
       <button data-sheet="status"><span class="muted small">Lighting</span><b>${esc(status().label)}</b><span class="muted small">Confirmed ${ago(L().confirmed_age_s)}</span></button>
-      <a href="#settings/system"><span class="muted small">Room services</span><b>${diagSummary()}</b><span class="muted small">Checked ${ago(s.room_diagnostics?.age_s)}</span></a>
+      <a href="#settings/system"><span class="muted small">Room health</span><b>${diagSummary()}</b><span class="muted small">Checked ${ago(s.room_diagnostics?.age_s)}</span></a>
       <a href="#settings/system"><span class="muted small">Touch panel</span><b class="${powerWarn() ? 'warn-text' : ''}">${powerWarn() ? 'Power supply warning' : 'Healthy'}</b><span class="muted small">${esc(s.health?.power || '')}</span></a></div>` : '';
   const pressed = (label) => (store.pending?.label === label || store.awaiting?.label === label ? 'sending' : '');
   const note = (label) => (store.pending?.label === label ? 'Sending…' : store.awaiting?.label === label ? 'Confirming…' : '');
@@ -140,7 +143,7 @@ export function home(device) {
 function diagSummary() {
   const services = S().room_diagnostics?.services || [];
   if (!services.length) return 'Not checked';
-  const attention = services.filter((x) => x.state !== 'listed').length;
+  const attention = services.filter((x) => x.state === 'missing').length;
   return attention ? `${attention} need${attention === 1 ? 's' : ''} attention` : 'All OK';
 }
 export const powerWarn = () => Boolean(S().health?.power_warning);
@@ -172,7 +175,7 @@ export function lights(tab) {
         <span class="top"><span class="name">${esc(scene.label)}</span><span class="state">${current ? 'Current' : store.pending?.label === label ? 'Sending…' : ''}</span></span>
         <span class="muted small">${esc(scene.detail)}</span>
         <span class="mix">${mix.map((v, i) => `<i data-h="${Math.max(4, v)}%" data-bg="${c.channels?.[i]?.colour || '#888'}"></i>`).join('')}</span></button>`;
-    }).join('')}</div><p class="muted small">Tap a scene to apply it to the whole room. The bars show its eight-channel mixture.</p>`;
+    }).join('')}</div><p class="muted small">Choose a scene to change the whole room. The bars show how much of each light colour the scene uses.</p>`;
   } else if (tab === 'programmes') {
     if (!caps.programmes) body = `<p class="muted">${esc(c.unavailable_lighting || 'Programmes are not available on this panel.')}</p>`;
     else {
@@ -180,7 +183,7 @@ export function lights(tab) {
       body = `<div class="programmes">${(c.programmes || []).map((p) => `<div class="card stack"><h3>${esc(p.label)}</h3><p class="muted small">${esc(p.detail)}</p>
         <div><button class="btn primary" ${disabled(start)} data-cmd="programme" data-name="${esc(p.id)}" data-label="Start ${esc(p.label)}">${icon('play')}Start ${esc(p.label)}</button></div></div>`).join('')}</div>
         <div class="row"><button class="btn quiet" ${disabled(store.reachable && !busy() && S().mode !== 'original')} data-cmd="programme" data-name="Stop" data-label="Stop programmes">${icon('circle-slash')}Stop programmes</button>
-        <span class="muted small">${lights.programme ? `${esc(lights.programme)} was requested. The room server runs it; any other light change stops it.` : 'No programme requested. Any other light change stops a running programme.'}</span></div>`;
+        <span class="muted small">${lights.programme ? `${esc(lights.programme)} was requested. Changing the lights stops the programme if it is running.` : 'Changing the lights stops any running programme.'}</span></div>`;
     }
   } else if (tab === 'channels') {
     const values = lights.channels || Array(8).fill(0);
@@ -190,13 +193,13 @@ export function lights(tab) {
         <input type="range" min="0" max="100" step="1" value="${values[i] ?? 0}" data-chan="${i}" aria-label="${esc(ch.label)}" ${disabled(ok)}>
         <button class="btn step" ${disabled(ok)} data-chanstep="${i}" data-delta="5" aria-label="Raise ${esc(ch.label)}">+</button>
         <span class="pc" data-val="chan${i}">${values[i] ?? 0}%</span></div>`).join('')}</div>
-      <p class="muted small">Each change applies when you let go, or with − / + in 5% steps. Values are drive levels, not measured brightness.</p>`;
+      <p class="muted small">Let go of a slider to apply it, or use − and + to adjust by 5%. Percentages show each colour's setting. Actual brightness can vary.</p>`;
   } else {
     const warm = c.previous_on || { arguments: { cct: 3500, intensity: 1000 } };
     body = `${slider('cct', 'Colour temperature', lights.cct ?? 3500, 1600, 10000, 100, 'K')}
       ${slider('intensity', 'Light level', lights.intensity ?? 1000, 0, 1900, 50, 'of 1,900')}
       <div class="row wrap"><button class="btn primary" ${disabled(ok)} data-cmd="cct" data-cct="${warm.arguments.cct}" data-intensity="${warm.arguments.intensity}" data-label="Warm white">Apply Warm white</button>
-      <span class="muted small">3,500 K at level 1,000 (the old “On”). Sliders apply when you let go.</span></div>`;
+      <span class="muted small">3,500 K at light level 1,000. Sliders apply when you let go.</span></div>`;
   }
   return `<nav class="seg" aria-label="Lighting">${LIGHT_TABS.map(([id, label]) => `<a href="#lights/${id}" ${tab === id ? 'aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
     <div class="lights-body">${body}<div class="foot">${readback()}</div></div>`;
@@ -223,7 +226,7 @@ function ceilingMap(family) {
   const dark = document.documentElement.dataset.theme === 'dark';
   fam.positions.forEach((p, i) => {
     const x = X(p.cell, p.u), y = Y(p.cell, p.v), sel = mapMarker === `${fam.id}:${i}`;
-    dots += `<circle class="hit" cx="${x}" cy="${y}" r="44" data-marker="${fam.id}:${i}"/><circle class="${sel ? 'sel' : ''}" cx="${x}" cy="${y}" r="${sel ? 20 : 13}" fill="${fam.colours[dark ? 'dark' : 'light']}" data-marker="${fam.id}:${i}"/>`;
+    dots += `<circle class="hit" cx="${x}" cy="${y}" r="48" data-marker="${fam.id}:${i}"/><circle class="${sel ? 'sel' : ''}" cx="${x}" cy="${y}" r="${sel ? 20 : 13}" fill="${fam.colours[dark ? 'dark' : 'light']}" data-marker="${fam.id}:${i}"/>`;
   });
   const portrait = matchMedia('(max-width: 760px)').matches;
   let labels = '', body, box;
@@ -248,7 +251,7 @@ function ceilingMap(family) {
   return `<nav class="seg" aria-label="Sensor family">${map.families.map((f) => `<button data-family="${f.id}" ${f.id === fam.id ? 'aria-current="page"' : ''}><span class="swatch" data-bg="${f.colours[dark ? 'dark' : 'light']}"></span>${esc(f.label)}</button>`).join('')}</nav>
     <svg class="map" viewBox="${box}" role="img" aria-label="Ceiling sensor map">${body}<g class="labels">${labels}</g></svg>
     <p>${info}</p>
-    <p class="muted small">${portrait ? 'Turned to fit your phone: door on the left, windows at the bottom.' : 'Top view: door at the bottom, windows on the right.'} Reference positions, not live status. Faint squares: light troffers · slatted: HVAC · crosses: sprinklers.</p>`;
+    <p class="muted small">${portrait ? 'The door is on the left and the windows are at the bottom.' : 'The door is at the bottom and the windows are on the right.'} Sensor positions come from the room's reference layout. Faint squares mark ceiling lights, striped squares mark air vents, and crosses mark sprinklers.</p>`;
 }
 export let mapMarker = null;
 export let mapFamily = 'combo';
@@ -265,7 +268,7 @@ function topicBody(index) {
   if (t.visual === 'channels') visual = `<div class="chanbar">${(content().channels || []).map((ch) => `<div><i data-bg="${ch.colour}"></i>${esc(ch.label)}</div>`).join('')}</div>
     <div class="row wrap"><button class="btn" ${disabled(canLight())} data-cmd="on" data-label="Lights on">Try it: Lights on</button>${L().capabilities?.gradient ? `<button class="btn" ${disabled(canLight())} data-cmd="gradient" data-label="Gradient">Try it: Gradient</button>` : ''}</div>
     <p class="muted small">These buttons change the room lights.</p>`;
-  const links = (t.links || []).filter((l) => PAGE_ROUTES[l.page]).map((l) => `<a class="link" href="${PAGE_ROUTES[l.page]}">${esc(l.label.replace(/^Open /, ''))} ›</a>`).join(' ');
+  const links = (t.links || []).filter((l) => PAGE_ROUTES[l.page]).map((l) => `<a class="link" href="${PAGE_ROUTES[l.page]}">${esc(l.page === 'lighting' ? 'Lights' : l.label.replace(/^Open /, ''))} ›</a>`).join(' ');
   return `${paragraphs}${visual}${links ? `<p class="row wrap">${links}</p>` : ''}`;
 }
 export function guide(index, device) {
@@ -288,35 +291,45 @@ export function settings(cat, device) {
   const s = S(), p = s.preferences || {}, blinds = s.blinds || {};
   let d;
   if (cat === 'appearance') {
-    d = `<h2>Appearance</h2><p class="muted small">These change the touch panel. This website follows your own device's light or dark setting.</p>
-      ${pref('theme', 'Panel theme', { auto: 'Automatic', light: 'Light', dark: 'Dark' }[p.theme] || p.theme, 'Automatic switches between light by day and dark at night')}
-      ${pref('clock', 'Clock', p.clock === '24' ? '24-hour' : '12-hour')}
-      ${pref('temperature', 'Temperature', p.temperature === 'c' ? '°C' : '°F')}`;
+    d = `<h2>Appearance</h2><p class="muted small">The website follows your device's light or dark setting.</p>
+      ${pref('theme', 'Panel theme', { auto: 'Automatic', light: 'Light', dark: 'Dark' }[p.theme] || p.theme, 'Automatic switches between light by day and dark at night')}`;
   } else if (cat === 'weather') {
     const w = s.weather || {};
-    d = `<h2>Date & weather</h2><dl class="facts2"><dt>Room time</dt><dd>${roomTime(s, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</dd>
+    d = `<h2>Date & weather</h2>
+      ${pref('clock', 'Time format', p.clock === '24' ? '24-hour' : '12-hour')}
+      ${pref('temperature', 'Temperature', p.temperature === 'c' ? '°C' : '°F')}
+      <dl class="facts2"><dt>Room time</dt><dd>${roomTime(s, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</dd>
       <dt>Location</dt><dd>Troy, NY</dd><dt>Conditions</dt><dd>${esc(w.condition || '–')}</dd><dt>Forecast time</dt><dd>${esc((w.model_time || '–').replace('T', ' '))}</dd>
       <dt>Updated</dt><dd>${ago(s.weather_age_s)}</dd><dt>Source</dt><dd>Open-Meteo</dd></dl>`;
   } else if (cat === 'system') {
     const diag = s.room_diagnostics || {}, h = s.health || {};
     const power = s.power || {};
+    const services = diag.services || [];
+    const checked = diag.checking ? 'Checking room health…'
+      : diag.state === 'unconfigured' ? 'Room health checks are unavailable on this panel.'
+      : diag.age_s == null ? 'Not checked yet.'
+      : `${diag.state === 'unavailable' ? 'The latest check failed. Last successful check' : 'Checked'} ${ago(diag.age_s)}.`;
     d = `<h2>System</h2>
       <div class="list">
-        <button data-sheet="status">${icon('system')}<span class="t">Room connection<small>Check connection, what each state means</small></span><span class="v">${esc(status().label)}</span>${icon('chevron-right', 'chev')}</button>
+        <button data-sheet="status">${icon('system')}<span class="t">Room connection</span><span class="v">${esc(status().label)}</span>${icon('chevron-right', 'chev')}</button>
       </div>
-      <section class="stack"><div class="row"><h3>Room services</h3><span class="spacer"></span><button class="btn quiet small-btn" ${disabled(diag.can_check && store.reachable && !store.pending)} data-cmd="refresh_status" data-label="Room services check">${diag.checking ? 'Checking…' : 'Check now'}</button></div>
-        <p class="muted small">${esc(diag.detail || '')} Checked ${ago(diag.age_s)}.</p>
-        <div class="services">${(diag.services || []).map((x) => `<span class="${x.state === 'listed' ? '' : 'warn-text'}">${esc(x.name)} <b>${esc(x.text || (x.state === 'listed' ? 'listed' : 'missing'))}</b></span>`).join('')}</div></section>
+      <section class="stack"><div class="row"><h3>Room health</h3><span class="spacer"></span><button class="btn quiet small-btn" ${disabled(diag.can_check && store.reachable && !store.pending)} data-cmd="refresh_status" data-label="Room health check">${diag.checking ? 'Checking…' : 'Check now'}</button></div>
+        <p class="muted small">${checked}</p>
+        ${services.length ? `<dl class="services">${services.map(({ name, state, text }) => {
+          const missing = state === 'missing';
+          return `<dt>${esc(name)}</dt><dd class="${missing ? 'warn-text' : ''}">${esc(text ?? (missing ? 'Needs attention' : state === 'listed' ? 'OK' : '–'))}</dd>`;
+        }).join('')}</dl>` : ''}
+        <p class="muted small">To restart the room's light service, use Restart lights on the touch panel (Settings → System).</p></section>
       <section class="stack"><h3>This panel</h3><dl class="facts2">
         <dt>Power supply</dt><dd class="${powerWarn() ? 'warn-text' : ''}">${esc(h.power || '–')}</dd>
         <dt>Processor</dt><dd>${h.temperature == null ? '–' : Math.round(h.temperature) + ' °C'}</dd>
         <dt>Memory free</dt><dd>${h.ram_available == null ? '–' : `${h.ram_available} of ${h.ram_total} MB`}</dd>
         <dt>Disk free</dt><dd>${h.disk_available == null ? '–' : h.disk_available.toFixed(1) + ' GB'}</dd>
-        <dt>Running for</dt><dd>${h.uptime == null ? '–' : h.uptime.toFixed(1) + ' days'}</dd></dl></section>
-      <section class="stack"><h3>Maintenance commands</h3><p class="muted small">Steps for staff. They are shown and copied here, never run by the website.</p>
-        <div class="list">${(content().help || []).filter((x) => x.reference?.steps?.length).map((x) => `<a href="#settings/help/${encodeURIComponent(x.title)}">${icon('system')}<span class="t">${esc(x.title)}<small>${esc(x.reference.machine)} · ${x.reference.steps.length} step${x.reference.steps.length > 1 ? 's' : ''}</small></span>${icon('chevron-right', 'chev')}</a>`).join('')}</div></section>
-      <section class="stack"><h3>Touch panel power</h3><div class="row wrap"><button class="btn quiet" ${disabled(power.available && power.actions?.reboot && store.reachable && !busy())} data-sheet="reboot">Restart touch panel</button>
-        <span class="muted small">Shut down is only available on the panel itself. ${esc(power.phase !== 'ready' ? power.message || '' : '')}</span></div></section>`;
+        <dt>Running for</dt><dd>${h.uptime == null ? '–' : h.uptime.toFixed(1) + ' days'}</dd></dl>
+        <div class="row wrap"><button class="btn quiet" ${disabled(power.available && power.actions?.reboot && store.reachable && !busy())} data-sheet="reboot">Restart panel</button>
+        <span class="muted small">Use the touch panel to shut it down. ${esc(power.phase !== 'ready' ? power.message || '' : '')}</span></div></section>
+      <section class="stack"><h3>Help and maintenance steps</h3><p class="muted small">Staff can copy commands to run on the computer named in each step.</p>
+        <div class="list">${(content().help || []).filter((x) => x.reference?.steps?.length).map((x) => `<a href="#settings/help/${encodeURIComponent(x.title)}">${icon('system')}<span class="t">${esc(x.title)}<small>${esc(x.reference.machine)} · ${x.reference.steps.length} step${x.reference.steps.length > 1 ? 's' : ''}</small></span>${icon('chevron-right', 'chev')}</a>`).join('')}</div></section>`;
   } else if (cat?.startsWith('help/')) {
     const topic = (content().help || []).find((x) => x.title === decodeURIComponent(cat.slice(5)));
     d = topic ? `<a class="link" href="#settings/system">‹ System</a><h2>${esc(topic.title)}</h2><p class="muted">${esc(topic.text)}</p>
@@ -346,10 +359,11 @@ export function sheet(name) {
     const recovery = s.lighting_recovery || {};
     const canCheck = store.reachable && recovery.can_check && !store.pending;
     return `<h2>Room connection</h2><p class="row"><span class="dot ${st.key}"></span><b>${esc(st.label)}</b></p><p>${esc(st.detail)}</p>
-      <dl class="facts2"><dt>Lights</dt><dd>${lightsNow()}</dd><dt>Confirmed</dt><dd>${ago(L().confirmed_age_s)}</dd>
+      ${store.reachable && s.available && s.mode !== 'original' && L().problem ? `<p class="warn-text">${esc(L().problem)}</p>` : ''}
+      <dl class="facts2"><dt>Lights</dt><dd>${esc(lightsNow())}</dd><dt>Last confirmed</dt><dd>${ago(L().confirmed_age_s)}</dd>
       <dt>Blinds</dt><dd>${esc(s.blinds?.reason || '–')}</dd><dt>Programme</dt><dd>${esc(L().programme ? L().programme + ' requested' : 'None requested')}</dd></dl>
       <button class="btn" ${disabled(canCheck)} data-cmd="check_connection" data-label="Connection check">${icon('system')}Check connection</button>
-      <p class="muted small">${recovery.write_blocked ? 'Stops Sun/Circ, then confirms stable light settings. Current light levels are kept.' : 'Reads the current light settings without changing them.'}</p>
+      <p class="muted small">${recovery.write_blocked && canCheck ? 'This stops Sun/Circ and keeps the current light levels while it checks them.' : 'This checks the current light settings without changing them.'}</p>
       ${s.mode === 'original' ? '<button class="btn quiet" data-cmd="home" data-label="Return panel to Home">Return the touch panel to Home</button>' : ''}`;
   }
   if (name === 'reboot') {
@@ -359,7 +373,7 @@ export function sheet(name) {
   const choices = {
     idle: ['Screen saver', IDLE, p.idle],
     theme: ['Panel theme', [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], p.theme],
-    clock: ['Clock', [['12', '12-hour'], ['24', '24-hour']], p.clock],
+    clock: ['Time format', [['12', '12-hour'], ['24', '24-hour']], p.clock],
     temperature: ['Temperature', [['f', '°F'], ['c', '°C']], p.temperature],
     blinds_display: ['Blind buttons on Home', [['disabled', 'Shown'], ['hidden', 'Hidden']], p.blinds_display],
     blinds_enabled: ['Blind movement', [[false, 'Locked'], [true, 'Unlocked']], p.blinds_enabled],

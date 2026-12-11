@@ -66,10 +66,10 @@ function settle(state) {
       else notify(receipt.detail || 'The panel did not accept that.', true);
     } else if (state.session && state.session !== pending.session) {
       store.pending = null;
-      notify('The panel restarted. Check what the lights show now, then try again if needed.', true);
+      notify('The panel restarted. Check the current light settings before trying again.', true);
     } else if (pending.status === 'unknown' && Date.now() - pending.sentAt > UNKNOWN_GIVE_UP_MS) {
       store.pending = null;
-      notify("Couldn't confirm that change. The status line shows what the lights are now.", true);
+      notify("Couldn't confirm that change. Use Check connection before trying again.", true);
     }
   }
   const awaiting = store.awaiting;

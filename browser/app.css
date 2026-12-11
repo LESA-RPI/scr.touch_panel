@@ -1,8 +1,8 @@
 /* Room website, styled like the touch panel: plain background, flat grey square
    buttons with clear labels, colour only for data and status. Tokens come from
    browser/tokens.css (generated from app/design_tokens.py). */
-:root{--scrim:rgba(20,24,27,.4)}
-[data-theme=dark]{--scrim:rgba(0,0,0,.6)}
+:root{--scrim:rgba(20,24,27,.4);--nav-current:#24292d;--nav-current-ink:#fff}
+[data-theme=dark]{--scrim:rgba(0,0,0,.6);--nav-current:#414141}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg);color:var(--ink);font:var(--text)/1.45 Cantarell,system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 body{min-height:100vh;display:grid;grid-template-columns:200px minmax(0,1fr);touch-action:manipulation}
@@ -27,23 +27,23 @@ section{display:flex;flex-direction:column;gap:12px}
 .rail .brand{display:block;margin:0 4px 18px}
 .rail .brand img{height:52px;background:#fff;display:block}
 .rail a,.tabbar a,.side a{display:flex;align-items:center;gap:14px;min-height:var(--tap);padding:0 14px;color:var(--ink);text-decoration:none}
-.rail a[aria-current=page],.tabbar a[aria-current=page],.side a[aria-current=page]{background:var(--ink);color:var(--bg)}
 .tabbar{display:none}
 .page{padding:var(--pad);display:flex;flex-direction:column;gap:var(--space);max-width:1120px;width:100%;min-width:0}
 .pagehead{display:flex;align-items:center;gap:16px;min-height:52px}
-.pagehead h1{flex:1}
+.pagehead h1{flex:1;min-width:0}
+.pagehead .beta{font-size:var(--small);color:var(--muted);white-space:nowrap}
 
 /* ---------- Buttons: the panel's flat grey blocks ---------- */
 .btn{border:0;background:var(--control);min-height:var(--tap);padding:0 18px;display:inline-flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;text-align:center;touch-action:manipulation;font-size:17px}
 .btn:hover{background:var(--pressed)}
 .btn:active,.btn.sending{background:var(--ink);color:var(--bg)}
 .btn[disabled]{opacity:.45;cursor:not-allowed;background:var(--control);color:var(--ink)}
-.btn.small-btn{min-height:40px;padding:0 14px;font-size:var(--small)}
+.btn.small-btn{padding:0 14px;font-size:var(--small)}
 .btn.big{min-height:120px;flex-direction:column;gap:8px;font-size:21px}
 .btn.big .i{width:30px;height:30px}
 .btn .note{font-size:var(--small);min-height:1.3em}
-.link{background:none;border:0;padding:0;color:var(--ink);cursor:pointer;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--muted);text-decoration-thickness:1px}
-.chip{display:inline-flex;align-items:center;gap:10px;min-height:42px;padding:0 14px;border:0;background:var(--control);cursor:pointer;white-space:nowrap}
+.link{display:inline-flex;align-items:center;width:fit-content;min-width:44px;min-height:var(--tap);background:none;border:0;padding:0;color:var(--ink);cursor:pointer;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--muted);text-decoration-thickness:1px}
+.chip{display:inline-flex;align-items:center;gap:10px;min-height:var(--tap);padding:0 14px;border:0;background:var(--control);cursor:pointer;white-space:nowrap}
 .dot{width:11px;height:11px;border-radius:50%;background:var(--good);flex:none;display:inline-block}
 .dot.warn{background:var(--warning)}
 .dot.off{background:var(--muted)}
@@ -53,8 +53,8 @@ section{display:flex;flex-direction:column;gap:12px}
 .readback b{color:var(--ink)}
 .readback.warn b{color:var(--warning)}
 .card{background:var(--surface);padding:18px}
-.notice,.banner{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:var(--surface);border-left:4px solid var(--border)}
-.notice.warn{border-left-color:var(--warning)}
+.notice,.banner{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:var(--surface)}
+.notice.warn{color:var(--warning)}
 .banner p{flex:1}
 
 /* ---------- Home ---------- */
@@ -86,7 +86,6 @@ section{display:flex;flex-direction:column;gap:12px}
 /* ---------- Lights ---------- */
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
 .seg a,.seg button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:var(--tap);border:0;background:var(--control);color:var(--ink);text-decoration:none;cursor:pointer;white-space:nowrap;padding:0 8px}
-.seg [aria-current=page]{background:var(--ink);color:var(--bg)}
 .lights-body{display:flex;flex-direction:column;gap:var(--space)}
 .slider-card{display:flex;flex-direction:column;gap:6px}
 .slider-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
@@ -138,6 +137,7 @@ input[type=range]:disabled{opacity:.45}
 .list{display:flex;flex-direction:column;border-top:1px solid var(--border)}
 .list>a,.list>button{display:flex;align-items:center;gap:14px;border:0;border-bottom:1px solid var(--border);background:none;min-height:60px;padding:6px 4px;text-align:left;text-decoration:none;cursor:pointer;width:100%}
 .list>a:hover,.list>button:hover,.pref:hover{background:var(--surface)}
+:is(.rail,.tabbar,.side,.seg) :is(a,button)[aria-current=page]{background:var(--nav-current);color:var(--nav-current-ink)}
 .list .t,.pref .t{flex:1;display:flex;flex-direction:column}
 .list small,.pref small{color:var(--muted);font-size:var(--small)}
 .list .v,.pref .v{font-weight:700}
@@ -145,7 +145,9 @@ input[type=range]:disabled{opacity:.45}
 .pref{display:flex;align-items:center;gap:14px;border:0;border-bottom:1px solid var(--border);min-height:64px;cursor:pointer;background:none;text-align:left;width:100%;padding:4px}
 .facts2{display:grid;grid-template-columns:auto 1fr;gap:8px 20px}
 .facts2 dt{color:var(--muted)}
-.services{display:flex;flex-wrap:wrap;gap:8px 18px}
+.services{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);column-gap:16px;border-top:1px solid var(--border)}
+.services dt,.services dd{padding:8px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.services dd{text-align:right;font-weight:700}
 pre{background:var(--surface);padding:12px;overflow-x:auto;font:14px/1.5 ui-monospace,Consolas,'DejaVu Sans Mono',monospace}
 .chanbar{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
 .chanbar div{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);text-align:center}
@@ -201,6 +203,7 @@ pre{background:var(--surface);padding:12px;overflow-x:auto;font:14px/1.5 ui-mono
   .channel .label{grid-column:1 / -1;justify-content:space-between}
   .channel .pc{display:none}
   .chanbar{grid-template-columns:repeat(4,1fr)}
+  .map{max-height:none}
   .minmax{padding:0}
   .wx .temp{font-size:48px}
 }

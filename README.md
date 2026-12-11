@@ -1,170 +1,86 @@
 # SCR room touch panel
 
-Touch controls and room guidance for the LESA Smart Conference Room. **Beta**
-provides everyday lighting, room tools and a shared website. **Legacy** opens the
-unchanged original application, with a navigation strip above it. Its original
-controls and behaviour remain the stable fallback while Beta is under development.
-
-Earlier navigation, reliability and Legacy-parity changes are reviewed in
-[PR #3](https://github.com/LESA-RPI/scr.touch_panel/pull/3), on
-`fix/panel-navigation-transitions`. The earlier setup is recorded in
-[PR #1](https://github.com/LESA-RPI/scr.touch_panel/pull/1). An installed cabinet may
-run a different commit; check its release identity before maintenance.
-
-The current source version is **0.2.20**, owned by
-[app/panel_version.py](app/panel_version.py).
-It is for About and internal development/GitHub tracking; everyday headers say
-Beta. Legacy is the preserved older baseline for backtracking, identified by Git
-history rather than an invented release number. The Git commit identifies exactly
-what is deployed. No automatic tags or
-separate release process are required.
+Use the touch panel or the room website to control the LESA Smart Conference
+Room. The panel opens in **Beta**. **Legacy** opens the original app as a fallback.
+Find the version and build in **Settings → About**, and check the installed build
+before maintenance.
 
 ## For room users
 
-| Screen | Purpose |
+| Page | What you can do |
 |---|---|
-| Home | Lights on/off, optional blind controls and clock/weather |
-| Room tools | Lighting, system/help and device preferences in one sidebar |
-| Demo & guide | Explore the room through a visual tour, or open concise control help |
+| Home | Turn the lights on or off, use the blinds when enabled, and see time and outdoor weather |
+| Lights | Adjust white light, choose a scene, run a programme or mix the light colours |
+| Guide | Take the room tour, find help with the controls or open the room website |
+| Settings | Open Screen, Appearance, Date & weather, System or About |
 
-Home is the default screen. **Lights on applies Fid** on both Beta and the website.
-The former On setting (3500 K, level 1000) is available as **Warm white** under
-Room tools → Lighting → White light. Fid remains in Scenes, marked as the same
-setting as Lights on.
-Demo & guide shows **Room tour** and **Control help** together, with direct topic
-links and a clear return to each list.
-The tour explains the ten lights and eight channels, COMBO distance/colour sensing,
-IRMA distance arrays and the separate Color network. Its ceiling schematic lets
-visitors select a sensor family; positions are a dated reference, not live status.
-Markers use the reference layout's colours and approximate within-cell positions.
-Tap a marker or cell for its reference ID and R/C grid name. Back to topics returns
-to the topic list. Two-choice preferences show both options directly.
-The [LESA room guide](https://app.notion.com/p/f8f36eb121b04faeac3259d5ce380308)
-provides broader room and research context.
-Browsing starts no equipment. Explicit scene buttons in the lighting story can
-change room lights through the same guarded controller as Lighting. Direct page
-links and remembered topics make it easy to explore, try controls and return.
-The guide also shows how to join **SCR_AP** and open the room website by QR code.
-The access key is supplied by private deployment settings and shown only on the
-physical panel; ask the room host if access details are unavailable.
-Room tools → Lighting groups **White light, Scenes,
-Programmes and Channels**. Fid, Sat and Dul retain their original mixtures.
-Scenes also offers the original ten-light Gradient when its service is available.
-Programmes provides the original Sun and Circ Start controls and Stop programmes
-when the existing programme service is configured. Sun staggers its curve across
-the room; Circ applies its curve to the room together. A programme acknowledgement
-confirms only that the request was accepted, not that the programme is running.
-An explicit manual lighting action stops programmes and checks stable drive settings
-before applying. Opening another Beta page does not stop a programme.
-Empty Dynamic CCT, Dynamic Intensity and Auto placeholders and the old Enable
-Sliders gate are omitted.
+**Lights on** applies **Fid**. To use the former On setting (3,500 K at level
+1,000), choose **Lights → White light → Apply Warm white**. **Scenes** has Fid,
+Sat, Dul and, when available, Gradient. **Programmes** has Sun, Circ and Stop
+programmes when those controls are available. A programme can take time to
+start after the room accepts the request. A manual light change stops it.
+Sliders apply when you let go. The last confirmed settings show what the lights
+reported and when. Actual brightness can vary.
 
-Home includes Lift blinds, Open slats and Close & lower through the shared room
-controller when its blind services are available. Service acceptance does not
-measure physical blind position. Screen & controls can show or hide the Home
-controls. The saved movement permission defaults to Locked; no unlock
-control is offered while the adapter is disconnected. Changing visibility never
-moves equipment or grants permission. Room tools keeps detailed controls together.
-The Legacy shortcut starts the original app on demand while website lighting pauses.
-Back to Home closes Legacy, stops Sun/Circ and checks stable settings before
-returning to Ready, keeping current light levels. If the return fails, press
-Check connection to try again; Legacy can also be reopened.
-Room tools opens each tool directly beside the sidebar and
-remembers the last tool.
+The **Guide** includes a ceiling map based on a room layout. It shows reference
+positions, so a sensor on the map may be offline. Opening pages and using the
+map leaves equipment and recording as they are. The labelled scene buttons
+change the room lights. The panel's Guide and About show how to join **SCR_AP**
+and open the website by QR code. Ask the room host if you need the Wi-Fi key.
+[LESA room guide](https://app.notion.com/p/f8f36eb121b04faeac3259d5ce380308)
 
-Home and the idle view show outdoor temperature, conditions, feels-like temperature,
-today's high/low and rain chance when available, plus daylight. Source/model
-details remain under Room tools → Date & weather. Earlier data is clearly dated.
-Forecast labels and values use an aligned grid; missing values show a dash.
-The screensaver gives the clock larger digits with a smaller AM/PM indicator,
-beside weather and the daylight bar. Touch anywhere opens Home.
+**Settings → Screen** lets you show or hide the blind buttons on Home. Blind
+movement starts locked and can be unlocked when the blind controls are
+connected. Only the Home buttons move the blinds. The panel cannot see their
+actual position. Screen also sets the screen saver to Off or after 1, 5 or 15
+minutes. **Preview screen saver** shows the same clock and weather as idle mode.
+The first touch wakes it to Home without activating a control. Idle waits during
+Legacy, active touches, pending commands and uncertain lighting. **Blank
+screen** leaves the backlight on. Hold still for two seconds to return.
 
-Light buttons queue immediately on release; sliders send after your touch settles.
-Large values show your selection; the feedback
-area shows the last confirmed controller settings and their age. **Ready** means
-the lighting adapter is available. It does not confirm every room sensor is healthy
-or measure physical brightness. Home and Lighting state the last confirmed power
-and settings in words, with the age of that readback. Pending or uncertain results
-remain explicit. A custom mix is described as custom rather than a saved scene.
-Routine Ready confirmations stay in
-the feedback area; the footer is reserved for explanations, progress and problems.
-Room tools keeps its sidebar in place while changing tools. Unchanged clock/status
-values do not trigger another redraw. Resource checks run in the background so
-slow reads do not hold up touches.
-Lighting presses never wait for storage. Only Legacy handoffs
-are saved before they proceed.
-Home, the screen saver and Lighting tabs reuse their existing widgets when you
-return. Readback, availability and slider bindings refresh before controls are
-shown; this does not cache lighting commands or bypass controller checks.
-Browsing Guide, Settings or About does not disable lighting
-on the other interface. Pending work, Legacy, a blank panel
-and uncertain results retain their control guards.
+**Settings → Appearance** changes how the panel looks. **Date & weather**
+sets time format and temperature units, and shows the source and age of the
+outdoor forecast. Preferences save display choices and blind permission.
+Light settings and recording state are separate.
 
-White light shows the minimum and maximum beside each slider, and lighting
-sliders explain that their values apply automatically. The lighting status badge
-opens connection guidance directly, even after browsing other help.
-System & help separates read-only checks, aligned panel readings and room services,
-panel actions, and guidance. Reference commands are
-available through View command steps and are never executed by the panel.
-Room diagnostics shows dated service registrations and keeps earlier results
-after a failed check. Check now reuses the existing metadata worker. The website
-gateway reuses the panel's cached result, avoiding a second ROS service check.
-These registrations do not prove live sensor data or recording. Indoor readings
-remain on TV/Status until a supported read-only feed is connected; the displayed
-Pi temperature is its processor temperature, separate from outdoor weather.
-Command references use a verified monospace font with restrained shell highlighting;
-the browser can copy each command or the complete topic without formatting.
-Command steps explain which computer to use, why the command helps and what
-result to expect. The panel shows one step at a time with Previous/Next;
-the website shows all steps with individual Copy buttons and reference links.
+### Check the room or switch to Legacy
 
-The full-screen screensaver appears after five idle minutes by default. It has a
-large clock, weather and a prominent “Touch anywhere for room controls” prompt,
-without the normal control-page navigation. Its first wake touch always opens
-Home without activating controls. Screen & controls offers **Preview screen saver**
-for the same screen; there is no separate clock/weather page.
-Control icons use a consistent Lucide outline
-family; weather uses thin, coordinated variants. Dark backgrounds and ordinary
-surfaces stay neutral gray. Navigation uses words, position and type weight;
-controls use quiet neutral fills. Colour is reserved for data, weather and status.
-Saved preferences use a single current-value menu instead of rows of switches.
-The original LESA logo stays
-consistent in both themes. Room tools and Guide keep their footer shortcuts in
-the same positions while browsing.
-Flat sliders share a 48-pixel touch area, a visible grip and pressed/focus feedback.
-Related buttons share widths and spacing; lighting results appear
-in a compact feedback area with the historical readback kept separate.
-**Room tools → Screen**
-offers Off, 1, 5 or 15 minutes. Idle does not interrupt Legacy, held
-touches, pending commands or uncertain lighting. Preferences save appearance and
-idle choices, not light settings or recording state.
+Open **Settings → System** on the touch panel. **Room** shows the lighting
+status, **Check connection**, **Restart lights** and **Room health**. Each
+health row shows the name and its latest result. **Check now** refreshes the
+list. Room health covers the ceiling lights, room services, room computer
+memory and power strip. These checks cannot confirm live sensor readings or
+recording. **This panel** shows panel health and gives you **Restart panel**,
+**Shut down** and **Open Legacy app**. **Help and maintenance steps** opens a
+separate view with reference commands for staff to read or copy.
 
-**Check connection** reads current settings without changing
-them or repeating a command. If a change cannot be confirmed, the panel reads the
-lights again and controls return; press the control again if needed.
-If a light is not answering or Check connection does not help, press **Restart
-lights** on the panel and tap it again to confirm. It restarts the room light
-service; if a light is off the network, all lights go dark for about a minute
-while the power strip switches them off and on. The last scene comes back
-afterwards. It is also under **System & help → Room services**, which shows the
-lights, light service, Sun/Circ, room computer memory and power strip.
-**Room tools → System & help** provides guidance. **Website offline** means
-the page cannot reach the panel; it reconnects automatically.
-Opening guide pages operates no devices; its labelled scene buttons are explicit
-room actions. A two-second stationary
-press leaves the black screen; black pixels do not turn off the backlight.
-A small gray hint at the bottom explains the two-second hold.
+The header status opens connection help. **Ready** means the lighting controls
+are available. If you see **Check needed**, use **Check connection** to see
+what the lights are set to. Wait for Ready before trying another change.
+Check connection leaves light levels as they are. **Website offline** means the site
+cannot reach the panel. It reconnects automatically.
+
+If a light is missing or Check connection does not help, use **Restart lights**
+under **Settings → System** on the touch panel. Tap twice to confirm. If a
+light is off the network, the power strip cycles the ceiling lights and the
+room goes dark for about a minute. The panel checks the lights and restores the
+last confirmed scene or setting. This action is only available on the touch panel.
+
+Use **Settings → System → Open Legacy app** or the small **Legacy** item at the
+bottom of the panel's left rail. Website lighting pauses while Legacy is open.
+Choose **Home** to close Legacy. The panel stops Sun/Circ and checks
+the lights before returning to Ready, keeping the current light levels. If
+connection fails, use **Check connection** to try again or reopen Legacy.
 
 ## Try the panel without room hardware
 
 Use Python 3.11 or newer with Tk. `python -m tkinter` checks Tk availability.
 On Linux, install the distribution's Tk and virtual-environment packages if
-needed. The commands below select the reviewed development branch explicitly:
+needed. To try the release branch:
 
 ```sh
-git clone https://github.com/LESA-RPI/scr.touch_panel.git
+git clone --branch release/1.0 https://github.com/LESA-RPI/scr.touch_panel.git
 cd scr.touch_panel
-git switch fix/panel-navigation-transitions
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r app/requirements.txt
@@ -222,10 +138,9 @@ acceptance checks. Service presence is not physical device health.
 
 General panel code belongs here. Project-X owns its optional recorder integration.
 The browser and touch interface share one command owner.
-On phones and portrait tablets, the website keeps Home, Room tools and Demo & guide in a bottom
-navigation bar. Compact tool selection, scrollable lighting tabs and scene rows
-leave more room for controls. Changing pages returns to the top; pending messages
-remain visible above navigation without changing the panel's page.
+The website has the same four pages, with bottom navigation on phones and a
+left rail on wider screens. Settings → System shows Room health and offers
+Check now and Check connection.
 The optional gateway permits controls from the configured trusted subnet; it has
 no separate staff sign-in. Guide/help content, appearance roles and common actions
 come from the panel. Browsing the website never wakes or switches the panel;

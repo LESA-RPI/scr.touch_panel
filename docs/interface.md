@@ -86,11 +86,12 @@ JSON object; the last has `result`.
   on), starts the service in its own tmux pane, and finishes `done` only when all
   ten lights read the same twice, else `partial` or `failed` with a reason.
 
-The panel shows Restart lights beside Check connection whenever a light is missing
-or lighting needs a check. The first tap explains it, a second within 10 seconds
-starts it. Light controls are blocked while it runs; afterwards the panel checks the
-lights and reapplies the last confirmed scene or setting. The Raritan credential stays
-on the room computer, and only the lights outlet can be switched.
+**Settings → System → Room** on the touch panel shows Restart lights beside Check
+connection. The first tap explains the action and a second within 10 seconds
+starts it when allowed. The website directs users to the panel for this action.
+Light controls are blocked while it runs. Afterwards the panel checks the lights
+and reapplies the last confirmed scene or setting. The power strip credential
+stays on the room computer. Only the lights outlet can be switched.
 
 `blind` accepts `name: "lift"`, `"open"` or `"close"` and uses the original
 whole-room service sequence. Lift requests lift 100; Open requests tilt 50;
@@ -209,8 +210,10 @@ sits behind a 144-pixel navigation strip; Beta/website actuators pause. Beta sav
 durable `legacy` checkpoint before starting exactly one child: `<classic python>
 -u -B app/run_original.py --classic-dir <dir>`, with that working directory, a
 separate process group and stdout/stderr appended to `original.log`.
+On the panel, **Settings → System → Open Legacy app** and the small **Legacy**
+item at the bottom of the rail open the same fallback.
 
-Back to Home stops that group with SIGTERM, waits up to three seconds, then uses
+Home stops that group with SIGTERM, waits up to three seconds, then uses
 SIGKILL if necessary and reaps the child before starting a helper. Legacy self-exit
 uses the same path. Process exit prevents further Legacy commands. Bounded
 `return_legacy` stops Sun/Circ and requires two matching all-ten stable reads;
@@ -303,13 +306,17 @@ HVAC and sprinkler symbols. `fixtures_source` records their provenance;
 these annotations add no controls, measured footprints or live status.
 
 `room_diagnostics` contains `state`, copied `services` rows (`name`,
-`listed`/`missing` state), `observed_at`, monotonic `age_s`, `checking`, `can_check`
-and explanatory `detail`. Successful metadata probes replace the observation;
-failures retain its data/time. `refresh_status` takes no arguments and requests
-the same bounded worker. It is read-only, does not alter held-touch or uncertain
-lighting state, and does not replay a device command. Gateway `/api/status`
-reuses this owner cache, preserving age; it does not fall back to a separate ROS
-query if the configured owner is unavailable. Standalone mode remains independent.
+`listed` or `missing` state, and optional display `text`), `observed_at`,
+monotonic `age_s`, `checking`, `can_check` and explanatory `detail`. Room health
+renders one name/result pair per row, using `text` when supplied and marking
+`missing` results for attention. An unreachable room computer can report a
+single Room computer row. Successful metadata probes replace the observation.
+Failures retain its data and time. `refresh_status` takes no arguments and
+requests the same bounded worker. It is read-only, does not alter held-touch or
+uncertain lighting state, and does not replay a device command. Gateway
+`/api/status` reuses this owner cache, preserving age. Standalone mode remains
+independent. An unavailable configured owner leaves gateway diagnostics
+unavailable.
 
 `network_name` identifies the configured visitor Wi-Fi. Its confirmed default is
 panel-owned shared content; deployment may override it. The optional private
@@ -340,6 +347,11 @@ controller; a setting alone cannot establish those capabilities.
 
 Presentation is split into `app/panel_views.py` (room, lighting and preferences),
 `app/panel_screensaver.py` (clock/weather) and `app/panel_guidance.py` (guide/help).
+The panel rail opens Home, Lights, Guide and Settings. Settings exposes Screen,
+Appearance, Date & weather, System and About. System's **Room** column contains
+lighting status, Check connection, Restart lights and Room health. **This panel**
+contains panel health, Restart panel, Shut down and Open Legacy app. Help and
+maintenance steps open in a separate view.
 They use the same `Panel` instance; `app/scr_touch_panel.py` retains command,
 recovery and lifecycle ownership. `app/panel_common.py` owns shared presentation
 values and pure helpers. Preset mixtures remain in `app/scr_touch_panel_lights.py`;
@@ -350,7 +362,7 @@ checked against its exporter in tests, including the plain About version.
 The script reads light addresses from the light service's own configuration and
 the power strip address from the existing power client, so no address is kept in
 this repository. It ignores a dropped connection (SIGHUP, closed pipe) so a restart
-always finishes. The panel waits 5 minutes after an unanswered status before
-asking again and then shows only "Room computer: Not reachable". A scene is put
-back only by the check that follows a restart within 2 minutes; Restart lights is
-also on Room services for staff.
+always finishes. The panel waits 5 minutes after an unanswered room-computer
+check before asking again. The Room computer row reports “Not reachable ·
+lighting may still work”. A scene is restored only by the check that follows
+a restart within two minutes.

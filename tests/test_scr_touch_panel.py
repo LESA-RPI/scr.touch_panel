@@ -787,7 +787,7 @@ def test_navigation_cancels_only_unsent_selection_wording(
     assert cancelled == ([7] if queued else [])
     assert state.light_message == (expected or message)
     assert feedback["feedback_message"] == (expected or message).replace(" input / level ", " · level ")
-    assert feedback["feedback_detail"] == "Last confirmed: Lights on · Fid scene / 1 min ago"
+    assert feedback["feedback_detail"] == "Last confirmed: Lights on · Fid scene · 1 min ago"
 
 
 def test_compact_feedback_keeps_progress_and_warning_beside_dated_readback(monkeypatch):
@@ -811,12 +811,12 @@ def test_compact_feedback_keeps_progress_and_warning_beside_dated_readback(monke
     )
     state.refresh_confirmation_age()
     assert not message.winfo_manager()
-    assert feedback["feedback_detail"] == "Last confirmed: Lights on · Fid scene / 1 min ago"
+    assert feedback["feedback_detail"] == "Last confirmed: Lights on · Fid scene · 1 min ago"
     for flag in ("pending", "queued_intent", "release_target", "closing"):
         setattr(state, flag, True)
         state.refresh_confirmation_age()
         assert message.winfo_manager() and layout["before"] is card._detail
-        assert feedback["feedback_detail"].endswith("/ 1 min ago")
+        assert feedback["feedback_detail"].endswith("· 1 min ago")
         setattr(state, flag, None)
         state.refresh_confirmation_age()
         assert not message.winfo_manager()
@@ -824,7 +824,7 @@ def test_compact_feedback_keeps_progress_and_warning_beside_dated_readback(monke
     state.refresh_confirmation_age()
     assert message.winfo_manager()
     assert feedback["feedback_message"] == "Result unconfirmed. Controls disabled."
-    assert feedback["feedback_detail"] == "Last confirmed: Lights on · Fid scene / 1 min ago"
+    assert feedback["feedback_detail"] == "Last confirmed: Lights on · Fid scene · 1 min ago"
 
 
 def test_home_power_highlight_uses_confirmed_readback_and_clears_during_changes(monkeypatch):
@@ -874,7 +874,7 @@ def test_home_power_highlight_uses_confirmed_readback_and_clears_during_changes(
     feedback = capture_lighting_feedback(state)
     state.args.live_lights = True
     state.refresh_confirmation_age()
-    assert feedback["feedback_detail"] == "Last confirmed: Lights off · Off scene / 1 min ago"
+    assert feedback["feedback_detail"] == "Last confirmed: Lights off · Off scene · 1 min ago"
     assert [button.options["text"] for button in buttons] == ["Lights on", "Lights off"]
     assert [button.options["bg"] for button in buttons] == ["neutral", "confirmed"]
     assert buttons[1].options["fg"] == "page" and buttons[1].options["font"][-1] == "bold"
@@ -908,7 +908,7 @@ def test_home_power_highlight_uses_confirmed_readback_and_clears_during_changes(
     state.light_message = "Result unconfirmed. Controls disabled."
     state.refresh_confirmation_age()
     assert feedback["feedback_message"] == "Result unconfirmed. Controls disabled."
-    assert feedback["feedback_detail"] == "Last confirmed: Lights off · Off scene / 1 min ago"
+    assert feedback["feedback_detail"] == "Last confirmed: Lights off · Off scene · 1 min ago"
     assert all(button.options["bg"] == "neutral" for button in buttons)
 
 
@@ -932,7 +932,7 @@ def test_scene_confirmation_uses_exact_words_and_keeps_action_labels_neutral(mon
         assert state.confirmed_scene == name
         state.confirmed_light = name + " scene"
         state.refresh_confirmation_age()
-        assert feedback["feedback_detail"] == "Last confirmed: %s scene / 1 min ago" % name
+        assert feedback["feedback_detail"] == "Last confirmed: %s scene · 1 min ago" % name
         assert [button.options["text"] for button, label in buttons] == ["Fid", "Sat", "Dul"]
         assert all(button.options["bg"] == "neutral" for button, label in buttons)
     custom = list(adapter.setter_words(adapter.PRESETS["Fid"]))

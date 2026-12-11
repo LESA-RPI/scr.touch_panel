@@ -395,7 +395,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
 
     def refresh_confirmation_age(self):
         age = confirmation_age(monotonic(), getattr(self, "confirmed_at", None))
-        suffix = " / " + age if age else ""
+        suffix = " · " + age if age else ""
         text = (
             self.light_message
             + "\nLast confirmed drive: "
