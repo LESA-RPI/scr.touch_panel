@@ -108,7 +108,7 @@ def test_home_and_tools_survive_legacy_idle_and_blank_display(view, theme):
         view.root.update()
         assert view.body is home  # Returning from Legacy must not reload Home.
         assert view.body.winfo_ismapped()
-        assert view.banner is header and view.banner.winfo_y() == 8
+        assert view.banner is header and view.banner.winfo_y() == 12
         assert view.banner.winfo_y() + view.banner.winfo_height() < view.body.winfo_y()
         view.open_advanced("lighting")
         view.root.update()

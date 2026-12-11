@@ -11,86 +11,82 @@ from panel_version import VERSION
 import os
 import time
 import tkinter as tk
-from panel_common import ADVANCED_PAGES, CHANNELS, CHANNEL_COLOURS
+from panel_common import ADVANCED_PAGES, SETTINGS_PAGES, CHANNELS, CHANNEL_COLOURS
 
 
 class PanelViews:
     def room_view(self):
+        """Home: lights first, room state in words, clock and weather beside."""
         self.blind_buttons = []
         row = tk.Frame(self.body, bg=self.bg)
-        row.pack(fill="both", expand=True, pady=(22, 10))
-        row.columnconfigure(0, weight=48, uniform="home")
-        row.columnconfigure(1, weight=52, uniform="home")
+        row.pack(fill="both", expand=True, pady=(14, 8))
+        row.columnconfigure(0, weight=58, uniform="home")
+        row.columnconfigure(1, weight=42, uniform="home")
         row.rowconfigure(0, weight=1)
         left, right = tk.Frame(row, bg=self.bg), tk.Frame(row, bg=self.bg)
-        left.grid(row=0, column=0, sticky="nsew", padx=(0, 28))
-        right.grid(row=0, column=1, sticky="nsew", padx=(28, 0))
-        controls = tk.Frame(left, bg=self.bg)
-        controls.pack(fill="x", pady=(8, 12))
-        controls.columnconfigure(1, minsize=16)
-        groups = (
-            ("Lights", "Blinds") if self.blinds_display == "disabled" else ("Lights",)
-        )
-        for index, title in enumerate(groups):
-            controls.columnconfigure(index * 2, weight=1, uniform="essentials")
-            group = tk.Frame(controls, bg=self.bg)
-            group.grid(row=0, column=index * 2, sticky="nsew")
-            self.label(group, title, 25).pack(anchor="w")
-            self.label(group, "Whole room", 16, True).pack(anchor="w", pady=(2, 16))
-            actions = (
-                [
-                    ("Lights on", self.lights_on, False),
-                    ("Lights off", lambda: self.preset("Off"), False),
-                ]
-                if index == 0
-                else [
-                    (label, lambda name=name: self.blind_command(name), False)
-                    for name, label in BLIND_ACTIONS
-                ]
-            )
-            for title, action, accent in actions:
-                button = self.row_buttons(
-                    group, [(title, action, accent)], height=104 if index == 0 else 65
-                )[0]
-                button.config(font=(self.font_family, 22 if index == 0 else 19))
-                if index == 0:
-                    button.config(
-                        image=self.icon(
-                            "on" if title == "Lights on" else "off",
-                            self.selected_ink if accent else self.icon_colour,
-                        ),
-                        compound="left",
-                    )
-                    self.light_buttons.append(button)
-                    self.home_power_buttons.append(
-                        (button, "on" if title == "Lights on" else "off", title)
-                    )
-                else:
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, 36))
+        right.grid(row=0, column=1, sticky="nsew")
+        self.label(left, "Lights", 25).pack(anchor="w", pady=(0, 12))
+        power = tk.Frame(left, bg=self.bg, height=150)
+        power.pack(fill="x")
+        power.grid_propagate(False)
+        power.rowconfigure(0, weight=1)
+        for column, (title, action, kind) in enumerate((
+            ("Lights on", self.lights_on, "on"),
+            ("Lights off", lambda: self.preset("Off"), "off"),
+        )):
+            power.columnconfigure(column * 2, weight=1, uniform="power")
+            if column:
+                power.columnconfigure(1, minsize=16)
+            button = self.button(power, title, action)
+            button.config(font=(self.font_family, 24), compound="top", pady=18,
+                          image=self.icon(kind, self.icon_colour, 40))
+            button.grid(row=0, column=column * 2, sticky="nsew")
+            self.light_buttons.append(button)
+            self.home_power_buttons.append((button, kind, title))
+        self.feedback_card(left, padding=14)
+        more = self.button(left, "More light settings  ›", lambda: self.open_advanced("lighting"))
+        more.config(font=(self.font_family, 17), anchor="w", bg=self.bg, highlightbackground=self.bg,
+                    activebackground=self.pressed_colour(), padx=0, pady=10)
+        more.pack(anchor="w", pady=(8, 0))
+        self.light_buttons.append(more)
+        if self.blinds_display == "disabled":
+            blinds = tk.Frame(left, bg=self.bg)
+            blinds.pack(fill="x", side="bottom")
+            heading = tk.Frame(blinds, bg=self.bg)
+            heading.pack(fill="x")
+            self.label(heading, "Blinds", 21).pack(side="left")
+            caption = self.label(heading, self.blind_state()["detail"], 16, True)
+            caption.pack(side="left", padx=(14, 0))
+            self.blind_status_label = caption
+            # Built always; shown only while the blind controls are connected.
+            buttons = tk.Frame(blinds, bg=self.bg, height=68)
+            self.home_blind_row = buttons
+            buttons.grid_propagate(False)
+            if True:
+                buttons.rowconfigure(0, weight=1)
+                for column, (name, label) in enumerate(BLIND_ACTIONS):
+                    buttons.columnconfigure(column * 2, weight=1, uniform="blinds")
+                    if column:
+                        buttons.columnconfigure(column * 2 - 1, minsize=12)
+                    button = self.button(buttons, label, lambda name=name: self.blind_command(name))
+                    button.config(font=(self.font_family, 18))
+                    button.grid(row=0, column=column * 2, sticky="nsew")
                     self.blind_buttons.append(button)
-            caption = self.label(
-                group,
-                (
-                    "Standard room lighting"
-                    if index == 0
-                    else self.blind_state()["detail"]
-                ),
-                17,
-                True,
-            )
-            if index:
-                self.blind_status_label = caption
-            self.wrap_label(caption).pack(fill="x", pady=(8, 0))
-        self.feedback_card(left)
-        self.label(
-            right, getattr(self.args, "weather_name", "Local time"), 18, True
-        ).pack(anchor="w")
-        clock = self.label(right, size=64)
-        clock.config(textvariable=self.visitor_time)
-        clock.pack(anchor="w", pady=(12, 0))
-        date = self.label(right, size=23)
-        date.config(textvariable=self.visitor_date)
-        self.wrap_label(date).pack(fill="x", pady=(0, 6))
-        self.weather_contents(right, compact=True)
+        side = tk.Frame(right, bg=self.surface, highlightthickness=1, highlightbackground=self.border)
+        side.pack(fill="both", expand=True)
+        inner = tk.Frame(side, bg=self.surface)
+        inner.pack(fill="both", expand=True, padx=24, pady=20)
+        place = self.label(inner, getattr(self.args, "weather_name", "Local time"), 16, True)
+        place.config(bg=self.surface)
+        place.pack(anchor="w")
+        clock = self.label(inner, size=64)
+        clock.config(textvariable=self.visitor_time, bg=self.surface)
+        clock.pack(anchor="w", pady=(4, 0))
+        date = self.label(inner, size=21)
+        date.config(textvariable=self.visitor_date, bg=self.surface)
+        self.wrap_label(date).pack(fill="x", pady=(0, 14))
+        self.weather_contents(inner, compact=True)
         self.update_light_buttons()
         if self.ownership_blocked():
             self.status_text.set("Lighting ownership needs to return before these controls can be used.")
@@ -101,16 +97,12 @@ class PanelViews:
         self.advanced_sidebar_buttons = []
         self.advanced_detail = None
         self.advanced_detail_key = None
-        sidebar = tk.Frame(shell, bg=self.bg, width=280)
-        sidebar.pack(side="left", fill="y", padx=(0, 28), pady=(10, 0))
+        sidebar = tk.Frame(shell, bg=self.bg, width=250)
+        self.advanced_sidebar = sidebar
         sidebar.pack_propagate(False)
         sidebar.grid_propagate(False)
         sidebar.columnconfigure(0, weight=1)
-        self.label(sidebar, "Room tools", 25).grid(
-            row=0, column=0, sticky="w", pady=(0, 16)
-        )
-        for index, (label, page) in enumerate(ADVANCED_PAGES, 1):
-            sidebar.rowconfigure(index, weight=1, uniform="tools")
+        for index, (label, page) in enumerate(SETTINGS_PAGES):
             button = self.button(
                 sidebar,
                 label,
@@ -118,10 +110,10 @@ class PanelViews:
                 self.advanced_page == page,
             )
             button.config(
-                font=(self.font_family, 16, "bold" if self.advanced_page == page else "normal"),
+                font=(self.font_family, 17, "bold" if self.advanced_page == page else "normal"),
                 anchor="w",
-                padx=12,
-                pady=8,
+                padx=14,
+                pady=14,
                 image=self.icon(
                     "date" if page == "clock" else page,
                     self.ink,
@@ -129,7 +121,7 @@ class PanelViews:
                 ),
                 compound="left",
             )
-            button.grid(row=index, column=0, sticky="nsew", pady=(0, 10))
+            button.grid(row=index, column=0, sticky="ew", pady=(0, 8))
             self.advanced_sidebar_buttons.append((button, page))
         self.rebuild_advanced_detail()
 
@@ -139,20 +131,29 @@ class PanelViews:
         previous = self.advanced_detail
         old_key = self.advanced_detail_key
         self.remember_detail()
+        sidebar = self.advanced_sidebar
+        if self.advanced_page == "lighting":
+            sidebar.pack_forget()
+        elif not sidebar.winfo_manager():
+            if previous is not None and previous.winfo_manager():
+                sidebar.pack(side="left", fill="y", padx=(0, 28), pady=(10, 0), before=previous)
+            else:
+                sidebar.pack(side="left", fill="y", padx=(0, 28), pady=(10, 0))
         for button, page in self.advanced_sidebar_buttons:
             selected = self.advanced_page == page
             if getattr(button, "_tool_current", None) != selected:
                 button._tool_current = selected
+                fg, bg = (self.bg, self.ink) if selected else (self.ink, self.control)
                 button.config(
-                    font=(self.font_family, 16, "bold" if selected else "normal"),
-                    bg=self.control,
-                    fg=self.ink,
-                    highlightbackground=self.control,
+                    font=(self.font_family, 17, "bold" if selected else "normal"),
+                    bg=bg,
+                    fg=fg,
+                    highlightbackground=bg,
                     activebackground=self.pressed_colour(),
-                    activeforeground=self.ink,
+                    activeforeground=fg,
                     image=self.icon(
                         "date" if page == "clock" else page,
-                        self.ink,
+                        fg,
                         24,
                     ),
                 )
@@ -231,7 +232,11 @@ class PanelViews:
             return
         if tab is not None:
             self.lighting_tab = tab
+        if page == "system" and getattr(self, "advanced_page", None) != "system":
+            self.support_open = self.support_commands_visible = False
         self.last_advanced_page = page
+        if page != "lighting":
+            self.last_settings_page = page
         self.show(target, advanced_page=page)
 
     def open_home(self):
@@ -249,13 +254,7 @@ class PanelViews:
         self.rebuild_advanced_detail()
 
     def lighting_contents(self):
-        heading = tk.Frame(self.body, bg=self.bg)
-        heading.pack(fill="x")
-        self.label(heading, "Lighting", 27).pack(side="left")
-        if self.lighting_tab == "white":
-            self.label(
-                heading, "Whole room · slider changes apply automatically.", 16, True
-            ).pack(side="right", anchor="s", pady=(0, 4))
+        # The page header already says Lights: tabs first, then one line on how they behave.
         tabs = self.row_buttons(
             self.body,
             [
@@ -269,7 +268,12 @@ class PanelViews:
             height=54,
         )
         for button, (label, key) in zip(tabs, LIGHTING_TABS):
-            button.config(font=(self.font_family, 17, "bold" if self.lighting_tab == key else "normal"))
+            current = self.lighting_tab == key
+            fg, bg = (self.bg, self.ink) if current else (self.ink, self.control)
+            button.config(font=(self.font_family, 17, "bold" if current else "normal"),
+                          fg=fg, bg=bg, highlightbackground=bg, activeforeground=fg)
+        if self.lighting_tab == "white":
+            self.label(self.body, "Whole room · changes apply when you let go.", 16, True).pack(anchor="w", pady=(0, 6))
         if self.lighting_tab == "white":
             row = tk.Frame(self.body, bg=self.surface)
             row.pack(fill="x", pady=(2, 6))
@@ -300,7 +304,7 @@ class PanelViews:
                 0,
                 1900,
                 25,
-                "controller units",
+                "of 1,900",
                 compact=True,
             )
             self.feedback_card(self.body)
@@ -494,23 +498,10 @@ class PanelViews:
         self.update_light_buttons()
 
     def preference_menu(self, parent, title, choices, current, choose):
+        # One current-value selector for every saved preference (AGENTS.md design rule).
         row = tk.Frame(parent, bg=parent.cget("bg"))
-        row.pack(fill="x", pady=(10, 6))
-        self.label(row, title, 18).pack(side="left")
-        if len(choices) == 2:
-            buttons = self.row_buttons(
-                row,
-                [("✓ " + label if value == current else label,
-                  lambda value=value: choose(value), value == current)
-                 for label, value in choices],
-                height=52,
-            )
-            controls = buttons[0].master
-            controls.config(width=500)
-            controls.pack_configure(side="right", fill="none", pady=0)
-            for button, (_, value) in zip(buttons, choices):
-                button.config(font=(self.font_family, 17, "bold" if value == current else "normal"), pady=8)
-            return controls
+        row.pack(fill="x", pady=(8, 8))
+        self.label(row, title, 19).pack(side="left")
         values = dict(choices)
         selected = tk.StringVar(
             master=self.root,
@@ -587,28 +578,8 @@ class PanelViews:
             source = self.label(content, size=16, muted=True)
             source.config(textvariable=self.weather_text, height=3)
             self.wrap_label(source).pack(fill="x", pady=(12, 0))
-        elif key == "help":
-            self.label(content, "Help & guidance", 25).pack(anchor="w", pady=(0, 14))
-            note = self.label(
-                content, "Tips explain controls in the bottom message area.", 18
-            )
-            self.wrap_label(note).pack(fill="x", pady=(0, 8))
-            self.preference_menu(
-                content, "Touch explanations", [("On", True), ("Off", False)],
-                self.help_on, self.choose_tips,
-            )
-            note = self.label(
-                content,
-                "White-light colour: lower K is warmer; higher K is cooler.\n"
-                "Light level: controller input, not measured brightness.\n"
-                "Lights on applies Fid. Warm white selects 3500 K, level 1000.\n"
-                "Selected values send automatically after your touch settles.\n"
-                "Recent settings shows the last confirmed light settings.",
-                18,
-            )
-            self.wrap_label(note).pack(fill="x", pady=(12, 8))
         elif key == "screen":
-            self.label(content, "Screen & controls", 25).pack(anchor="w", pady=(0, 4))
+            self.label(content, "Screen", 25).pack(anchor="w", pady=(0, 4))
             self.preference_menu(
                 content, "Screen saver", [("Off", 0), ("1 minute", 60), ("5 minutes", 300), ("15 minutes", 900)],
                 self.idle_timeout, self.choose_idle,

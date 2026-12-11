@@ -94,18 +94,19 @@ class PanelRecovery:
 
     def recovery_contents(self, parent):
         card = tk.Frame(parent, bg=self.bg)
-        card.pack(fill="x", pady=(6, 0))
+        card.pack(fill="x", pady=(10, 0))
         card._system = self.mode == "health"
-        self.recovery_label = self.label(card, size=14, muted=True)
+        # Buttons above the explanation: changing text never moves a touch target.
+        buttons = tk.Frame(card, bg=self.bg)
+        buttons.pack(anchor="w", pady=(0, 8))
+        self.recovery_label = self.label(card, size=17)
         self.recovery_label._card = card
         self.wrap_label(self.recovery_label).pack(fill="x")
-        buttons = tk.Frame(card, bg=self.bg)
-        buttons.pack(anchor="w", pady=(6, 0))
         self.recovery_button = self.button(buttons, "Check connection", self.check_connection_after_release)
-        self.recovery_button.config(font=(self.font_family, 15), pady=10)
+        self.recovery_button.config(font=(self.font_family, 18), pady=14, padx=18)
         self.recovery_button.pack(side="left")
         self.restart_button = self.button(buttons, "Restart lights", self.restart_lights_pressed)
-        self.restart_button.config(font=(self.font_family, 15), pady=10)
+        self.restart_button.config(font=(self.font_family, 18), pady=14, padx=18)
         self.restart_button._slot = buttons
         self.update_recovery_view()
 
@@ -162,7 +163,8 @@ class PanelRecovery:
             style = "disabled" if running else "normal"
             if restart.cget("text") != text or restart.cget("state") != style:
                 restart.config(text=text, state=style)
-            if self.restart_lights_available():
+            on_system = getattr(restart._slot.master, "_system", False)
+            if self.restart_lights_available() or (on_system and self.room_actions.configured and self.args.live_lights):
                 if not restart.winfo_manager():
                     restart.pack(side="left", padx=(10, 0))
             elif restart.winfo_manager():
@@ -228,7 +230,7 @@ class PanelRecovery:
         before = actions.progress
         result = actions.poll()
         if result is None:
-            if actions.progress != before or getattr(self, "system_diagnostics_visible", False):
+            if actions.progress != before or self.mode == "health":
                 self.refresh_room_views()
             return
         if result["verb"] == "restart-lights":
@@ -253,9 +255,10 @@ class PanelRecovery:
 
     def refresh_room_views(self):
         self.update_recovery_view()
-        if getattr(self, "system_diagnostics_visible", False) and hasattr(self, "diagnostics_restart"):
+        rows = getattr(self, "diagnostics_rows", None)
+        if self.mode == "health" and rows is not None:
             try:
-                if self.diagnostics_restart.winfo_exists():
+                if rows.winfo_exists() and rows.winfo_ismapped():
                     self.update_room_diagnostics()
             except tk.TclError:
                 pass

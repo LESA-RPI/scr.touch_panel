@@ -182,7 +182,8 @@ class PanelScreensaver:
                     self.weather_metric_values[index].config(text=readings[index][1])
             elif cell.winfo_manager():
                 cell.grid_remove()
-        if show:
+        if show or not data:
+            # No reading: one "Weather unavailable" line, not three.
             if self.weather_notice.winfo_manager():
                 self.weather_notice.grid_remove()
         else:
@@ -248,7 +249,7 @@ class PanelScreensaver:
             day["label"]
             if day
             else (
-                "Daylight times unavailable"
+                ""
                 if not data
                 else (
                     "Daylight information is not current"

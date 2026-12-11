@@ -30,13 +30,13 @@ def touch(view, button):
 
 
 @pytest.mark.parametrize("destination", [
-    "topic", "next", "previous", "back", "preference", "header-home",
-    "footer-tools", "footer-guide", "legacy", "dock-home",
+    "topic", "next", "previous", "back", "settings-page", "rail-home",
+    "rail-settings", "rail-guide", "legacy", "dock-home",
 ])
 def test_rebuilt_buttons_finish_the_real_touch_release(view, destination):
-    if destination == "preference":
+    if destination == "settings-page":
         view.open_advanced("clock")
-        text = "12-hour"
+        text = "Appearance"
     elif destination == "topic":
         view.choose_guide(-1)
         text = DEMO[0]["title"] + "  ›\n" + DEMO[0]["caption"]
@@ -46,8 +46,8 @@ def test_rebuilt_buttons_finish_the_real_touch_release(view, destination):
     else:
         view.choose_guide(1 if destination == "previous" else 0)
         text = {"next": "Next", "previous": "Previous", "back": "Back to topics",
-                "header-home": "Home", "footer-tools": "Room tools",
-                "footer-guide": "Demo & guide", "legacy": "Legacy"}[destination]
+                "rail-home": "Home", "rail-settings": "Settings",
+                "rail-guide": "Guide", "legacy": "Legacy"}[destination]
     view.root.update()
     touch(view, button_named(view, text))
     assert view.dock.winfo_ismapped() if destination == "legacy" else view.body.winfo_ismapped()
@@ -117,7 +117,7 @@ def test_real_check_then_sun_request_keeps_navigation_responsive(view):
     view.pending = None  # The delayed fake helper has completed its read.
     view.lighting_feedback("Current light settings checked. No lighting command was sent.")
     view.update_light_buttons()
-    touch(view, button_named(view, "Lighting"))
+    touch(view, button_named(view, "Lights"))
     touch(view, button_named(view, "Programmes"))
     touch(view, button_named(view, "Start Sun"))
     assert requests == [("check", None), ("programme", {"name": "Sun"})]

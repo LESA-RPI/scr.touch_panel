@@ -22,14 +22,15 @@ CHANNEL_COLOURS = (
     "#a84658",
 )
 ACCENT = THEMES["light"]["accent"]
-ADVANCED_PAGES = [
-    ("Lighting", "lighting"),
+# Settings pages, in the website's order and wording; Lights is its own rail item.
+SETTINGS_PAGES = [
+    ("Screen", "screen"),
     ("Appearance", "appearance"),
     ("Date & weather", "clock"),
-    ("Screen & controls", "screen"),
-    ("System & help", "system"),
+    ("System", "system"),
     ("About", "about"),
 ]
+ADVANCED_PAGES = [("Lights", "lighting")] + SETTINGS_PAGES
 # Only presentation references travel with retained pages. Controller state, intent
 # generations and preferences always belong to the live Panel, never a cached page.
 PAGE_REFERENCES = (
@@ -46,6 +47,7 @@ PAGE_REFERENCES = (
     "recovery_label",
     "recovery_button",
     "restart_button",
+    "home_blind_row",
     "weather_symbol",
     "weather_symbol_size",
     "weather_symbol_key",

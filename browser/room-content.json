@@ -1737,7 +1737,7 @@
           "page": "home"
         }
       ],
-      "text": "Use Lights on and Lights off on Home for everyday lighting.\n\nRoom tools → Lighting brings White light, Scenes, Programmes and Channels together. Opening a tab does not change the lights.\n\nLast confirmed shows the most recent controller readback and its age. If a change cannot be confirmed, the panel reads the lights again and controls return. Check connection reads current lighting without changing it; ask the room host if controls stay unavailable."
+      "text": "Use Lights on and Lights off on Home for everyday lighting.\n\nLights brings White light, Scenes, Programmes and Channels together. Opening a tab does not change the lights.\n\nLast confirmed shows the lights' most recent reply and how long ago it came. If a change cannot be confirmed, the panel reads the lights again and controls return. Check connection reads current lighting without changing it; ask the room host if controls stay unavailable."
     },
     {
       "section": "controls",
@@ -1750,11 +1750,11 @@
           "page": "home"
         },
         {
-          "label": "Open Screen & controls",
+          "label": "Open Screen settings",
           "page": "screen"
         }
       ],
-      "text": "Home opens the everyday room page. Opening a page does not change the lights.\n\nLift blinds, Open slats and Close & lower are on Home. Movement is locked by default and requires a connected controller. Screen & controls explains availability and saves whether the controls are shown.\n\nRoom tools also holds appearance, screen and weather preferences. If equipment controls stay unavailable, ask the room host."
+      "text": "Home opens the everyday room page. Opening a page does not change the lights.\n\nLift blinds, Open slats and Close & lower are on Home. Movement is locked by default and requires the blind controls to be connected. Settings → Screen explains availability and saves whether the controls are shown.\n\nSettings holds appearance, screen and weather preferences. If equipment controls stay unavailable, ask the room host."
     },
     {
       "section": "controls",
@@ -1763,7 +1763,7 @@
       "caption": "Panel, services and weather",
       "links": [
         {
-          "label": "Open System & help",
+          "label": "Open System",
           "page": "system"
         },
         {
@@ -1771,7 +1771,7 @@
           "page": "clock"
         }
       ],
-      "text": "Beta and the room-network website share one controller. Join the room Wi-Fi before opening the website; the guide shows the connection details.\n\nThe lighting status explains when controls are ready, checking or unconfirmed. Website offline means the page cannot reach the panel. Open System & help for guidance.\n\nWeather is an outdoor model estimate, separate from indoor measurements. Source details are under Room tools → Date & weather."
+      "text": "The panel and the room-network website control the same lights. Join the room Wi-Fi before opening the website; the guide shows the connection details.\n\nThe lighting status explains when controls are ready, checking or unconfirmed. Website offline means the page cannot reach the panel. Settings → System shows what is working and what to do.\n\nWeather is an outdoor model estimate, separate from indoor measurements. Source details are under Settings → Date & weather."
     },
     {
       "section": "room",

@@ -46,7 +46,8 @@ def test_success_caches_dated_structured_service_rows(owner):
     value = owner.room_diagnostics()
     assert value["state"] == "available" and value["age_s"] == 0
     assert value["observed_at"].endswith("+00:00")
-    assert value["services"] == [{"name": "Lighting", "state": "listed"}, {"name": "TOF", "state": "missing"}]
+    # Service registrations read as one plain row that names only what is missing.
+    assert value["services"] == [{"name": "Room services", "state": "missing", "text": "Not found: TOF"}]
     value["services"][0]["state"] = "missing"
     assert owner.room_services[0]["state"] == "listed"
     assert not value["checking"] and value["can_check"]
@@ -64,7 +65,7 @@ def test_failed_or_invalid_probe_preserves_last_good_rows_and_age(owner, reply, 
     owner.poll_status()
     value = owner.room_diagnostics()
     assert value["state"] == "unavailable" and value["age_s"] == 80
-    assert value["services"] == [{"name": "Lighting", "state": "listed"}]
+    assert value["services"] == [{"name": "Room services", "state": "listed", "text": "Running"}]
     assert value["observed_at"] == "2026-10-30T12:00:00+00:00"
     assert "Previous results" in value["detail"]
 
@@ -122,13 +123,13 @@ def test_metadata_refresh_preserves_a_held_touch_and_blocks_following_lighting(o
         panel_remote.execute(owner, dict(value, action="on"))
 
 
-def test_secondary_diagnostics_tick_does_not_touch_destroyed_overview_widgets(owner):
+def test_open_help_topic_tick_does_not_touch_destroyed_overview_widgets(owner):
     calls = []
-    owner.mode, owner.system_diagnostics_visible = "health", True
+    owner.mode, owner.support_open = "health", True
     owner.refresh_resources = lambda: calls.append("resources")
     owner.update_room_diagnostics = lambda: calls.append("details")
     owner.update_health()
-    assert calls == ["resources", "details"]
+    assert calls == ["resources"]
 
 
 def test_gateway_status_uses_owner_cache_without_another_ros_query(monkeypatch):

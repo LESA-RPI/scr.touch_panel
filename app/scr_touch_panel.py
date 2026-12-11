@@ -81,6 +81,22 @@ from room_actions import RoomActions
 RECONNECTING = "That change could not be confirmed. Reading the lights again…"
 
 
+def sensor_summary(services):
+    """Four service registrations read as one plain row, naming only what is missing."""
+    services = [dict(row) for row in services]
+    if not services:
+        return []
+    missing = [row["name"] for row in services if row.get("state") != "listed"]
+    return [{"name": "Room services", "state": "missing" if missing else "listed",
+             "text": ("Not found: " + ", ".join(missing)) if missing
+             else "Running" if len(services) == 1 else "All %d running" % len(services)}]
+
+
+def set_changed_label(label, text):
+    if label.cget("text") != text:
+        label.config(text=text)
+
+
 class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelRecovery):
     def __init__(self, args):
         self.args = args
@@ -220,7 +236,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.cct, self.intensity = tk.IntVar(value=3500), tk.IntVar(value=1000)
         self.channel_values = [tk.IntVar(value=value) for value in PRESETS["Fid"]]
         self.status_text = tk.StringVar(
-            value="Use Lights on or Lights off. Fine adjustments are in Room tools."
+            value=""
         )
         self.light_text = tk.StringVar(
             value="Lighting not connected - controls are unavailable"
@@ -436,9 +452,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         card.pack(fill="x", pady=(padding, 0))
         self.light_feedback_card = card
         message = self.label(card, size=14)
-        message.config(textvariable=self.feedback_message, font=(FONT, 14, "bold"))
+        message.config(textvariable=self.feedback_message, font=(FONT, 19, "bold"))
         self.wrap_label(message).pack(fill="x")
-        detail = self.label(card, size=14, muted=True)
+        detail = self.label(card, size=16, muted=True)
         detail.config(textvariable=self.feedback_detail)
         self.wrap_label(detail).pack(fill="x", pady=(2, 0))
         card._message, card._detail = message, detail
@@ -680,80 +696,32 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                 child.destroy()
         self.blank_hint = None
         self.root.configure(bg=self.bg)
-        self.banner = tk.Frame(self.root, bg=self.bg, height=76)
-        self.banner.pack(fill="x", padx=24, pady=(8, 6))
+        self.build_rail()
+        self.main = tk.Frame(self.root, bg=self.bg)
+        self.main.pack(side="left", fill="both", expand=True)
+        # Slim page header: what this page is, and the one room status chip.
+        self.banner = tk.Frame(self.main, bg=self.bg, height=72)
+        self.banner.pack(fill="x", padx=28, pady=(12, 4))
         self.banner.pack_propagate(False)
-        if self.artwork:
-            tk.Label(self.banner, image=self.artwork, bg="white", bd=0, padx=8).pack(
-                side="left", anchor="n", padx=(0, 18)
-            )
-        else:
-            brand = self.label(self.banner, "LESA", 30)
-            brand.config(fg=self.accent)
-            brand.pack(side="left", padx=(0, 18))
-        identity = tk.Frame(self.banner, bg=self.bg)
-        identity.pack(side="left", anchor="s")
-        self.label(identity, "Smart Conference Room", 32).pack(side="left", anchor="s")
-        badge = self.label(identity, "Beta", 16)
-        badge.config(fg=self.icon_colour, bg=self.control, padx=10, pady=4)
-        badge.pack(side="left", anchor="s", padx=(12, 0), pady=(0, 10))
-        self.clock = self.label(self.banner, size=17, muted=True)
-        navigation = tk.Frame(self.banner, bg=self.bg, width=444, height=64)
-        navigation.pack(side="right")
-        navigation.pack_propagate(False)
-        for column, text, action in [
-            (0, "Home", self.open_home),
-            (2, "Legacy", lambda: self.show("original")),
-        ]:
-            slot = tk.Frame(navigation, bg=self.bg, width=140, height=64)
-            slot.grid(row=0, column=column, padx=(0, 12) if column == 0 else 0)
-            slot.pack_propagate(False)
-            button = self.button(slot, text, action)
-            button.config(
-                image=self.icon("home" if column == 0 else "original", self.ink, 24),
-                compound="left",
-                font=(FONT, 17),
-                padx=6,
-            )
-            button.pack(fill="both", expand=True)
-            self.navigation_buttons.append(button)
-            if column == 0:
-                self.home_button = button
-            else:
-                self.legacy_button = button
-        self.add_connection_badge(navigation, column=1)
-        self.footer = tk.Frame(self.root, bg=self.bg, height=80)
+        self.page_title = self.label(self.banner, "Smart Conference Room", 30)
+        self.page_title.pack(side="left", anchor="w")
+        badge = self.label(self.banner, "Beta", 14)
+        badge.config(fg=self.icon_colour, bg=self.control, padx=8, pady=2)
+        badge.pack(side="left", padx=(14, 0))
+        chip = tk.Frame(self.banner, bg=self.bg, width=230, height=56)
+        chip.pack(side="right")
+        chip.pack_propagate(False)
+        self.add_connection_badge(chip, fill=True)
+        self.footer = tk.Frame(self.main, bg=self.bg, height=64)
         self.footer.pack_propagate(False)
-        self.tools_footer_button = self.guide_footer_button = None
-        for text, mode, gap in (
-            ("Demo & guide", "guide", 0),
-            ("Room tools", "advanced", 12),
-        ):
-            button = self.button(
-                self.footer,
-                text,
-                lambda mode=mode: (
-                    self.open_guide() if mode == "guide" else self.show(mode)
-                ),
-            )
-            button.config(
-                width=224,
-                image=self.icon(mode, self.ink, 24),
-                compound="left",
-                font=(FONT, 18),
-            )
-            if mode == "advanced":
-                self.tools_footer_button = button
-            else:
-                self.guide_footer_button = button
-            button.pack(side="right", padx=(0, gap), pady=8)
-            self.navigation_buttons.append(button)
-        status = self.label(self.footer, size=17, muted=True)
+        self.tools_footer_button = self.settings_button
+        self.guide_footer_button = self.guide_button
+        status = self.label(self.footer, size=16, muted=True)
         self.footer_status = status
         status.config(textvariable=self.status_text)
         self.wrap_label(status)
         status.pack(side="left", fill="both", expand=True)
-        self.body = tk.Frame(self.root, bg=self.bg)
+        self.body = tk.Frame(self.main, bg=self.bg)
         self.build_dock()
         self.render()
         if advanced_page:
@@ -762,6 +730,59 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             self.channel_view()
         elif section == "lighting" and self.mode == "room":
             self.open_lighting()
+
+    RAIL = (("Home", "home", "home"), ("Lights", "lighting", "lights"),
+            ("Guide", "guide", "guide"), ("Settings", "advanced", "settings"))
+
+    def build_rail(self):
+        """One left rail on every page: Home, Lights, Guide, Settings; Legacy kept apart."""
+        self.rail = tk.Frame(self.root, bg=self.surface, width=148)
+        self.rail.pack(side="left", fill="y")
+        self.rail.pack_propagate(False)
+        self.rail_edge = tk.Frame(self.root, bg=self.border, width=1)
+        self.rail_edge.pack(side="left", fill="y")
+        if self.artwork:
+            tk.Label(self.rail, image=self.artwork, bg="white", bd=0, padx=6, pady=4).pack(pady=(16, 18))
+        else:
+            brand = self.label(self.rail, "LESA", 26)
+            brand.config(bg=self.surface, fg=self.accent)
+            brand.pack(pady=(18, 18))
+        self.rail_buttons = []
+        targets = {
+            "home": self.open_home,
+            "lights": lambda: self.open_advanced("lighting"),
+            "guide": self.open_guide,
+            "settings": self.open_settings,
+        }
+        for text, icon, key in self.RAIL:
+            button = self.button(self.rail, text, targets[key])
+            button.config(font=(FONT, 16), compound="top", padx=4, pady=10,
+                          image=self.icon(icon, self.ink, 30))
+            button._rail = (key, icon)
+            button.pack(fill="x", padx=12, pady=(0, 10), ipady=4)
+            self.rail_buttons.append(button)
+            self.navigation_buttons.append(button)
+        self.home_button, self.lights_button, self.guide_button, self.settings_button = self.rail_buttons
+        legacy = self.button(self.rail, "Legacy", lambda: self.show("original"))
+        legacy.config(font=(FONT, 14), compound="top", pady=8, padx=4, bg=self.surface,
+                      highlightbackground=self.border, activebackground=self.pressed_colour(),
+                      image=self.icon("original", self.icon_colour, 22), fg=self.muted)
+        legacy.pack(side="bottom", fill="x", padx=12, pady=(0, 16))
+        self.legacy_button = legacy
+        self.navigation_buttons.append(legacy)
+
+    def open_settings(self):
+        self.open_advanced(getattr(self, "last_settings_page", None) or "screen")
+
+    def current_destination(self):
+        page = getattr(self, "advanced_page", None)
+        if self.mode == "guide" or self.mode == "support":
+            return "guide"
+        if page == "lighting":
+            return "lights"
+        if page:
+            return "settings"
+        return "home" if self.mode == "room" else None
 
     def build_dock(self):
         # The 144px footprint covers only the preserved application's banner.
@@ -832,18 +853,23 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             row, "Original application below · Home checks the connection and returns to Beta", 16, True
         ).pack(side="left", fill="y")
 
-    def add_connection_badge(self, parent, legacy=False, column=None):
-        frame = tk.Frame(parent, bg=self.bg, width=140, height=64)
-        if column is None:
+    def add_connection_badge(self, parent, legacy=False, column=None, fill=False):
+        if fill:
+            frame = parent
+        else:
+            frame = tk.Frame(parent, bg=self.bg, width=140, height=64)
+        if fill:
+            pass
+        elif column is None:
             frame.pack(side="right", padx=(8, 0))
         else:
             frame.grid(row=0, column=column, padx=(0, 12))
         frame.pack_propagate(False)
         button = self.button(frame, "", self.open_lighting_help)
         button.config(
-            font=(FONT, 15), padx=6, compound="left",
-            bg=self.bg, activebackground=self.bg,
-            highlightbackground=self.bg, highlightcolor=self.bg,
+            font=(FONT, 16), padx=10, compound="left",
+            bg=self.bg, activebackground=self.pressed_colour(),
+            highlightbackground=self.border, highlightcolor=self.border,
         )
         button.pack(fill="both", expand=True)
         self.navigation_buttons.append(button)
@@ -857,8 +883,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             text, kind, colour = {
                 "checking": ("Checking", "clock", "waiting"),
                 "returning": ("Checking", "clock", "waiting"),
-                "needs_staff": ("Uncertain", "link-off", "warning"),
-                "uncertain": ("Uncertain", "link-off", "warning"),
+                "needs_staff": ("Check needed", "link-off", "warning"),
+                "uncertain": ("Check needed", "link-off", "warning"),
                 "legacy": ("Legacy", "original", "neutral"),
             }.get(status, (text, kind, colour))
         if hasattr(self, "connection_text"):
@@ -948,21 +974,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         )
         self.advanced_page = advanced_page
         if self.light_state != "failed" and not self.pending:
-            messages = {
-                "health": "Live panel readings. No system settings change.",
-                "room": "",
-                "advanced": "Fine adjustments and room tools. Opening a page does not operate devices.",
-                "classic": "",
-                "visitor": "Visitor view does not change lighting. Recording status is unavailable here.",
-                "settings": "Appearance settings belong to this device; they do not change room lighting.",
-                "about": "Panel credits and source repository. No room settings change.",
-            }
-            messages.update(
-                guide="",
-                support="Instructions only. Commands are not executed by this panel.",
-            )
-            if mode in messages:
-                self.status_text.set(messages[mode])
+            # The footer carries feedback only; pages explain themselves.
+            self.status_text.set("")
         render_started = monotonic()
         self.render()
         self.update_navigation_buttons()
@@ -981,16 +994,21 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             text = "Opening" if self.release_target in ("original", "legacy_save") else "Legacy"
             if button.cget("text") != text:
                 button.config(text=text)
-        for button, current, size in (
-            (getattr(self, "home_button", None),
-             self.mode == "room" and not getattr(self, "advanced_page", None), 17),
-            (getattr(self, "tools_footer_button", None),
-             bool(getattr(self, "advanced_page", None)), 18),
-            (getattr(self, "guide_footer_button", None), self.mode == "guide", 18),
-        ):
-            if button is not None and button.winfo_exists() and getattr(button, "_nav_current", None) != current:
+        destination = self.current_destination()
+        for button in getattr(self, "rail_buttons", []):
+            key, icon = button._rail
+            current = key == destination
+            if button.winfo_exists() and getattr(button, "_nav_current", None) != current:
+                # Current page: filled dark, like the website; no edge strips.
                 button._nav_current = current
-                button.config(font=(FONT, size, "bold" if current else "normal"))
+                fg, bg = (self.bg, self.ink) if current else (self.ink, self.surface)
+                button.config(font=(FONT, 16, "bold" if current else "normal"), fg=fg, bg=bg,
+                              activeforeground=fg, highlightbackground=bg,
+                              image=self.icon(icon, fg, 30))
+        title = getattr(self, "page_title", None)
+        if title is not None and title.winfo_exists():
+            set_changed_label(title, {"lights": "Lights", "guide": "Guide", "settings": "Settings"}.get(
+                destination, "Smart Conference Room"))
 
     def render(self):
         navigation = getattr(self, "guide_footer_navigation", None)
@@ -1016,7 +1034,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         for binding in ("<ButtonPress-1>", "<ButtonRelease-1>", "<B1-Motion>"):
             self.root.unbind(binding)
         if self.mode == "black":
-            for widget in (self.banner, self.footer, self.body):
+            for widget in (self.rail, self.rail_edge, self.main):
                 widget.pack_forget()
             self.root.configure(bg="black")
             if getattr(self, "blank_hint", None) is None:
@@ -1036,17 +1054,23 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             self.root.bind("<B1-Motion>", self.move_hold)
             return
         self.root.configure(bg=self.bg)
+        if not self.main.winfo_manager():
+            self.main.pack(side="left", fill="both", expand=True)
         if self.idle_active:
+            self.rail.pack_forget()
+            self.rail_edge.pack_forget()
             self.banner.pack_forget()
             self.footer.pack_forget()
             self.rebuild_body(self.screensaver_view)
             self.install_wake_bindings()
             return
+        if not self.rail.winfo_manager():
+            self.rail.pack(side="left", fill="y", before=self.main)
+            self.rail_edge.pack(side="left", fill="y", before=self.main)
         if not self.banner.winfo_manager():
-            self.banner.pack(fill="x", padx=24, pady=(8, 6))
-        self.clock.pack_forget()
+            self.banner.pack(fill="x", padx=28, pady=(12, 4), before=self.body)
         if not self.footer.winfo_manager():
-            self.footer.pack(side="bottom", fill="x", padx=24, pady=(8, 10))
+            self.footer.pack(side="bottom", fill="x", padx=28, pady=(0, 6))
         if (
             getattr(self, "advanced_page", None)
             and getattr(self, "advanced_shell", None) is self.body
@@ -1059,7 +1083,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                 else getattr(self, self.mode + "_view")
             )
         # Blank display unmaps the shell too. Retained tool pages still need it shown.
-        self.body.pack(fill="both", expand=True, padx=24)
+        self.body.pack(fill="both", expand=True, padx=28)
         self.update_navigation_buttons()
         if self.idle_active:
             self.install_wake_bindings()
@@ -1100,7 +1124,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                 self.refresh_page()
         else:
             self.clear_page_references()
-            self.body = tk.Frame(self.root, bg=self.bg)
+            self.body = tk.Frame(self.main, bg=self.bg)
             try:
                 build()
             except Exception:
@@ -1110,7 +1134,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.body_key = key
         previous.pack_forget()
         self.root.focus_set()
-        self.body.pack(fill="both", expand=True, padx=24)
+        self.body.pack(fill="both", expand=True, padx=28)
         if old_key is None or old_key == key:
             self.body_cache.pop(old_key, None)
             previous.destroy()
@@ -1118,6 +1142,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
     def page_references(self):
         names = PAGE_REFERENCES + (
             "advanced_shell",
+            "advanced_sidebar",
             "advanced_sidebar_buttons",
             "advanced_detail",
             "advanced_detail_key",
@@ -1212,7 +1237,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         if not self.request("programme", {"name": name}):
             return False
         self.light_state = "applying"
-        self.lighting_feedback("Programme request sent. Waiting for the original service.")
+        self.lighting_feedback("Programme request sent. Waiting for the room computer to start it.")
         self.update_light_buttons()
         return True
 
@@ -1223,6 +1248,13 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                 style = "normal" if readiness["available"] else "disabled"
                 if button.cget("state") != style:
                     button.config(state=style)
+        row = getattr(self, "home_blind_row", None)
+        if row is not None and row.winfo_exists():
+            connected = bool(readiness.get("connected"))
+            if connected and not row.winfo_manager():
+                row.pack(fill="x", pady=(10, 0))
+            elif not connected and row.winfo_manager():
+                row.pack_forget()
         text = readiness["detail"] if readiness["available"] else readiness["reason"]
         for name, caption in (("blind_status_label", text),
                               ("system_blind_status_label", "Blinds · " + text)):
@@ -1365,7 +1397,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             or self.release_target
             or self.closing
         ):
-            self.status_text.set("Lighting unavailable. Check System & help.")
+            self.status_text.set("Lighting unavailable. Open Settings → System.")
             return
         # Immutable complete intent, one unsent selection shared by all light controls.
         arguments = json.loads(json.dumps(arguments))
@@ -1440,7 +1472,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             self.light_state = "failed"
             self.cancel_intent()
             self.lighting_feedback(
-                "Lighting adapter unavailable. Check System & help."
+                "Lighting adapter unavailable. Open Settings → System."
             )
         self.update_light_buttons()
 
@@ -1724,9 +1756,10 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         if self.mode != "health":
             return
         self.refresh_resources()
-        if getattr(self, "system_diagnostics_visible", False):
-            self.update_room_diagnostics()
+        if getattr(self, "support_open", False):
             return
+        if getattr(self, "diagnostics_rows", None) is not None and self.diagnostics_rows.winfo_exists():
+            self.update_room_diagnostics()
         h = self.health_cache
         key = (tuple(sorted(h.items())), self.room_status, self.theme)
         if key == self.health_rendered:
@@ -1747,7 +1780,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             )
             return
         self.health_details.config(
-            text="Memory: %d / %d MiB free\nStorage: %.1f GiB free · CPU: %.1f C"
+            text="Memory %d of %d MB free\nDisk %.1f GB free · %.0f °C"
             % (
                 h["ram_available"],
                 h["ram_total"],
@@ -1785,7 +1818,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         )
         return {
             "state": state,
-            "services": [dict(row) for row in getattr(self, "room_services", [])]
+            "services": sensor_summary(getattr(self, "room_services", []))
                         + (self.room_actions.rows() if getattr(self, "room_actions", None) else []),
             "observed_at": getattr(self, "room_status_observed", None),
             "age_s": None if observed is None else max(0, monotonic() - observed),
@@ -1933,11 +1966,11 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
     def open_lighting_help(self):
         if self.release_target or self.closing or self.power_busy() or getattr(self, "legacy_stopping_at", None):
             return
-        changed = (getattr(self, "system_diagnostics_visible", False)
+        changed = (getattr(self, "support_open", False)
                    or self.support_commands_visible or self.support_page != 0 or self.support_step != 0)
         self.support_page = 0
         self.support_step = 0
-        self.support_commands_visible = self.system_diagnostics_visible = False
+        self.support_commands_visible = self.system_diagnostics_visible = self.support_open = False
         if self.mode == "health" and self.advanced_page == "system" and changed:
             self.rebuild_advanced_detail()
         else:
@@ -2051,7 +2084,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             if recovery is not None and legacy_return:
                 self.legacy_returning = False
                 recovery.mark_uncertain("The lighting helper could not start. Press Check connection to try again.")
-            self.status_text.set("Lighting helper could not start. Check System & help.")
+            self.status_text.set("Lighting helper could not start. Open Settings → System.")
             self.lighting_feedback("Lighting unavailable; helper could not start.")
             return
         self.light_state = "connecting"
@@ -2491,13 +2524,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         if self.closed:
             return False
         self.set_theme()
-        clock = (
-            time.strftime("%a %d %b")
-            + "  "
-            + time.strftime("%H:%M" if self.clock_24 else "%I:%M %p")
-        )
-        if self.clock.cget("text") != clock:
-            self.clock.config(text=clock)
         set_changed(
             self.visitor_time,
             (

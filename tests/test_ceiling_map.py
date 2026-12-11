@@ -42,8 +42,8 @@ def test_ceiling_family_selection_uses_reference_positions_without_room_requests
         cell_height = (bottom - top) / CEILING_MAP["grid"]["rows"]
         assert cell_width == pytest.approx(cell_height)
         if height == 800:
-            assert 800 <= right - left <= 900
-            assert cell_width >= 55
+            assert 640 <= right - left <= 900  # beside the navigation rail
+            assert cell_width >= 44  # agreed minimum marker touch area
         assert (left + right) / 2 == pytest.approx((42 + canvas.winfo_width() - 18) / 2)
         assert (top + bottom) / 2 == pytest.approx((12 + canvas.winfo_height() - 32) / 2)
         assert left >= 42 - 1e-6 and right <= canvas.winfo_width() - 18 + 1e-6

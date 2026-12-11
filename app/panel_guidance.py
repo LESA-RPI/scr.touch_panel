@@ -14,83 +14,70 @@ from time import monotonic
 class PanelGuidance:
     def system_contents(self):
         self.health_rendered = None
-        if getattr(self, "system_diagnostics_visible", False):
-            self.power_buttons = []
-            self.original_fallback_button = None
-            self.room_diagnostics_contents()
-            return
-        heading = tk.Frame(self.body, bg=self.bg, height=50)
-        heading.pack(fill="x", pady=(0, 8))
-        heading.pack_propagate(False)
-        self.label(heading, "System & help", 27).pack(side="left")
-        self.power_buttons = []
-        fallback = self.button(heading, "Open Legacy", lambda: self.show("original"))
-        fallback.config(font=(self.font_family, 15), pady=8, padx=12)
-        fallback.pack(side="right", padx=(12, 0), fill="y")
-        self.original_fallback_button = fallback
-        for operation, title in (
-            ("shutdown", "Shut down panel"),
-            ("reboot", "Restart panel"),
-        ):
-            button = self.button(
-                heading,
-                title,
-                lambda operation=operation: self.confirm_power(operation),
-            )
-            button.config(font=(self.font_family, 15), pady=8, padx=12)
-            button.pack(side="right", padx=(12, 0), fill="y")
-            self.power_buttons.append((button, operation))
-        self.poll_power()
-        if not self.support_commands_visible:
-            self.label(
-                self.body,
-                "Checks are read-only. Restart and shutdown affect this panel.",
-                15,
-                True,
-            ).pack(anchor="w", pady=(0, 10))
+        self.label(self.body, "System", 25).pack(anchor="w", pady=(0, 10))
+        if getattr(self, "support_open", False):
+            return self.support_topic_contents()
         overview = tk.Frame(self.body, bg=self.bg)
         overview.pack(fill="x", pady=(0, 12))
-        overview.columnconfigure(0, weight=1, uniform="system")
-        overview.columnconfigure(1, minsize=12)
-        overview.columnconfigure(2, weight=1, uniform="system")
-        overview.rowconfigure(0, weight=1)
+        overview.columnconfigure(0, weight=60, uniform="system")
+        overview.columnconfigure(1, minsize=16)
+        overview.columnconfigure(2, weight=40, uniform="system")
         cards = []
-        for column, title in ((0, "Panel health"), (2, "Room connection")):
-            card = tk.Frame(
-                overview,
-                bg=self.bg,
-                highlightbackground=self.border,
-                highlightthickness=1,
-            )
+        for column, title in ((0, "Room"), (2, "This panel")):
+            card = tk.Frame(overview, bg=self.bg, highlightbackground=self.border, highlightthickness=1)
             card.grid(row=0, column=column, sticky="nsew")
             content = tk.Frame(card, bg=self.bg)
-            content.pack(fill="both", expand=True, padx=14, pady=10)
-            self.label(content, title, 17).pack(anchor="w", pady=(0, 6))
+            content.pack(fill="both", expand=True, padx=18, pady=14)
             cards.append(content)
-        self.health_details = self.label(cards[0], size=15)
-        self.wrap_label(self.health_details).pack(fill="x", pady=(0, 6))
-        self.power_label = self.label(cards[0], size=15, muted=True)
-        self.wrap_label(self.power_label).pack(fill="x")
-        row = tk.Frame(cards[1], bg=self.bg)
-        row.pack(fill="x", pady=(0, 4))
-        self.label(row, "Lighting", 15, True).pack(side="left", padx=(0, 12))
-        state = self.label(row, size=20)
+        room, panel = cards
+        # Room: lighting state and the two recovery actions, then plain-language health.
+        row = tk.Frame(room, bg=self.bg)
+        row.pack(fill="x")
+        self.label(row, "Lighting", 18, True).pack(side="left", padx=(0, 12))
+        state = self.label(row, size=21)
         state.config(textvariable=self.connection_text)
         state.pack(side="left")
-        self.system_blind_status_label = self.label(row, size=13, muted=True)
+        self.system_blind_status_label = self.label(row, size=14, muted=True)
         self.system_blind_status_label.pack(side="right")
         self.update_blind_buttons()
-        self.services_label = self.label(cards[1], size=13, muted=True)
-        self.wrap_label(self.services_label).pack(fill="x")
-        diagnostics = self.button(cards[1], "Room services", self.toggle_room_diagnostics)
-        diagnostics.config(font=(self.font_family, 15), pady=8)
-        diagnostics.pack(anchor="w", pady=(6, 0))
-        self.recovery_contents(cards[1])
+        self.recovery_contents(room)
+        health = tk.Frame(room, bg=self.bg)
+        health.pack(fill="x", pady=(14, 0))
+        self.label(health, "Room health", 18).pack(side="left")
+        self.diagnostics_check = self.button(health, "Check now", self.check_room_diagnostics)
+        self.diagnostics_check.config(font=(self.font_family, 15), pady=6)
+        self.diagnostics_check.pack(side="right")
+        self.diagnostics_age = self.label(health, size=14, muted=True)
+        self.diagnostics_age.pack(side="right", padx=(0, 12))
+        self.diagnostics_rows = tk.Frame(room, bg=self.bg)
+        self.diagnostics_rows.pack(fill="x", pady=(4, 0))
+        self.diagnostics_rows_key = None
+        self.diagnostics_message = self.label(room, size=14, muted=True)
+        self.wrap_label(self.diagnostics_message).pack(fill="x", pady=(4, 0))
+        self.services_label = self.label(room, size=13, muted=True)
+        # This panel: its own health, power and the Legacy fallback.
+        self.health_details = self.label(panel, size=15)
+        self.wrap_label(self.health_details).pack(fill="x", pady=(0, 6))
+        self.power_label = self.label(panel, size=15, muted=True)
+        self.wrap_label(self.power_label).pack(fill="x")
+        self.power_buttons = []
+        actions = tk.Frame(panel, bg=self.bg)
+        actions.pack(fill="x", side="bottom", pady=(12, 0))
+        for operation, title in (("reboot", "Restart panel"), ("shutdown", "Shut down")):
+            button = self.button(actions, title, lambda operation=operation: self.confirm_power(operation))
+            button.config(font=(self.font_family, 16), pady=10)
+            button.pack(fill="x", pady=(0, 8))
+            self.power_buttons.append((button, operation))
+        fallback = self.button(actions, "Open Legacy app", lambda: self.show("original"))
+        fallback.config(font=(self.font_family, 16), pady=10, image=self.icon("original", self.ink, 22), compound="left")
+        fallback.pack(fill="x")
+        self.original_fallback_button = fallback
+        self.poll_power()
         topic = tk.Frame(self.body, bg=self.bg, height=58)
         topic.pack(fill="x", pady=(0, 4))
         topic.pack_propagate(False)
-        self.label(topic, "Help topic", 18).pack(side="left", padx=(0, 20))
-        selected = tk.StringVar(value=SUPPORT[self.support_page][0])
+        self.label(topic, "Help and maintenance steps", 18).pack(side="left", padx=(0, 20))
+        selected = tk.StringVar(value="Choose a topic")
         menu = tk.OptionMenu(
             topic,
             selected,
@@ -124,7 +111,16 @@ class PanelGuidance:
             activeborderwidth=0,
         )
         menu.pack(side="left", fill="y")
+        self.update_health()
+
+    def support_topic_contents(self):
+        """One help topic at a time, with an obvious way back to System."""
+        self.power_buttons, self.original_fallback_button = [], None
+        back = self.button(self.body, "‹  Back to System", self.close_support)
+        back.config(font=(self.font_family, 17), pady=10)
+        back.pack(anchor="w", pady=(0, 10))
         title, kind, text, commands = SUPPORT[self.support_page]
+        self.label(self.body, title, 22).pack(anchor="w", pady=(0, 6))
         card = tk.Frame(
             self.body, bg=self.bg, highlightbackground=self.border, highlightthickness=1
         )
@@ -138,7 +134,6 @@ class PanelGuidance:
                     fill="x", pady=(4 if index else 0, 0)
                 )
         else:
-            overview.pack_forget()
             guide = reference(title)
             steps = guide["steps"]
             self.support_step = max(0, min(self.support_step, len(steps) - 1))
@@ -227,46 +222,6 @@ class PanelGuidance:
                 ],
                 height=60,
             )
-        self.update_health()
-
-    def toggle_room_diagnostics(self):
-        self.system_diagnostics_visible = not getattr(self, "system_diagnostics_visible", False)
-        self.rebuild_advanced_detail()
-
-    def room_diagnostics_contents(self):
-        heading = tk.Frame(self.body, bg=self.bg)
-        heading.pack(fill="x", pady=(0, 12))
-        self.label(heading, "Room services", 27).pack(side="left")
-        back = self.button(heading, "Back to System & help", self.toggle_room_diagnostics)
-        back.config(font=(self.font_family, 17), pady=10)
-        back.pack(side="right")
-        self.wrap_label(self.label(
-            self.body, "Advertised room services. Listed does not confirm fresh sensor data.", 16, True
-        )).pack(fill="x", pady=(0, 12))
-        self.diagnostics_message = self.wrap_label(self.label(self.body, size=17))
-        self.diagnostics_message.pack(fill="x", pady=(0, 8))
-        row = tk.Frame(self.body, bg=self.bg)
-        row.pack(fill="x", pady=(0, 14))
-        self.diagnostics_age = self.label(row, size=15, muted=True)
-        self.diagnostics_age.pack(side="left")
-        self.diagnostics_check = self.button(row, "Check now", self.check_room_diagnostics)
-        self.diagnostics_check.config(font=(self.font_family, 17), pady=10)
-        self.diagnostics_check.pack(side="right")
-        self.diagnostics_restart = self.button(row, "Restart lights", self.restart_lights_pressed)
-        self.diagnostics_restart.config(font=(self.font_family, 17), pady=10)
-        if self.room_actions.configured and self.args.live_lights:
-            self.diagnostics_restart.pack(side="right", padx=(0, 10))
-        self.diagnostics_rows = tk.Frame(
-            self.body, bg=self.bg, highlightthickness=1, highlightbackground=self.border
-        )
-        self.diagnostics_rows.pack(fill="x", pady=(0, 14))
-        self.diagnostics_rows_key = None
-        self.wrap_label(self.label(
-            self.body,
-            "Indoor readings: check the room TV/Status display. A verified indoor-data feed is not connected here.",
-            15, True,
-        )).pack(fill="x")
-        self.update_room_diagnostics()
 
     def check_room_diagnostics(self):
         self.refresh_status()
@@ -275,22 +230,13 @@ class PanelGuidance:
 
     def update_room_diagnostics(self):
         data = self.room_diagnostics()
-        detail = ("Checking now. " if data["checking"] else "") + data["detail"]
+        detail = "Checking now." if data["checking"] else "" if data["state"] != "unavailable" else data["detail"]
         actions = self.room_actions
         armed = getattr(self, "restart_armed_at", None)
         if actions.running == "restart-lights":
             detail = "Restarting lights: " + (actions.progress or "working on the room computer.")
-        elif armed is not None and monotonic() - armed <= 10:
-            detail = self.RESTART_EXPLAINED
         elif actions.result and actions.result.get("verb") == "restart-lights":
             detail = "Last restart: " + actions.result.get("detail", actions.result.get("result", ""))
-        restart = self.diagnostics_restart
-        text = ("Restarting…" if actions.running == "restart-lights"
-                else "Tap again to restart" if armed is not None and monotonic() - armed <= 10
-                else "Restart lights")
-        style = "disabled" if actions.running else "normal"
-        if restart.cget("text") != text or restart.cget("state") != style:
-            restart.config(text=text, state=style)
         age = data["age_s"]
         if age is None:
             observed = "No successful service check yet."
@@ -300,6 +246,7 @@ class PanelGuidance:
             observed = "Last successful check: %d minutes ago" % int(age // 60)
         else:
             observed = "Last successful check: %d hours ago" % int(age // 3600)
+        observed = observed.replace("Last successful check: ", "Checked ").replace("No successful service check yet.", "Not checked yet")
         for label, text in ((self.diagnostics_message, detail), (self.diagnostics_age, observed)):
             if label.cget("text") != text:
                 label.config(text=text)
@@ -316,14 +263,12 @@ class PanelGuidance:
             for child in self.diagnostics_rows.winfo_children():
                 child.destroy()
             if not entries:
-                self.label(self.diagnostics_rows, "No observed service results yet.", 17, True).pack(
-                    anchor="w", padx=18, pady=18
-                )
+                self.label(self.diagnostics_rows, "Not checked yet.", 16, True).pack(anchor="w", pady=6)
             for name, status, text in entries:
                 row = tk.Frame(self.diagnostics_rows, bg=self.bg)
-                row.pack(fill="x", padx=18, pady=5)
-                self.label(row, name, 17).pack(side="left")
-                result = self.label(row, text or ("Listed" if status == "listed" else "Missing"), 17)
+                row.pack(fill="x", pady=3)
+                self.label(row, name, 16).pack(side="left")
+                result = self.label(row, text or ("Listed" if status == "listed" else "Missing"), 16)
                 result.config(fg=self.good if status == "listed" else self.warning)
                 result.pack(side="right")
 
@@ -345,7 +290,6 @@ class PanelGuidance:
 
     def guide_view(self):
         if self.guide_page < 0:
-            self.label(self.body, "Demo & guide", 27).pack(anchor="w", pady=(0, 6))
             self.label(
                 self.body,
                 "Explore the room or learn the controls. Browsing starts no equipment.",
@@ -379,7 +323,7 @@ class PanelGuidance:
                     )
                     button.config(
                         font=(self.font_family, 18), image=self.icon(topic["icon"], self.icon_colour, 24),
-                        compound="left", wraplength=390, justify="left", anchor="w",
+                        compound="left", wraplength=320, justify="left", anchor="w",
                         bg=self.bg, highlightbackground=self.bg, highlightcolor=self.bg,
                         padx=12, pady=6,
                     )
@@ -509,15 +453,20 @@ class PanelGuidance:
         self.render()
 
     def choose_support(self, index):
-        if index != self.support_page:
-            self.support_page = index
-            self.support_step = 0
-            self.support_commands_visible = False
-            (
-                self.rebuild_advanced_detail()
-                if self.advanced_page == "system"
-                else self.render()
-            )
+        self.support_page = index
+        self.support_step = 0
+        self.support_commands_visible = False
+        self.support_open = True
+        (
+            self.rebuild_advanced_detail()
+            if self.advanced_page == "system"
+            else self.render()
+        )
+
+    def close_support(self):
+        self.support_open = self.support_commands_visible = False
+        self.support_step = 0
+        self.rebuild_advanced_detail() if self.advanced_page == "system" else self.render()
 
     def toggle_support_commands(self):
         self.support_commands_visible = not self.support_commands_visible

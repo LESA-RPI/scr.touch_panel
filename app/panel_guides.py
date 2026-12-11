@@ -17,8 +17,8 @@ DEMO = (
             {"label": "Open Home", "page": "home"},
         ],
         "text": "Use Lights on and Lights off on Home for everyday lighting.\n\n"
-        "Room tools → Lighting brings White light, Scenes, Programmes and Channels together. Opening a tab does not change the lights.\n\n"
-        "Last confirmed shows the most recent controller readback and its age. If a change cannot be confirmed, the panel reads the lights again and controls return. Check connection reads current lighting without changing it; ask the room host if controls stay unavailable.",
+        "Lights brings White light, Scenes, Programmes and Channels together. Opening a tab does not change the lights.\n\n"
+        "Last confirmed shows the lights' most recent reply and how long ago it came. If a change cannot be confirmed, the panel reads the lights again and controls return. Check connection reads current lighting without changing it; ask the room host if controls stay unavailable.",
     },
     {
         "section": "controls",
@@ -27,11 +27,11 @@ DEMO = (
         "caption": "Lighting, blinds and preferences",
         "links": [
             {"label": "Open Home", "page": "home"},
-            {"label": "Open Screen & controls", "page": "screen"},
+            {"label": "Open Screen settings", "page": "screen"},
         ],
         "text": "Home opens the everyday room page. Opening a page does not change the lights.\n\n"
-        "Lift blinds, Open slats and Close & lower are on Home. Movement is locked by default and requires a connected controller. Screen & controls explains availability and saves whether the controls are shown.\n\n"
-        "Room tools also holds appearance, screen and weather preferences. If equipment controls stay unavailable, ask the room host.",
+        "Lift blinds, Open slats and Close & lower are on Home. Movement is locked by default and requires the blind controls to be connected. Settings → Screen explains availability and saves whether the controls are shown.\n\n"
+        "Settings holds appearance, screen and weather preferences. If equipment controls stay unavailable, ask the room host.",
     },
     {
         "section": "controls",
@@ -39,12 +39,12 @@ DEMO = (
         "icon": "health",
         "caption": "Panel, services and weather",
         "links": [
-            {"label": "Open System & help", "page": "system"},
+            {"label": "Open System", "page": "system"},
             {"label": "Open Date & weather", "page": "clock"},
         ],
-        "text": "Beta and the room-network website share one controller. Join the room Wi-Fi before opening the website; the guide shows the connection details.\n\n"
-        "The lighting status explains when controls are ready, checking or unconfirmed. Website offline means the page cannot reach the panel. Open System & help for guidance.\n\n"
-        "Weather is an outdoor model estimate, separate from indoor measurements. Source details are under Room tools → Date & weather.",
+        "text": "The panel and the room-network website control the same lights. Join the room Wi-Fi before opening the website; the guide shows the connection details.\n\n"
+        "The lighting status explains when controls are ready, checking or unconfirmed. Website offline means the page cannot reach the panel. Settings → System shows what is working and what to do.\n\n"
+        "Weather is an outdoor model estimate, separate from indoor measurements. Source details are under Settings → Date & weather.",
     },
     {
         "section": "room",
@@ -138,5 +138,5 @@ def connection(state, live=True):
         "ready": ("Ready", "link-ok", "good"),
         "applying": ("Sending", "clock", "waiting"),
         "connecting": ("Checking", "clock", "waiting"),
-        "failed": ("Uncertain", "link-off", "warning"),
+        "failed": ("Check needed", "link-off", "warning"),
     }.get(state, ("Offline", "link-off", "neutral"))
