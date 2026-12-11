@@ -1,0 +1,292 @@
+#!/usr/bin/env python
+"""Fixed room actions the touch panel may run on the room computer.
+
+Installed on the room computer and reached only through one dedicated SSH key
+whose authorized_keys entry forces this script. The requested verb arrives in
+SSH_ORIGINAL_COMMAND (or argv for a manual run). Nothing free-form is accepted.
+
+  status          read-only facts: lights, light service, ROS, Status, memory, power
+  restart-lights  restart the light service; power-cycle the lights outlet first
+                  only when a light is off the network
+
+Every line printed is one JSON object; the last one has "result". Python 2.7
+(the room computer's ROS Indigo) and Python 3 compatible. Credentials are read
+from the room's existing scripts and are never printed.
+"""
+from __future__ import print_function
+
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+try:
+    from shlex import quote
+except ImportError:  # Python 2.7
+    from pipes import quote
+
+HOME = os.path.expanduser("~")
+STATE = os.path.join(HOME, ".cache", "scr-panel-recovery")
+LIGHTS = ["192.168.0.%d" % n for n in range(111, 121)]
+COORDINATES = ["0 0", "0 2", "1 1", "2 0", "2 2", "3 0", "3 2", "4 1", "5 0", "5 2"]
+PDU = ("192.168.0.250", 161)
+LIGHTS_OUTLET = 2
+SHOWN_OUTLETS = {2: "Lights", 3: "TOF sensors", 8: "HVAC"}
+COOLDOWN_S = 300
+# Brackets and "python" keep pgrep from matching shells that only mention the name.
+SERVER = "python.*[S]CR_OctaLight_server.py"
+WINDOW = "ROS:octa_light"
+START = "rosrun scr_control SCR_OctaLight_server.py"
+ROS = ("source /opt/ros/indigo/setup.bash; source %s/catkin_ws/devel/setup.bash; "
+       "export ROS_MASTER_URI=http://localhost:11311; " % HOME)
+
+
+def say(**values):
+    print(json.dumps(values, sort_keys=True))
+    sys.stdout.flush()
+
+
+def run(command, timeout=20):
+    """Run a shell command with a deadline; return (code, output)."""
+    full = "timeout %d bash -c %s" % (timeout, quote(command))
+    process = subprocess.Popen(full, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    output = process.communicate()[0].decode("utf-8", "replace")
+    return process.returncode, output
+
+
+def answering():
+    return [ip for ip in LIGHTS
+            if subprocess.call(["ping", "-c", "1", "-W", "1", ip],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) == 0]
+
+
+def server_pid():
+    code, output = run("pgrep -f '%s'" % SERVER, 5)
+    pids = [int(p) for p in output.split()]
+    return pids[0] if len(pids) == 1 else None if not pids else -1
+
+
+def server_pane(pid):
+    """The tmux pane whose shell runs the light service, remembered for later starts."""
+    saved = os.path.join(STATE, "light-service-pane")
+    code, output = run("tmux list-panes -t %s -F '#{pane_id} #{pane_pid} #{pane_current_command}'" % WINDOW, 5)
+    panes = dict((line.split()[0], line.split()[1:]) for line in output.splitlines() if len(line.split()) == 3)
+    if code or not panes:
+        return None, None
+    if pid:
+        code, parent = run("ps -o ppid= -p %d" % pid, 5)
+        for pane, (shell, command) in panes.items():
+            if shell == parent.strip():
+                open(saved, "w").write(pane)
+                return pane, command
+    pane = open(saved).read().strip() if os.path.exists(saved) else None
+    return (pane, panes[pane][1]) if pane in panes else (None, None)
+
+
+def programme_running():
+    code, output = run("pgrep -f '[s]un.py|[c]irc.py'", 5)
+    return bool(output.split())
+
+
+def port_open(port):
+    return run("echo > /dev/tcp/127.0.0.1/%d" % port, 3)[0] == 0 or \
+        run("echo > /dev/tcp/192.168.0.2/%d" % port, 3)[0] == 0
+
+
+def readings():
+    """Two passes of all ten lights through the light service; None if any is empty."""
+    passes = []
+    for _ in range(2):
+        values = []
+        for xy in COORDINATES:
+            code, output = run(ROS + "rosservice call /get_sources " + xy, 15)
+            match = re.search(r"sources: \[([^\]]*)\]", output)
+            if code or not match or not match.group(1).strip():
+                return None
+            values.append(match.group(1))
+        passes.append(values)
+    return passes
+
+
+def memory():
+    info = dict(line.split(":", 1) for line in open("/proc/meminfo"))
+    kb = lambda key: int(info[key].split()[0])
+
+    def rss(pattern):
+        code, output = run("ps -C %s -o rss= 2>/dev/null || true" % pattern, 5)
+        return sum(int(v) for v in output.split()) // 1024
+
+    code, status = run("ps -eo rss,args | grep '[S]tatus_v4.py' | awk '{s+=$1} END {print s+0}'", 5)
+    return {"available_mb": kb("MemAvailable") // 1024 if "MemAvailable" in info else
+            (kb("MemFree") + kb("Cached")) // 1024,
+            "total_mb": kb("MemTotal") // 1024,
+            "swap_used_mb": (kb("SwapTotal") - kb("SwapFree")) // 1024,
+            "tmux_mb": rss("tmux"), "status_mb": int(status.split()[0]) // 1024}
+
+
+class Pdu(object):
+    def __init__(self):
+        from pysnmp.entity.rfc3413.oneliner import cmdgen
+        from pysnmp.proto import rfc1902
+        self.cmdgen, self.rfc1902 = cmdgen, rfc1902
+        self.gen = cmdgen.CommandGenerator()
+        self.read = self.community(HOME + "/scr.status_display/Clients/Power_Client.py")
+        self.write = self.community("/usr/local/RaritanServer.py")
+
+    @staticmethod
+    def community(path):
+        return re.search(r"CommunityData\(\s*['\"]([^'\"]+)['\"]", open(path).read()).group(1)
+
+    def target(self):
+        return self.cmdgen.UdpTransportTarget(PDU, timeout=3, retries=1)
+
+    def get(self, oid):
+        error, status, index, rows = self.gen.getCmd(
+            self.cmdgen.CommunityData(self.read), self.target(), oid)
+        if error or status:
+            raise RuntimeError("Power strip did not answer")
+        return int(rows[0][1])
+
+    def outlet_on(self, n):
+        return self.get("1.3.6.1.4.1.13742.6.4.1.2.1.3.1.%d" % n) == 7
+
+    def watts(self):
+        return self.get("1.3.6.1.4.1.13742.6.5.2.3.1.4.1.1.5")
+
+    def switch(self, n, on):
+        if n != LIGHTS_OUTLET:
+            raise ValueError("Only the lights outlet may be switched")
+        error, status, index, rows = self.gen.setCmd(
+            self.cmdgen.CommunityData(self.write), self.target(),
+            (self.cmdgen.MibVariable("1.3.6.1.4.1.13742.6.4.1.2.1.2.1.%d" % n),
+             self.rfc1902.Integer(1 if on else 0)))
+        if error or status:
+            raise RuntimeError("Power strip refused the switch")
+
+    def wait(self, n, on, seconds=15):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if self.outlet_on(n) == on:
+                return True
+            time.sleep(0.5)
+        return False
+
+
+def status():
+    up = answering()
+    result = {
+        "lights_answering": len(up),
+        "lights_missing": sorted(set(LIGHTS) - set(up)),
+        "light_service": server_pid() not in (None, -1),
+        "ros_master": port_open(11311),
+        "status_service": port_open(5000),
+        "programme_running": programme_running(),
+        "memory": memory(),
+        "uptime_days": int(float(open("/proc/uptime").read().split()[0]) // 86400),
+    }
+    try:
+        pdu = Pdu()
+        result["power"] = {"watts": pdu.watts(),
+                           "outlets": dict((name, pdu.outlet_on(n))
+                                           for n, name in SHOWN_OUTLETS.items())}
+    except Exception:
+        result["power"] = None
+    say(result="status", **result)
+
+
+def restart_lights():
+    os.makedirs(STATE) if not os.path.isdir(STATE) else None
+    lock = open(os.path.join(STATE, "restart-lights.lock"), "a")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except IOError:
+        return say(result="refused", detail="A light restart is already running.")
+    stamp = os.path.join(STATE, "restart-lights.last")
+    if os.path.exists(stamp) and time.time() - os.path.getmtime(stamp) < COOLDOWN_S:
+        return say(result="refused", detail="Lights were restarted in the last 5 minutes. Wait, then try again.")
+    if programme_running():
+        return say(result="refused", detail="Sun or Circ is running. Press Stop first.")
+    pid = server_pid()
+    if pid == -1:
+        return say(result="failed", detail="More than one light service is running. Ask the room host.")
+    pane, command = server_pane(pid)
+    if not pane:
+        return say(result="failed", detail="The light service window was not found. Ask the room host.")
+    open(stamp, "a").close()
+    os.utime(stamp, None)
+
+    say(step="stopping", detail="Stopping the light service.")
+    if pid:
+        os.kill(pid, 2)  # SIGINT: the service unregisters from ROS
+        deadline = time.time() + 15
+        while server_pid() and time.time() < deadline:
+            time.sleep(0.5)
+        if server_pid():
+            return say(result="failed", detail="The light service did not stop. Lights unchanged.")
+
+    missing = sorted(set(LIGHTS) - set(answering()))
+    if missing:
+        say(step="power", detail="%d light(s) off the network. Turning the lights off and on; "
+                                 "the room goes dark for about a minute." % len(missing))
+        pdu = Pdu()
+        try:
+            pdu.switch(LIGHTS_OUTLET, False)
+            if not pdu.wait(LIGHTS_OUTLET, False):
+                raise RuntimeError("Lights outlet did not switch off")
+            time.sleep(8)
+        finally:
+            pdu.switch(LIGHTS_OUTLET, True)  # never leave the room dark
+        if not pdu.wait(LIGHTS_OUTLET, True):
+            return say(result="failed", detail="The lights outlet did not switch back on. Ask the room host now.")
+        deadline = time.time() + 180
+        while time.time() < deadline and len(answering()) < 10:
+            time.sleep(5)
+
+    up = answering()
+    if len(up) < 10:
+        say(step="partial", detail="%d of 10 lights answer after restart." % len(up))
+    deadline = time.time() + 10  # the stopped service may take a moment to leave the pane
+    while time.time() < deadline and server_pane(None)[1] not in ("bash", "-bash"):
+        time.sleep(0.5)
+    if server_pane(None)[1] not in ("bash", "-bash"):
+        return say(result="failed", detail="The light service window is busy. Ask the room host.")
+    say(step="starting", detail="Starting the light service.")
+    run("tmux send-keys -t %s %s Enter" % (pane, quote(START)), 5)
+    deadline = time.time() + 40
+    while time.time() < deadline and server_pid() in (None, pid):
+        time.sleep(1)
+    if server_pid() in (None, -1, pid):
+        return say(result="failed", detail="The light service did not start. Ask the room host.")
+    say(step="checking", detail="Reading all lights twice.")
+    deadline, passes = time.time() + 45, None  # a new service first connects to every light
+    while time.time() < deadline and not passes:
+        time.sleep(3)
+        passes = readings()
+    if len(up) == 10 and passes and passes[0] == passes[1]:
+        return say(result="done", lights_answering=10, power_cycled=bool(missing),
+                   detail="Lights restarted; all 10 answer.")
+    return say(result="partial", lights_answering=len(up), power_cycled=bool(missing),
+               detail="Light service restarted; %d of 10 lights answer." % len(up))
+
+
+VERBS = {"status": status, "restart-lights": restart_lights}
+
+
+def main():
+    verb = (os.environ.get("SSH_ORIGINAL_COMMAND") or " ".join(sys.argv[1:])).strip()
+    if verb not in VERBS:
+        say(result="refused", detail="Unknown room action.")
+        return 2
+    try:
+        VERBS[verb]()
+    except Exception as error:  # always end with one result line
+        say(result="failed", detail=str(error)[:200] or "Room action failed.")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

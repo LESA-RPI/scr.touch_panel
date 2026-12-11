@@ -69,6 +69,29 @@ stays uncertain; that failure names the light as `fixture: [x, y]`. The panel
 and website show which light to check. The room light service connects to lights
 only when it starts, so a light that comes back needs that service restarted.
 
+## Room actions
+
+`room/room_action.py` runs on the room computer. The panel reaches it over SSH with
+one dedicated key whose `authorized_keys` entry forces that script (`command=`,
+`no-pty`, no forwarding), so only its fixed verbs exist. Every output line is one
+JSON object; the last has `result`.
+
+- `status` (read-only, every 5 minutes): `lights_answering`, `lights_missing`,
+  `light_service`, `ros_master`, `status_service`, `programme_running`, `memory`
+  (`available_mb`, `swap_used_mb`, `tmux_mb`, `status_mb`), `power` (inlet `watts`,
+  on/off for the Lights, TOF sensors and HVAC outlets) and `uptime_days`.
+- `restart-lights`: refuses while Sun/Circ runs, while another restart runs, or
+  within 5 minutes of the last one. Stops the light service with SIGINT, power-cycles
+  the lights outlet only if a light is off the network (power always switched back
+  on), starts the service in its own tmux pane, and finishes `done` only when all
+  ten lights read the same twice, else `partial` or `failed` with a reason.
+
+The panel shows Restart lights beside Check connection whenever a light is missing
+or lighting needs a check. The first tap explains it, a second within 10 seconds
+starts it. Light controls are blocked while it runs; afterwards the panel checks the
+lights and reapplies the last confirmed scene or setting. The Raritan credential stays
+on the room computer, and only the lights outlet can be switched.
+
 `blind` accepts `name: "lift"`, `"open"` or `"close"` and uses the original
 whole-room service sequence. Lift requests lift 100; Open requests tilt 50;
 Close requests tilt 100 followed after two seconds by lift 0. Returned values

@@ -289,7 +289,7 @@ class PanelGuidance:
         state, text = ("normal" if data["can_check"] else "disabled"), ("Checking…" if data["checking"] else "Check now")
         if check.cget("state") != state or check.cget("text") != text:
             check.config(state=state, text=text)
-        entries = tuple((item["name"], item["state"]) for item in data["services"])
+        entries = tuple((item["name"], item["state"], item.get("text")) for item in data["services"])
         if entries != self.diagnostics_rows_key:
             self.diagnostics_rows_key = entries
             for child in self.diagnostics_rows.winfo_children():
@@ -298,11 +298,11 @@ class PanelGuidance:
                 self.label(self.diagnostics_rows, "No observed service results yet.", 17, True).pack(
                     anchor="w", padx=18, pady=18
                 )
-            for name, status in entries:
+            for name, status, text in entries:
                 row = tk.Frame(self.diagnostics_rows, bg=self.bg)
                 row.pack(fill="x", padx=18, pady=10)
                 self.label(row, name, 19).pack(side="left")
-                result = self.label(row, "Listed" if status == "listed" else "Missing", 17)
+                result = self.label(row, text or ("Listed" if status == "listed" else "Missing"), 17)
                 result.config(fg=self.good if status == "listed" else self.warning)
                 result.pack(side="right")
 

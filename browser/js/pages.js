@@ -22,6 +22,7 @@ export function status() {
   if (!store.reachable) return { key: 'off', label: 'Website offline', detail: "This page can't reach the touch panel right now. It reconnects by itself." };
   if (!s.available) return { key: 'warn', label: 'Panel unavailable', detail: s.detail || 'The touch panel is not accepting website controls.' };
   if (s.mode === 'original') return { key: 'off', label: 'Legacy open', detail: 'The touch panel is showing the original (Legacy) controls. Return panel to Home to close Legacy and restore lighting controls.' };
+  if (recovery.status === 'restarting') return { key: 'busy', label: 'Restarting lights…', detail: recovery.detail || 'The room computer is restarting the light service.' };
   if (store.pending || store.awaiting || s.busy || lights.state === 'applying') return { key: 'busy', label: 'Working…', detail: 'A change is on its way. Other lighting buttons wait until it is confirmed.' };
   if (lights.state === 'connecting') return { key: 'busy', label: 'Connecting…', detail: 'The panel is reading the lights. Controls appear in a moment.' };
   if (recovery.write_blocked || lights.state === 'failed') return { key: 'warn', label: 'Check needed', detail: recovery.detail || 'A change could not be confirmed. Press Check connection to confirm current settings.' };
@@ -139,7 +140,8 @@ export function home(device) {
 function diagSummary() {
   const services = S().room_diagnostics?.services || [];
   if (!services.length) return 'Not checked';
-  return `${services.filter((x) => x.state === 'listed').length} of ${services.length} listed`;
+  const attention = services.filter((x) => x.state !== 'listed').length;
+  return attention ? `${attention} need${attention === 1 ? 's' : ''} attention` : 'All OK';
 }
 export const powerWarn = () => Boolean(S().health?.power_warning);
 
@@ -304,7 +306,7 @@ export function settings(cat, device) {
       </div>
       <section class="stack"><div class="row"><h3>Room services</h3><span class="spacer"></span><button class="btn quiet small-btn" ${disabled(diag.can_check && store.reachable && !store.pending)} data-cmd="refresh_status" data-label="Room services check">${diag.checking ? 'Checking…' : 'Check now'}</button></div>
         <p class="muted small">${esc(diag.detail || '')} Checked ${ago(diag.age_s)}.</p>
-        <div class="services">${(diag.services || []).map((x) => `<span class="${x.state === 'listed' ? '' : 'warn-text'}">${esc(x.name)} <b>${x.state === 'listed' ? 'listed' : 'missing'}</b></span>`).join('')}</div></section>
+        <div class="services">${(diag.services || []).map((x) => `<span class="${x.state === 'listed' ? '' : 'warn-text'}">${esc(x.name)} <b>${esc(x.text || (x.state === 'listed' ? 'listed' : 'missing'))}</b></span>`).join('')}</div></section>
       <section class="stack"><h3>This panel</h3><dl class="facts2">
         <dt>Power supply</dt><dd class="${powerWarn() ? 'warn-text' : ''}">${esc(h.power || '–')}</dd>
         <dt>Processor</dt><dd>${h.temperature == null ? '–' : Math.round(h.temperature) + ' °C'}</dd>

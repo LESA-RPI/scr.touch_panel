@@ -185,7 +185,7 @@ class LightingRecovery:
                   "uncertain": "Lighting needs a check", "returning": "Checking lighting connection",
                   "legacy": "Legacy controls are open"}
         details = {"normal": "Current lighting is preserved.", "writing": "Waiting for lighting to finish saving or changing.",
-                   "uncertain": "Press Check connection to stop Sun/Circ and confirm current light settings.",
+                   "uncertain": "Press Check connection to read the lights again. Light levels stay as they are.",
                    "returning": "Stopping Sun/Circ and checking current settings. Light levels are kept.",
                    "legacy": "The original room app controls the lights. Return Home to use Beta."}
         return {"status": status, "title": titles[status], "detail": details[status],

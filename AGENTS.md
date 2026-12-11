@@ -14,8 +14,10 @@ remove more than they add.
   current-value selector for saved preferences to rows of toggle-like tiles.
   Keep navigation obvious for newcomers and direct actions distinct from page links;
   adapt the layout to touch panel, phone and desktop instead of copying it.
-- **Room safety:** one controller owns each piece of hardware. Never restart
-  ROS/Status or install packages on room machines to make something work.
+- **Room safety:** one controller owns each piece of hardware. Restart room
+  services only through the fixed actions in `room/room_action.py` (the panel's
+  Restart lights) or with the researcher's yes; never install packages on room
+  machines to make something work.
   Uncertain light results block changes and retries until checked. Before a live
   action, check the deployed version and the current process.
 - **Ownership:** general panel code belongs here; Project-X owns its recorder

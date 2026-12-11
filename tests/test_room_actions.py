@@ -1,0 +1,130 @@
+"""Room actions run fixed verbs on the room computer and never block the panel."""
+
+import json
+import subprocess
+import sys
+import time
+
+import pytest
+
+sys.path.insert(0, __import__("os").path.join(__import__("os").path.dirname(__file__), "..", "app"))
+from room_actions import RoomActions  # noqa: E402
+
+STATUS = {"result": "status", "lights_answering": 9, "light_service": True,
+          "status_service": False, "memory": {"available_mb": 900, "swap_used_mb": 10},
+          "power": {"watts": 500, "outlets": {"Lights": True, "TOF sensors": False, "HVAC": True}}}
+
+
+def scripted(lines, delay=0.0, exit_code=0):
+    """A popen that ignores the ssh command and prints the given lines instead."""
+    calls = []
+    body = "import sys,time\n" + "".join(
+        "print(%r, flush=True); time.sleep(%r)\n" % (line, delay) for line in lines
+    ) + "sys.exit(%d)\n" % exit_code
+
+    def popen(command, **kwargs):
+        calls.append(command)
+        return subprocess.Popen([sys.executable, "-c", body], **kwargs)
+
+    return popen, calls
+
+
+def finish(actions, seconds=10):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        result = actions.poll()
+        if result is not None:
+            return result
+        time.sleep(0.05)
+    pytest.fail("Room action did not finish")
+
+
+@pytest.fixture
+def key(tmp_path):
+    path = tmp_path / "scr_room_action"
+    path.write_text("test key")
+    return str(path)
+
+
+def test_unconfigured_panel_never_starts_an_action(tmp_path):
+    popen, calls = scripted([])
+    assert not RoomActions(None, str(tmp_path / "missing"), popen=popen).start("status")
+    assert not RoomActions("room@host", str(tmp_path / "missing"), popen=popen).start("status")
+    assert calls == []
+
+
+def test_only_fixed_verbs_are_sent_with_a_pinned_host_key(key):
+    popen, calls = scripted([json.dumps(STATUS)])
+    actions = RoomActions("room@host", key, popen=popen)
+    assert not actions.start("rm -rf /")
+    assert actions.start("status")
+    finish(actions)
+    command = calls[0]
+    assert command[-2:] == ["room@host", "status"]
+    assert "StrictHostKeyChecking=yes" in command and "BatchMode=yes" in command
+
+
+def test_status_becomes_plain_language_rows(key):
+    popen, calls = scripted(["not json", json.dumps(STATUS)])
+    actions = RoomActions("room@host", key, popen=popen)
+    actions.start("status")
+    assert finish(actions)["result"] == "status"
+    rows = {row["name"]: row for row in actions.rows()}
+    assert rows["Ceiling lights"]["text"] == "9 of 10 answering" and rows["Ceiling lights"]["state"] == "missing"
+    assert rows["Light service"]["state"] == "listed"
+    assert rows["Sun/Circ and TV display"]["text"] == "Offline"
+    assert "restart room services soon" in rows["Room computer memory"]["text"]
+    assert rows["Power strip"]["text"] == "Off: TOF sensors"
+    assert not actions.due()
+
+
+def test_restart_reports_steps_then_its_result(key):
+    lines = [json.dumps({"step": "stopping", "detail": "Stopping the light service."}),
+             json.dumps({"result": "done", "detail": "Lights restarted; all 10 answer."})]
+    popen, calls = scripted(lines, delay=0.3)
+    actions = RoomActions("room@host", key, popen=popen)
+    assert actions.start("restart-lights") and actions.running == "restart-lights"
+    assert not actions.start("status"), "one room action at a time"
+    seen = set()
+    deadline = time.monotonic() + 10
+    result = None
+    while result is None and time.monotonic() < deadline:
+        result = actions.poll()
+        seen.add(actions.progress)
+        time.sleep(0.05)
+    assert "Stopping the light service." in seen
+    assert result["result"] == "done" and result["verb"] == "restart-lights"
+    assert actions.running is None and actions.result is result
+
+
+def test_a_silent_exit_is_reported_as_failed(key):
+    popen, calls = scripted([], exit_code=255)
+    actions = RoomActions("room@host", key, popen=popen)
+    actions.start("restart-lights")
+    result = finish(actions)
+    assert result["result"] == "failed" and "did not answer" in result["detail"]
+
+
+def test_a_hung_action_is_stopped_at_its_deadline(key, monkeypatch):
+    import room_actions
+    monkeypatch.setitem(room_actions.VERBS, "status", 0.5)
+    popen, calls = scripted([json.dumps({"step": "x", "detail": "waiting"})], delay=30)
+    actions = RoomActions("room@host", key, popen=popen)
+    actions.start("status")
+    result = finish(actions, seconds=5)
+    assert result["result"] == "failed" and "too long" in result["detail"]
+    assert actions.status is None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the room script uses fcntl")
+@pytest.mark.parametrize("verb", ["", "bash", "status; reboot", "restart-lights --force"])
+def test_room_script_refuses_anything_but_its_fixed_verbs(verb, monkeypatch, capsys):
+    import importlib.util, os
+    path = os.path.join(os.path.dirname(__file__), "..", "room", "room_action.py")
+    spec = importlib.util.spec_from_file_location("room_action", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setenv("SSH_ORIGINAL_COMMAND", verb)
+    monkeypatch.setattr(sys, "argv", ["room_action.py"])
+    assert module.main() == 2
+    assert json.loads(capsys.readouterr().out)["result"] == "refused"

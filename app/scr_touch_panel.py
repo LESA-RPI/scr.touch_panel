@@ -76,6 +76,7 @@ from panel_screensaver import PanelScreensaver
 from panel_guidance import PanelGuidance
 from panel_classic import PanelClassic
 from panel_recovery import PanelRecovery
+from room_actions import RoomActions
 
 RECONNECTING = "That change could not be confirmed. Reading the lights again…"
 
@@ -129,6 +130,11 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.room_status_state = "unavailable"
         self.room_services = []
         self.room_status_observed = self.room_status_good_at = None
+        self.room_actions = RoomActions(
+            getattr(args, "room_action_host", None),
+            os.path.expanduser(getattr(args, "room_action_key", None) or "~/.ssh/scr_room_action"),
+        )
+        self.restart_armed_at = None
         self.closed, self.closing = False, None
         self.keep_switcher = getattr(args, "keep_switcher", False)
         self.mode, self.section, self.blank_return = (
@@ -1779,7 +1785,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         )
         return {
             "state": state,
-            "services": [dict(row) for row in getattr(self, "room_services", [])],
+            "services": [dict(row) for row in getattr(self, "room_services", [])]
+                        + (self.room_actions.rows() if getattr(self, "room_actions", None) else []),
             "observed_at": getattr(self, "room_status_observed", None),
             "age_s": None if observed is None else max(0, monotonic() - observed),
             "checking": checking,
@@ -2192,6 +2199,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.poll_journal()
         self.poll_power()
         self.poll_status()
+        self.poll_room_actions()
         self.poll_weather()
         recovery = getattr(self, "recovery", None)
         if recovery is not None:
@@ -2754,6 +2762,10 @@ def main(argv=None):
     parser.add_argument("--classic-python", default="/usr/bin/python2.7",
                         help="Installed interpreter for the original app")
     parser.add_argument("--lighting-state", help="Private persistent lighting ownership state; separate from appearance")
+    parser.add_argument("--room-action-host", default=os.environ.get("SCR_ROOM_ACTION_HOST"),
+                        help="user@host whose authorized_keys forces room/room_action.py for this panel's key")
+    parser.add_argument("--room-action-key", default=os.environ.get("SCR_ROOM_ACTION_KEY"),
+                        help="Restricted SSH key for room actions (default ~/.ssh/scr_room_action)")
     args = parser.parse_args(argv)
     if (
         (args.weather_latitude is None) != (args.weather_longitude is None)

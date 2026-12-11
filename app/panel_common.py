@@ -45,6 +45,7 @@ PAGE_REFERENCES = (
     "light_feedback_card",
     "recovery_label",
     "recovery_button",
+    "restart_button",
     "weather_symbol",
     "weather_symbol_size",
     "weather_symbol_key",

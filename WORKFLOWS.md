@@ -108,15 +108,27 @@ Ready; failure leaves the button available. Staff can inspect the deployed versi
 current owner and private receipts if the connection remains unavailable.
 
 If the panel says a light is not answering (for example "light 2,0"), the other
-lights keep working. Check that light's power and network cable. The room light
-service only connects to lights when it starts, so once the light is back, the
-light service on the room computer needs a restart at a quiet time before the
-panel can use it again. Found on 2026-12-11: light 2,0 dropped off the network; before this change the panel then refused every
+lights keep working. Press **Restart lights** on the panel (tap twice). It restarts
+the room light service and, if a light is off the network, switches all ceiling
+lights off and on through the power strip first (dark for about a minute), then
+puts the last scene back. If the light still does not answer, check its power and
+network cable. Room services (System & help) shows lights answering, the light
+service, Status, room computer memory and the power strip.
+
+Setting up room actions (done 2026-12-11): copy `room/room_action.py` to
+`~/scr-panel-room/` on the room computer; on the panel, `ssh-keygen -t ed25519 -f
+~/.ssh/scr_room_action -N ''` and pin the room computer's host key in
+`~/.ssh/known_hosts`; on the room computer append the public key to
+`~/.ssh/authorized_keys` prefixed with `command="/usr/bin/python
+/home/<user>/scr-panel-room/room_action.py",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty`;
+set `SCR_ROOM_ACTION_HOST=<user>@<room computer>` in the panel's deployment.env.
+Test with `ssh -i ~/.ssh/scr_room_action <user>@<room computer> status`.
+Remove access by deleting that one authorized_keys line. Found on 2026-12-11: light 2,0 dropped off the network; before this change the panel then refused every
 light change and Check connection could not clear it. The same pattern appears
 on 26 and 31 Oct and 5 Nov.
 
-Never restart ROS/Status, delete ownership state or retry an uncertain setter to
-clear a block. Record deployment/recovery results in the private `.local/README.md`.
+Beyond Restart lights, do not restart ROS/Status by hand, delete ownership state or
+retry an uncertain setter to clear a block without the researcher's yes. Record deployment/recovery results in the private `.local/README.md`.
 
 Blank screen displays black pixels. A stationary two-second press returns to the
 previous view; movement beyond 40 pixels cancels. The backlight remains powered.
