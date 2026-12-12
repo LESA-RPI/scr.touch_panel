@@ -1,376 +1,180 @@
 # Panel interfaces, version 1
 
-These contracts serve the existing Tk client and optional SCR light helper.
-They are deliberately small. No registry, plugin loader or recorder
-service is implemented.
+## Optional browser gateway, version 1
 
-## Panel journal
+`--control-socket` enables an absolute, mode-0600 Unix socket for the same-user gateway.
+Send one UTF-8 JSON object per connection, newline terminated, at most 32,768 bytes including
+the newline. Read `{"op":"read"}` for a snapshot. `available` requires a snapshot younger than
+two seconds. Socket threads serve cached state or enqueue, and the Tk thread owns dispatch.
 
-`--journal` creates a new mode-0600 JSONL file, never appends to a recording.
-Events have `version: 1`, `event`, `panel_run_id`, `sequence`, `boot_id`, UTC,
-monotonic elapsed seconds, current mode and `recording: false`.
-The boot identity is null where the operating system does not provide it.
+Commands have exactly `id`, `revision`, `action` and `arguments`. IDs match
+`[a-zA-Z0-9-]{16,80}`. `revision` is a 1–100 character string from the current snapshot.
+The bridge queues up to eight commands with a two-second acceptance deadline. It retains 64
+receipts in memory and exposes the last 16 in the snapshot. An identical ID and payload
+reuses its receipt while retained. A different payload with the same ID is refused.
 
-Events include panel open/close, mode/theme/clock changes and lighting request/result.
-One background writer preserves event order through a bounded 128-event queue.
-Ordinary event journal and console writes run outside the Tk thread. Events are flushed
-without a per-click fsync; power-request records and final shutdown are synced.
-Storage failure or a full queue is reported. Recent ordinary events can be lost on abrupt
-power failure. The lighting helper's separate durable recovery receipts are unchanged.
+| Command reply field | Meaning |
+|---|---|
+| `ok`, `code`, `detail` | Boolean, numeric status and user-facing text. |
+| `id` | Command ID on a drained request's receipt. Early failures may omit it. |
+| `202` | The owner accepted the action. Check readback for lighting confirmation. |
+| `400`, `408` | Invalid input or full queue, or expiry before dispatch, respectively. |
+| `409` | Stale revision, ID conflict or owner refusal. The HTTP relay also uses it for failure before sending. |
+| `503` | Receipt unavailable or unexpected error. Treat the outcome as unknown. |
+
+The HTTP relay exposes `GET /api/controller` (adds `csrf`), `GET /api/status` (observation)
+and `POST /api/command` (same envelope, bounded application/json). It enforces the allowlist,
+exact Host, matching Origin when supplied on reads, and mandatory matching Origin and
+`X-SCR-Token` on commands. The allowlist grants access to all clients in the subnet.
+A lost command waits for its receipt, a changed session or a 20-second timeout. Check current
+state before continuing. The browser never automatically resends a command.
+
+### Controller snapshot
+
+| Fields | Meaning |
+|---|---|
+| `version`, `app_version`, `build_commit` | Schema 1, shared About version and build identifier. |
+| `session`, `revision`, `mode`, `timezone` | Panel run ID, `session:control_sequence:view_generation`, current panel view and configured timezone. Legacy is `original`, blank screen is `black`, clock view is `visitor`. |
+| `busy`, `can_control`, `can_programme` | Dispatch guards for pending/queued work, touch or handoff, ready lighting and programme availability. |
+| `lights` | `capabilities` (`gradient`, `programmes` when advertised), `programme`, `programme_confirmed` (always false), `state`, guarded `power` and `scene` (null when control is unavailable), and input `cct`, `intensity`, `channels`. Historical readback uses `confirmed_power`, `fixture_words`, `recent`, `confirmed_age_s`. Feedback uses `message`, `problem`. |
+| `lighting_recovery` | `status`, `title`, `detail`, `can_check`, `needs_staff`, `write_blocked`. Status is `normal`, `uncertain`, `legacy`, `writing`, `checking`, `returning`, `restarting` or `offline`. Storage errors require staff. |
+| `preferences` | `theme`, `resolved_theme`, `clock`, `temperature`, `idle`, `tips`, `blinds_display`, `blinds_enabled`, `light_at`, `dark_at`. Schedule times are minutes since midnight. |
+| `palette` | `bg`, `surface`, `ink`, `muted`, `control`, `border`, `accent`, `selected_ink`, `icon_colour`, `accent_pressed`, `pressed`, `good`, `warning`, `weather_warm`, `weather_cool`. |
+| `blinds_enabled`, `blinds` | Saved permission, and readiness with `enabled`, `connected`, `available`, `detail`, `reason`. Home visibility is independent of permission. |
+| `weather`, `weather_age_s` | Cached `temperature_f`, `temperature_c`, `condition`, `code`, `sunrise`, `sunset`, `model_time`. Optional `feels_like_f`, `high_f`, `low_f` have corresponding `_c` values. Optional `rain_chance` is today's maximum forecast probability, 0–100. Age is monotonic. |
+| `health`, `room_status`, `room_diagnostics` | Pi cache (`ram_available`, `ram_total`, `load`, `disk_available`, `disk_used`, `temperature`, `uptime`, `power`, `power_warning`, `error` as available), room status text and `state`, `services`, `observed_at`, `age_s`, `checking`, `can_check`, `detail`. Rows have `name`, `state` (`listed` or `missing`) and optional `text`. Failed metadata probes keep the last good sample and age. |
+| `power` | Pi OS power availability, with `available`, `actions` (`reboot`, `shutdown` booleans), `phase`, `message`. |
+| `network_name` | Configured visitor Wi-Fi display name. The optional private key stays on the physical panel. |
+| `available`, `receipts` | Added by the socket bridge. Treat unavailable state as stale. |
+
+### Controller commands
+
+| Action | Exact arguments and guards |
+|---|---|
+| `on`, `off` | `{}`. Apply Fid or Off. |
+| `preset` | `name` = `Fid`, `Sat`, `Dul`, `Off`. |
+| `cct` | Integers `cct` (1600–10000 K), `intensity` (0–1900). Warm white is 3500 K, level 1000. |
+| `channels` | `values` is eight integer percentages (0–100) in Blue 1, Blue 2, Blue 3, Lime, Amber, Orange, Red 1, Red 2 order. |
+| `gradient` | `{}`. Requires the Gradient capability. |
+| `programme` | `name` = `Sun`, `Circ`, `Stop`. Requires a qualified helper and capability. Stop can be available without lighting-ready state, subject to ownership and recovery guards. |
+| `blind` | `name` = `lift`, `open`, `close`. Requires connected, unlocked and available blinds. |
+| `check_connection` | `{}`. Requires `lighting_recovery.can_check`. Reads current settings or runs the recovery path below. |
+| `refresh_status` | `{}`. Starts the ROS metadata probe when available, including during a held touch or lighting uncertainty. The physical panel's Check now also requests SSH `status` when its action slot is free. |
+| `home`, `legacy`, `original_fallback`, `blank`, `clock_view` | `{}`. Legacy and its alias require a safe ownership handoff. |
+| `theme`, `clock`, `temperature` | `value` = `light`/`dark`/`auto`, string `12`/`24`, or `c`/`f`, respectively. |
+| `idle`, `blinds_display` | `value` = integer `0`/`60`/`300`/`900` seconds, or `hidden`/`disabled`, respectively. |
+| `blinds_enabled`, `tips` | Boolean `value`. Unlocking grants permission only. |
+| `schedule` | `which` = `light_at` or `dark_at`, integer `delta` = −60 or +60 minutes. |
+| `power` | `operation` = `reboot` or `shutdown`, `confirmed: true`. The socket owner refuses shutdown. Requires eligible OS policy, settled lighting, confirmed release, helper exit and durable saves before execution. |
+
+Except for `refresh_status`, a busy owner refuses dispatch. Manual lighting requires
+`can_control` and is available from ordinary Beta pages and while the cabinet is blank.
+Legacy and uncertain ownership block manual lighting. Status metadata covers registrations,
+with no sensor or recording queries. Room-service restarts and maintenance commands are
+outside the gateway vocabulary. Reference commands are display/copy text.
+
+### Ownership and recovery
+
+- Persist `normal`, `uncertain` or `legacy` and the `restart_pending` interlock. Handoffs wait
+  for the checkpoint. Ordinary writes stay in memory. Storage errors block control.
+- Legacy starts the unchanged app via `app/run_original.py --classic-dir <dir>` in its own
+  process group after preserving release and helper exit. Home or Legacy self-exit returns
+  control to Beta only after Legacy exits. Home sends TERM, then KILL after up to three seconds.
+  Startup identifies any surviving child by the private PID file, wrapper and exact classic
+  directory before signalling it. Interrupted return stays uncertain.
+- Normal Check connection checks or reacquires current lighting. An uncertain/Legacy handoff
+  uses a fresh helper's `return_legacy` after Legacy exits. A restart-only interlock checks
+  for stable readback before clearing. A failed check keeps writes blocked. An ordinary lost
+  result ends the helper and a new acquisition reads first, without replay.
 
 ## Local light helper
 
-The UI launches one subprocess using inherited, validated deployment ROS settings.
-After initialization, the helper sends `{"version": 1, "state": "initialized"}`.
-The UI then sends a fresh acquire request, or release if navigation already ended
-the session. It ignores duplicate initialization messages. Pipes carry JSON lines.
-Requests have:
+One subprocess under the approved ROS environment. JSON lines carry `version: 1`,
+`request_id`, `action`, `arguments`, `sent_monotonic_s`. The unsolicited `initialized`
+reply includes capabilities. The same-host monotonic lease is ten seconds. One non-heartbeat
+request may be pending, up to 4096 bytes per line and 8192 bytes buffered. Operations have a
+30-second budget and individual ROS calls are capped at 12 seconds. These deadlines exclude
+filesystem stalls. `--status-only` separately returns `version` and `services` (name/boolean
+pairs) from the ROS graph, with no fixture reads.
 
-```json
-{
-  "version": 1,
-  "request_id": "panel-run:1",
-  "action": "cct",
-  "arguments": {"cct": 3500, "intensity": 1000},
-  "sent_monotonic_s": 12345.6
-}
-```
+| Action | Arguments and result |
+|---|---|
+| `acquire` | `{}` → `ready`. Two matching scans establish baseline and power. Persistent acquisition can report `ready` with `manual_blocked` if readings change. Bounded trials require an exactly restorable preset. |
+| `check` | `{}` → `checked` for matching scans. Persistent checks adopt stable settings. During requested Sun/Circ the helper can check identities only (`stable: false`), leaving the earlier confirmed state and age. |
+| `return_legacy` | `{}` → `ready`. Fresh persistent helper with configured Status only. Stop Sun/Circ, then acquire stable current settings. |
+| `cct`, `channels`, `gradient` | Same arguments as above → `completed` after drive-word readback. Gradient applies the fixed spatial pattern. |
+| `programme` | `name` = `Sun`, `Circ`, `Stop` → `completed` on accepted fixed Status requests with a stable drive check after Stop. Start acknowledgement does not measure running status. |
+| `blind` (alias `blinds`) | `name` = `lift` (lift 100), `open` (tilt 50), `close` (tilt 100, then lift 0 after two seconds) → `completed` with `blind`. Requires a persistent helper and matched service acknowledgement. Physical position is unmeasured. |
+| `release` | `{}` → `released`. Persistent release gives `preserved: true, restored: false`. Bounded release gives `restored: true` after exact cleanup or if no change was needed. |
+| `heartbeat` | No request ID or response. Renews the parent lease. |
 
-Actions are `acquire`, `check`, `return_legacy`, `cct`, `channels`, `gradient`, `programme`, `blind`,
-`release` and `heartbeat`.
-Channels takes eight integer percentages in installed channel order:
-Blue 1, Blue 2, Blue 3, Lime, Amber, Orange, Red 1, Red 2.
-CCT permits 1600–10000 K; intensity permits 0–1900 lookup units.
-Heartbeat needs no request ID and produces no response.
+Replies echo `version` and `request_id`. Result fields vary by action and include
+`fixtures`, `baseline` (null for a custom mix), `power`, `scene`, `words` (uniform) and
+`fixture_words` (pairs of `[x,y]` and drive-word arrays). Checks can report `ownership_verified: false`.
+Capability fields are `capabilities`, `programme`, `programme_confirmed`, `blinds_connected`, `manual_blocked`,
+`observation_only`, `silent`. Failures use `state: "failed"` with `detail` and
+`outcome_unknown`, and may include `stable`, `status_offline` or `fixture`.
 
-`gradient` has empty arguments and applies the fixed original ten-fixture spatial
-pattern, verifying the complete fixture-word map. Its reply identifies
-`scene: "Gradient"`, confirmed `power`, and `fixture_words`; it does not invent
-uniform channel words. `programme` accepts only `name: "Sun"`, `"Circ"` or
-`"Stop"`. In persistent control it relays fixed Run/Kill requests to the existing
-Status service supplied by private `SCR_STATUS_URL`/`--status-url` configuration.
-HTTP acceptance is not process-running or completion confirmation. Before an
-explicit manual lighting action, the helper requests both programmes stop and
-requires two stable drive snapshots, including after a helper restart and when
-no programme is remembered. If Status refuses the connection (nothing was
-delivered), the same two stable snapshots alone allow the change: Sun/Circ send
-commands every few milliseconds, so a running programme fails them. A refused
-Sun/Circ request returns `failed` with `status_offline: true` and
-`outcome_unknown: false`; the helper stays connected and on/off keeps working.
-Timeouts and other Status errors stay uncertain. Navigation and ownership release do not
-start, stop or restore a programme.
-
-A light that answers `get_sources` with an empty list is off the network. Reads,
-stability checks and readback then cover the answering lights only, and every
-reply lists the silent ones as `silent: [[x, y], ...]`; Gradient skips them. More
-than two silent lights, or a light that answers one read and not the next, fails
-the read. A light that hangs or answers malformed values still fails it and
-stays uncertain; that failure names the light as `fixture: [x, y]`. The panel
-and website show which light to check. The room light service connects to lights
-only when it starts, so a light that comes back needs that service restarted.
+Persistent reads expect ten fixture identities. Up to two empty drive replies are treated
+as silent and listed in `silent` as `[x,y]` pairs. Gradient skips them. Timeouts, malformed
+replies, changing membership or unstable readback block confirmation. With Status configured,
+the helper attempts to stop Sun/Circ before a manual setter, then requires stable reads.
+Connection refusal can allow those stable reads to qualify manual control or Legacy return.
+An undelivered Sun/Circ start gives `status_offline: true, outcome_unknown: false`. Other
+delivery errors can leave the outcome uncertain. Bounded trials refuse to overwrite external
+changes. Read-only mode refuses acquire and setters. A version or lease mismatch is refused.
 
 ## Room actions
 
-`room/room_action.py` runs on the room computer. The panel reaches it over SSH with
-one dedicated key whose `authorized_keys` entry forces that script (`command=`,
-`no-pty`, no forwarding), so only its fixed verbs exist. Every output line is one
-JSON object; the last has `result`.
+`room/room_action.py` accepts exactly `status` or `restart-lights` via `SSH_ORIGINAL_COMMAND`
+(or argv for a local invocation). SSH uses a dedicated forced-command key. Output is JSONL.
+Progress has `step` (`stopping`, `power`, `partial`, `starting`, `checking`) and `detail`.
+The final object has `result`. The panel adds `verb` and synthesizes `failed` with `detail`
+if SSH exits or times out without a result (30 s for status, 330 s for restart).
 
-- `status` (read-only, every 5 minutes): `lights_answering`, `lights_missing` (count),
-  `light_service`, `ros_master`, `status_service`, `programme_running`, `memory`
-  (`available_mb`, `swap_used_mb`, `tmux_mb`, `status_mb`), `power` (inlet `watts`,
-  on/off for the Lights, TOF sensors and HVAC outlets) and `uptime_days`.
-- `restart-lights`: refuses while Sun/Circ runs, while another restart runs, or
-  within 5 minutes of the last one. It reads the lights outlet before stopping the
-  service with SIGINT. It power-cycles the lights outlet only if a light is off the
-  network, starts the service in its own tmux pane, and reports `done` when all
-  ten lights read the same twice or `partial` when that check falls short. On
-  failure after the power preflight, it tries to turn the outlet back on and
-  start the service if power is verified. The failure reply gives the failed
-  phase and last verified outlet state.
+| Verb and result | Payload and semantics |
+|---|---|
+| `status` → `status` | `lights_answering`, `lights_missing`, `light_service`, `ros_master`, `status_service`, `programme_running`, `memory` (`available_mb`, `total_mb`, `swap_used_mb`, `tmux_mb`, `status_mb`), `power` (`watts`, `outlets` with `Lights`, `TOF sensors`, `HVAC` booleans, or null power), `uptime_days`. Read-only. |
+| `restart-lights` → `done` / `partial` | `lights_answering`, `power_cycled`, `detail`. Verify outlet first, stop with SIGINT, cycle only the Lights outlet if a fixture is off network, and start in the existing tmux pane. `done` requires ten answering lights and equal passes. |
+| `restart-lights` → `refused` | `detail`. Concurrent restart, five-minute cooldown or running Sun/Circ. An unknown verb also returns `refused`. |
+| Either → `failed` | `detail`. Restart failures may add `failed_phase`, `outlet_state` (`on`, `off`, `unknown`) and `service_running`. After preflight, recovery tries to restore power and starts service only after verifying power. |
 
-**Settings → System → Room** on the touch panel shows Restart lights beside Check
-connection. Restart lights opens a blackout confirmation and is disabled while a
-room status check is using the action slot. The website directs users to the
-panel for this action. The panel saves a restart-pending flag before dispatch.
-Lighting, blinds, Legacy and another restart stay blocked until Check connection
-succeeds, even after a failed restart or a panel reboot. The panel starts that
-check automatically after a completed or partial restart. The power strip
-credential stays on the room computer. Only the lights outlet can be switched.
+The panel persists the restart interlock before SSH dispatch and attempts an automatic
+Check connection after `done`, `partial` or `refused`. A lost or failed result requires a
+check before another restart or device change. SSH disconnection does not cancel the room action.
 
-`blind` accepts `name: "lift"`, `"open"` or `"close"` and uses the original
-whole-room service sequence. Lift requests lift 100; Open requests tilt 50;
-Close requests tilt 100 followed after two seconds by lift 0. Returned values
-acknowledge service acceptance, not measured physical position. This is available
-only through the persistent shared owner; a failed result ends the helper and
-the panel reconnects with a fresh read.
+## Panel journal
 
-Replies echo `version` and `request_id`. States are `ready`, `checked`, `completed`,
-`released` or `failed`. Success includes fixture count and relevant baseline,
-words or release flags. Persistent `--keep-settings` acquisition admits any stable
-snapshot and reports its confirmed `power`; `baseline` is null for a custom mix.
-Its release returns `preserved: true, restored: false` without a fixture setter.
-Ordinary Beta navigation retains the same helper. Preserving release applies to
-Legacy, shutdown and parent loss. Bounded trials
-omit that flag, require an exactly restorable preset and retain `restored: true`
-on successful cleanup. Failure includes detail and whether outcome is unknown.
-Unknown extra fields are ignored; unsupported versions are refused.
+`--journal` creates a new mode-0600 JSONL file. Every event has `version: 1`, `event`,
+`panel_run_id`, `sequence`, `boot_id` (nullable), `utc`, `elapsed_s`, `mode`, `recording: false`.
 
-Only one request is in flight. Requests are capped at 4096 bytes; buffers at
-8192 bytes. Requests older than the ten-second lease are refused. Both processes
-use the same host monotonic clock. Initialization is the only unsolicited message.
-Recovery receipts include baseline and request/result records.
-Each helper receipt rotates at 5 MiB with one previous copy; each record retains
-its baseline. The launcher keeps ten run directories and rotates the three
-appended logs at 5 MiB with one previous copy before starting their writers.
-Lighting checkpoints (Legacy entry, return and room restart) are saved by
-one background writer in FIFO order and wait for those saves. Everyday commands are
-tracked in memory only. Helper input uses bounded nonblocking writes on Linux, failing closed
-when its pipe is full. Power execution waits for recovery storage as well.
+- Lifecycle and timing: `panel_opened`, `panel_closed`, `mode_changed` (`target`, `render_ms`),
+  `slow_ui_callback` (`callback`, `duration_ms`, `delay_ms`).
+- Preferences: `theme_selected`, `theme_schedule_changed`, `clock_format_selected`, `temperature_unit_selected`,
+  `idle_timeout_selected`, `help_selected`, `blinds_display_selected`, `blinds_enabled_selected`.
+- Dispatch and results: `light_requested` (`request`), `light_result` (`result`), `browser_command`
+  (`command_id`, `action`, `helper_request_id`), `room_action` (`verb`), `room_action_result`
+  (`result`), `power_selected`, `power_requested` (both carry `operation`).
+- Diagnostics: `browser_bridge_unavailable`, `lighting_recovery_error`, `ancillary_poll_error`.
 
-The same helper has a separate `--status-only` command. It reads the ROS master's
-service graph through one XML-RPC call, then exits without a ROS node or fixture
-queries. The UI bounds that subprocess, refreshes only while System is visible
-and labels the result as advertised service availability. It does not query TOF,
-blinds, HVAC or acquisition data, and does not assess IRMA recorder health.
+The journal uses an ordered, bounded background queue (128). Power requests and final close sync
+to storage. The separate helper receipts use `request`, `result`, `closed`, `restore_failed`
+events with `epoch_s`, `pid` and `baseline` when established.
 
-`check` has empty arguments and returns `checked` after stable read-only scans of
-all ten lights. In room control a stable check adopts the current settings,
-updating confirmed power, scene, fixture values and age on both interfaces.
-Uniform channel words also update the channel inputs; CCT inputs cannot be
-inferred from channel readback. Identity-only programme checks retain the older
-confirmed display and its timestamp.
+## Content export
 
-## Lighting ownership and recovery
+Run `python app/export_room_content.py browser/room-content.json` after editing shared content.
+It regenerates schema-1 JSON and `browser/tokens.css` from the panel sources. Tests check drift.
+The export includes `version`, `app_version`, `generated_from`, `icons`, `themes`, `weather_accents`,
+`lighting_tabs`, `scenes`, `gradient`, `programmes`, `presets`, `previous_on`, `unavailable_lighting`,
+`blinds_unavailable`, `blind_actions`, `network_name` (default), `channels`, `guide`,
+`guide_sections`, `ceiling_map` and `help`. Icons are arrays of SVG `tag`/`attributes` records.
 
-Handoffs persist before they proceed. Interrupted handoffs block writes across
-restart until Check connection succeeds; interrupted everyday commands use a fresh
-acquisition. Storage errors still block control.
-
-The public `lighting_recovery` snapshot contains `status`, `title`, `detail`,
-`can_check`, `needs_staff` and `write_blocked`.
-Persisted states are `normal`, `uncertain` and `legacy`, with a
-`restart_pending` flag. The public snapshot uses `uncertain` for a restart
-awaiting a connection check and also uses `writing`, `checking`, `returning`,
-`restarting` and `offline` for current activity.
-Public `check_connection` takes no arguments. In normal operation it checks current
-settings. For any persisted uncertain/interrupted-return/Legacy state, after Legacy
-has exited, it uses bounded `return_legacy`: stop Sun/Circ, then two matching stable
-reads of all ten lights. Success clears uncertainty and keeps current settings;
-failure stays uncertain and permits another check. `needs_staff` is reserved for
-recovery storage errors. The website never resends a command. A matching receipt
-or new owner session resolves an unknown command; after twenty seconds it releases
-the wait and asks the user to inspect current state, including when offline.
-
-## Optional weather details
-
-The bounded weather helper may add `feels_like_f`, `high_f`, `low_f` and
-`rain_chance`. Valid temperatures also include corresponding `_c` values. Missing
-fields are omitted so older samples remain readable; probabilities must be finite
-and within 0..100, and a daily low cannot exceed its high. Home labels rain as
-today's maximum forecast probability. Daily details are hidden for older readings.
-Attribution and model time remain in Date & weather and website Weather details.
-
-
-## Optional browser gateway, version 1
-
-The panel remains the only lighting command owner. `--control-socket` enables a
-private mode-0600 Unix socket; a same-user browser service may relay requests.
-Socket threads only read immutable snapshots or enqueue bounded requests. The Tk
-thread validates current ownership/state and calls the existing panel methods.
-The gateway adds no hardware driver, shell executor or recording adapter; the
-existing helper owns the qualified room-service calls.
-
-A command has exactly `id`, `revision`, `action`, `arguments`. IDs are unique,
-16–80 alphanumeric/hyphen characters. The revision identifies the panel session,
-journal sequence and view generation. A stale revision returns 409 without executing.
-Duplicate IDs return their original receipt; differing payloads with a reused ID
-are refused. Queued requests expire after two seconds. Lost acceptance is uncertain:
-clients query receipts and never automatically repeat commands.
-Expired and unexpectedly failed commands also retain their ID and receipt.
-The HTTP relay returns 409 with a not-sent detail if connection fails before sending;
-503 means the result may be unknown. Eight daemon request workers allow status
-reads alongside slow requests; idle request lines time out after two seconds and
-the full request has a four-second deadline. Host, Origin, nonce and subnet checks
-apply as before.
-
-The shared actions cover on/off, CCT/level, eight channels, admitted presets, Gradient,
-original programme requests, permitted whole-room blinds,
-panel appearance/clock/
-weather/idle preferences, blind permission/visibility, Home, Legacy, Check connection, clock view and
-blank display. Inputs use bounded enums or numbers. Lighting requires ready
-readback, no pending/queued/held touch. Legacy,
-blank and uncertain states block lighting. Ordinary Beta pages, including Guide,
-Settings and About, do not restrict lighting availability.
-Panel and browser use these same guards.
-`on` applies the Fid preset. White light's Warm white uses `cct` with 3500 K
-and intensity 1000; Fid remains a separately selectable scene.
-Acceptance is not lighting confirmation or recording.
-During a requested Sun/Circ programme, a read-only check verifies the ten fixture
-identities without querying changing drive values or confirming running status.
-Stop performs the full stable-drive check. Read failures and pre-existing
-uncertainty still block writes; an identity check never clears them.
-
-`legacy` (alias `original_fallback`) takes no arguments and opens `mode: "original"`
-after preserving release and successful helper exit. The unchanged original app
-sits behind a 144-pixel navigation strip; Beta/website actuators pause. Beta saves a
-durable `legacy` checkpoint before starting exactly one child: `<classic python>
--u -B app/run_original.py --classic-dir <dir>`, with that working directory, a
-separate process group and stdout/stderr appended to `original.log`.
-On the panel, **Settings → System → Open Legacy app** and the small **Legacy**
-item at the bottom of the rail open the same fallback.
-
-Home stops that group with SIGTERM, waits up to three seconds, then uses
-SIGKILL if necessary and reaps the child before starting a helper. Legacy self-exit
-uses the same path. Process exit prevents further Legacy commands. Bounded
-`return_legacy` stops Sun/Circ and requires two matching all-ten stable reads;
-success returns Ready with current settings kept. Failed or lost returns leave
-lighting uncertain with Check connection available and Legacy able to reopen.
-No staff socket action is required. Beta never acquires while Legacy is alive.
-
-On startup a saved `legacy` checkpoint triggers the same return. Beta uses its
-private PID file and `/proc` cmdline containing `run_original.py` and the exact
-classic directory to identify and stop a surviving child first. Dead/stale PIDs
-are not signalled. The wrapper only supplies working-directory, import and Tk/PIL
-compatibility shims before running unchanged `main.py`. Legacy is never started
-at boot unless `SCR_START_MODE=original` explicitly requests it. No old scene is
-restored and no ROS/Status restart occurs.
-
-Blind readiness separates the short user-facing `detail` (Disabled, Busy or Ready)
-from a diagnostic `reason`. When no controller is connected, settings show one
-unavailable note and omit unlocking. The saved `blinds_enabled` permission and controller
-connection remain independent; unlocking never connects a controller or moves blinds.
-
-`blinds_enabled` accepts a boolean `value`; `blind` accepts only a `name` of
-`lift`, `open` or `close`. The owner rechecks the saved permission, controller
-connection and busy/Legacy guards at dispatch. Visibility does not
-grant permission. The existing helper advertises connection when the whole-room
-lift/tilt services are present and persistent control owns the resource. Tk
-enqueues work without blocking for movement. The browser updates permission
-visibility when this connection changes. Window-group addressing and physical
-position measurement are not implemented.
-
-Lighting navigation contains White light, Scenes, Programmes and Channels.
-`lights.confirmed_power` retains the last readback alongside `recent` and its age,
-including while a command is pending or uncertain. It is historical display data,
-never a readiness signal; guarded `power`, `scene` and `can_control` retain their
-existing semantics. Lighting action buttons use explicit confirmation text instead
-of pressed-state styling.
-`app/room_controls.py` owns their shared labels and descriptions. The gateway
-accepts `gradient` with empty arguments and `programme` with exactly the fixed
-`name` enum above. `lights.capabilities.gradient` and `.programmes` advertise
-available controls; absent capabilities keep those controls hidden. Scenes adds
-Gradient separately from the admitted uniform presets. Programmes provides
-original Sun/Circ Start and Stop controls. Stop does not require lighting-ready
-state, but ownership, busy and uncertain-result guards still apply.
-`lights.programme` is the last selected name or null, and
-`lights.programme_confirmed` is false: the UI reports requests, never confirmed
-running status. There is no general HTTP script launcher or second programme owner.
-
-The opt-in HTTP gateway exposes `/api/controller` and `/api/command`. Commands
-require the exact configured Host, matching Origin, a per-service nonce and bounded
-JSON. The existing source-subnet allowlist applies to every request. Everyone in
-that subnet can control the room; there is no separate user identity system.
-`/api/status` remains observation-only. Service-start and restart
-references are display/copy text, never command actions.
-
-Pi power actions use `power` with exactly `operation` (`reboot` or `shutdown`)
-and `confirmed: true`. They share the existing network and revision checks.
-The website may request only `reboot`; the owner rejects website `shutdown`
-requests. Shutdown remains available on the physical panel.
-The owner refuses busy, Legacy and uncertain-light states,
-then requires confirmed ownership release, helper exit, saved preferences and a durable
-power-request record before one fixed OS command. Existing noninteractive
-permission and OS inhibitors are respected; no new privilege rule or automatic
-retry is installed. These actions affect this Pi and website, not room computers
-or recorders. Optional `power`, `app_version` and `build_commit` snapshot fields
-describe availability and About information without changing schema version 1.
-
-`app/design_tokens.py` owns theme roles. `app/export_room_content.py` exports the
-panel-owned guide/help and Lucide paths for browser fallback and offline demos.
-The website reads guide/help only from that export. The live snapshot supplies
-current preferences, controls and receipts. Beta and the website
-share the owner; Legacy hands control to the unchanged separate original app.
-
-`app/help_reference.py` owns each command step's computer, effect, purpose,
-expected result and exact copy text. A help topic exports its `reference` object
-alongside the complete `commands` text for older clients. The complete text joins
-step commands with blank lines; highlighting never changes that text. These are
-display/copy references, not executable gateway actions.
-
-Guide metadata owns the room/control sections, captions and safe destinations.
-The ceiling map is a static derived snapshot of Project-X-Ceiling's registered
-grid cells, with source date and hash. It carries no device endpoint or health
-state and makes no network request. Channel/grid diagrams are static schematics.
-Explicit guide scene buttons use existing owner actions; navigation is passive.
-No new poller or background service is used by guides.
-The nested ceiling-map schema is version 2. Each family position has `cell`
-([R index, C index]), `reference_id`, and lower-left-normalized `u`/`v` offsets.
-These are dated source annotations and logical references, not live device IDs
-or surveyed positions. Family colours come from the same reference layout.
-Optional `fixtures` groups use the same position fields for quiet troffer,
-HVAC and sprinkler symbols. `fixtures_source` records their provenance;
-these annotations add no controls, measured footprints or live status.
-
-`room_diagnostics` contains `state`, copied `services` rows (`name`,
-`listed` or `missing` state, and optional display `text`), `observed_at`,
-monotonic `age_s`, `checking`, `can_check` and explanatory `detail`. Room health
-renders one name/result pair per row, using `text` when supplied and marking
-`missing` results for attention. An unreachable room computer can report a
-single Room computer row. Successful metadata probes replace the observation.
-Failures retain its data and time. `refresh_status` takes no arguments and
-requests the same bounded worker. It is read-only, does not alter held-touch or
-uncertain lighting state, and does not replay a device command. Gateway
-`/api/status` reuses this owner cache, preserving age. Standalone mode remains
-independent. An unavailable configured owner leaves gateway diagnostics
-unavailable.
-
-`network_name` identifies the configured visitor Wi-Fi. Its confirmed default is
-panel-owned shared content; deployment may override it. The optional private
-Wi-Fi key is shown only by the physical panel QR component and never included
-in snapshots, exports or journals.
-
-## Planned individual device controls
-
-The legacy room clients expose coordinate-based light `cct`/`sources` operations
-and named-blind `lift`/`tilt` operations in addition to whole-room commands.
-This is source-level capability evidence, not qualification of installed services.
-Beta exposes whole-room manual controls, the fixed per-fixture Gradient and
-whole-room blind actions. No arbitrary individual target picker is exposed yet.
-
-The intended extension keeps All as the default. An optional individual-controls
-setting would reveal only verified device names/groups reported by the owning
-adapter. Selecting a target must not send a command. Home's lighting shortcuts must
-always address All, and opening a new session must not inherit a previous narrow
-target. Window groups need an explicit mapping; client list order is not a room map.
-
-Every queued intent and receipt must include its immutable target. Invalid or
-missing target identities must be rejected rather than falling back to All.
-Per-fixture writes must verify unaffected fixtures, preserve the owner's expected
-state and preserve current settings during view changes. Exact restoration remains
-a separate bounded-trial requirement. Blind ownership, naming,
-response/readback and completion semantics need qualification before wiring its
-controller; a setting alone cannot establish those capabilities.
-
-Presentation is split into `app/panel_views.py` (room, lighting and preferences),
-`app/panel_screensaver.py` (clock/weather) and `app/panel_guidance.py` (guide/help).
-The panel rail opens Home, Lights, Guide and Settings. Settings exposes Screen,
-Appearance, Date & weather, System and About. System's **Room** column contains
-lighting status, Check connection, Restart lights and Room health. **This panel**
-contains panel health, Restart panel, Shut down and Open Legacy app. Help and
-maintenance steps open in a separate view.
-They use the same `Panel` instance; `app/scr_touch_panel.py` retains command,
-recovery and lifecycle ownership. `app/panel_common.py` owns shared presentation
-values and pure helpers. Preset mixtures remain in `app/scr_touch_panel_lights.py`;
-shared control metadata and the browser export derive their available scene IDs
-from those mixtures. `browser/room-content.json` is generated fallback data and is
-checked against its exporter in tests, including the plain About version.
-
-The script reads light addresses from the light service's own configuration and
-the power strip address from the existing power client, so no address is kept in
-this repository. It ignores a dropped connection (SIGHUP, closed pipe) so a restart
-always finishes. The panel waits 5 minutes after an unanswered room-computer
-check before asking again. The Room computer row reports “Not reachable ·
-lighting may still work”. The automatic check after a restart can restore the
-last confirmed setting within two minutes if it was on and the panel has
-accepted no newer light command.
+Help has `title`, `text`, `commands`, `command_tokens`, `reference`. The reference exposes
+`machine`, `effect`, optional `documentation` (label/URL), and `steps` with `title`, `commands`,
+`why`, `expect` and `command_tokens`. Copy uses exact command text. Guide navigation and maps are passive.
+Explicit scene buttons use normal dispatch.
+`ceiling_map.schema_version` is 2. Keep source date and SHA-256 from reviewed Project-X-Ceiling data.
+Family and optional fixture positions use `cell` ([R, C]), `reference_id`, `u` and `v` in the
+lower-left reference frame. `fixtures_source` records fixture annotations. They represent reference
+positions, with no endpoint or live health data.
