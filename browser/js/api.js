@@ -22,7 +22,7 @@ function signal(ms) {
 }
 
 export function notify(text, warn = false) {
-  store.notice = text ? { text, warn, at: Date.now() } : null;
+  store.notice = text ? { text, warn } : null;
   emit();
 }
 

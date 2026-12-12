@@ -2,7 +2,7 @@
    buttons with clear labels, colour only for data and status. Tokens come from
    browser/tokens.css (generated from app/design_tokens.py). */
 :root{--scrim:rgba(20,24,27,.4);--nav-current:#24292d;--nav-current-ink:#fff}
-[data-theme=dark]{--scrim:rgba(0,0,0,.6);--nav-current:#414141}
+[data-theme=dark]{--scrim:rgba(0,0,0,.6);--nav-current:var(--ink);--nav-current-ink:var(--bg)}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg);color:var(--ink);font:var(--text)/1.45 Cantarell,system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 body{min-height:100vh;display:grid;grid-template-columns:200px minmax(0,1fr);touch-action:manipulation}
@@ -32,6 +32,9 @@ section{display:flex;flex-direction:column;gap:12px}
 .pagehead{display:flex;align-items:center;gap:16px;min-height:52px}
 .pagehead h1{flex:1;min-width:0}
 .pagehead .beta{font-size:var(--small);color:var(--muted);white-space:nowrap}
+.pagehead .back{display:flex;align-items:center;justify-content:center;width:var(--tap);height:var(--tap);margin-left:-12px;color:var(--ink);flex:none}
+.pagehead .back .i{width:28px;height:28px}
+.pagehead.sub h1{overflow-wrap:anywhere}
 
 /* ---------- Buttons: the panel's flat grey blocks ---------- */
 .btn{border:0;background:var(--control);min-height:var(--tap);padding:0 18px;display:inline-flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;text-align:center;touch-action:manipulation;font-size:17px}
@@ -53,6 +56,9 @@ section{display:flex;flex-direction:column;gap:12px}
 .readback b{color:var(--ink)}
 .readback.warn b{color:var(--warning)}
 .card{background:var(--surface);padding:18px}
+.summary .headline{font-size:var(--title)}
+.summary.warn .headline{color:var(--warning)}
+.summary .btn{align-self:flex-start}
 .notice,.banner{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:var(--surface)}
 .notice.warn{color:var(--warning)}
 .banner p{flex:1}
@@ -129,11 +135,11 @@ input[type=range]:disabled{opacity:.45}
 /* ---------- Guide and Settings ---------- */
 .split{display:grid;grid-template-columns:260px minmax(0,1fr);gap:32px;align-items:start}
 .side{display:flex;flex-direction:column;gap:2px;position:sticky;top:20px}
-.side a{padding:6px 14px;min-height:var(--tap)}
+.side a{padding:6px 14px}
 .side-head{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:14px 14px 4px}
 .side.list{position:static;gap:0}
-.side.list a{border-bottom:1px solid var(--border)}
-.detail,.topic{display:flex;flex-direction:column;gap:16px;min-width:0}
+.side.list a::after{content:'›';margin-left:auto;color:var(--muted);font-size:22px}
+.detail,.topic{display:flex;flex-direction:column;gap:16px;min-width:0;max-width:760px}
 .list{display:flex;flex-direction:column;border-top:1px solid var(--border)}
 .list>a,.list>button{display:flex;align-items:center;gap:14px;border:0;border-bottom:1px solid var(--border);background:none;min-height:60px;padding:6px 4px;text-align:left;text-decoration:none;cursor:pointer;width:100%}
 .list>a:hover,.list>button:hover,.pref:hover{background:var(--surface)}
@@ -145,9 +151,9 @@ input[type=range]:disabled{opacity:.45}
 .pref{display:flex;align-items:center;gap:14px;border:0;border-bottom:1px solid var(--border);min-height:64px;cursor:pointer;background:none;text-align:left;width:100%;padding:4px}
 .facts2{display:grid;grid-template-columns:auto 1fr;gap:8px 20px}
 .facts2 dt{color:var(--muted)}
-.services{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);column-gap:16px;border-top:1px solid var(--border)}
+.services{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);border-top:1px solid var(--border)}
 .services dt,.services dd{padding:8px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
-.services dd{text-align:right;font-weight:700}
+.services dd{text-align:right;font-weight:700;padding-left:16px}
 pre{background:var(--surface);padding:12px;overflow-x:auto;font:14px/1.5 ui-monospace,Consolas,'DejaVu Sans Mono',monospace}
 .chanbar{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
 .chanbar div{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);text-align:center}
@@ -180,7 +186,7 @@ pre{background:var(--surface);padding:12px;overflow-x:auto;font:14px/1.5 ui-mono
 
 /* ---------- Phone ---------- */
 @media (max-width:760px){
-  :root{--heading:19px;--title:18px;--pad:16px;--space:16px}
+  :root{--heading:24px;--title:18px;--pad:16px;--space:16px}
   .chip{padding:0 10px}
   body{grid-template-columns:minmax(0,1fr);padding-bottom:calc(70px + env(safe-area-inset-bottom))}
   .rail{display:none}
@@ -188,7 +194,6 @@ pre{background:var(--surface);padding:12px;overflow-x:auto;font:14px/1.5 ui-mono
   .tabbar a{flex-direction:column;gap:2px;padding:6px 0;font-size:12px;min-height:56px;justify-content:center}
   .pagehead{position:sticky;top:0;background:var(--bg);z-index:2;padding:8px 0;min-height:58px}
   .home{grid-template-columns:1fr;gap:28px}
-  .clock .time,.clock .date{display:none}
   .btn.big{min-height:104px}
   .blinds,.programmes{grid-template-columns:1fr}
   .seg{grid-auto-flow:row;grid-template-columns:1fr 1fr}
@@ -196,9 +201,7 @@ pre{background:var(--surface);padding:12px;overflow-x:auto;font:14px/1.5 ui-mono
   .scenes{grid-template-columns:1fr 1fr}
   .scene{min-height:150px;padding:14px}
   .scene .name{font-size:20px}
-  .status-row{grid-template-columns:1fr}
-  .mixer .col{height:72px}
-  .mixer>div>span{display:none}
+  .mixer-summary{display:none}
   .channel{grid-template-columns:var(--tap) minmax(0,1fr) var(--tap);gap:4px 10px;padding:6px 0;border-bottom:1px solid var(--border)}
   .channel .label{grid-column:1 / -1;justify-content:space-between}
   .channel .pc{display:none}
@@ -206,7 +209,13 @@ pre{background:var(--surface);padding:12px;overflow-x:auto;font:14px/1.5 ui-mono
   .map{max-height:none}
   .minmax{padding:0}
   .wx .temp{font-size:48px}
+  /* The header already names a phone subpage and has the back button. */
+  .detail>h2:first-child,.topic>h2:first-child,.back-inline,.back-inline+h2{display:none}
 }
 .phone-val{display:none;font-variant-numeric:tabular-nums}
 @media (max-width:760px){.phone-val{display:inline}}
 .home section{margin-top:14px}
+:is(a,button,input,summary):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.rail a:not(.brand):not([aria-current]):hover,.split .side a:not([aria-current]):hover{background:var(--surface)}
+.slider-pair{display:grid;gap:var(--space)}
+@media (min-width:1101px){.slider-pair{grid-template-columns:1fr 1fr}}

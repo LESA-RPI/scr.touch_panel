@@ -44,7 +44,7 @@ function lightsNow() {
   return `Lights are on · ${lights.recent || 'Current room settings'}`;
 }
 
-export function readback() {
+function readback() {
   const pending = store.pending, awaiting = store.awaiting, st = status();
   let text, warn = false;
   if (pending) text = pending.status === 'unknown' ? `<b>Waiting to hear back about ${esc(pending.label)}…</b> Don't press it again.` : `<b>Sending ${esc(pending.label)}…</b>`;
@@ -57,6 +57,16 @@ export function readback() {
   return `<p class="readback ${warn ? 'warn' : ''}" role="status">${text}</p>`;
 }
 
+// Phone subpages: the header becomes "‹ back" plus the page's own name.
+export function phoneHead(page, rest) {
+  if (page === 'settings' && rest) {
+    if (rest.startsWith('help/')) return { back: '#settings/system', title: decodeURIComponent(rest.slice(5)) };
+    const item = SETTINGS.find(([id]) => id === rest);
+    return item ? { back: '#settings', title: item[2] } : null;
+  }
+  if (page === 'guide' && rest !== '' && topics()[Number(rest)]) return { back: '#guide', title: topics()[Number(rest)].title };
+  return null;
+}
 export function chip() {
   const st = status();
   return `<button class="chip" data-sheet="status" aria-label="Room connection: ${esc(st.label)}"><span class="dot ${st.key}"></span>${esc(st.label)}</button>`;
@@ -133,7 +143,7 @@ export function home(device) {
         <button class="btn big ${pressed('Lights off')}" ${disabled(ok)} data-cmd="off" data-label="Lights off">${icon('off')}Lights off<span class="note">${note('Lights off')}</span></button>
       </div>
       ${readback()}
-      <p><a class="link" href="#lights/white">White light, scenes and channels ›</a></p>
+      <nav class="list"><a href="#lights/white"><span class="t">More lighting controls<small>White light, scenes, programmes and channels</small></span>${icon('chevron-right', 'chev')}</a></nav>
       ${blindsBlock()}
     </div>
     <aside class="clock">${time}${weatherCard()}</aside>
@@ -182,12 +192,12 @@ export function lights(tab) {
       const start = ok && S().can_programme !== false;
       body = `<div class="programmes">${(c.programmes || []).map((p) => `<div class="card stack"><h3>${esc(p.label)}</h3><p class="muted small">${esc(p.detail)}</p>
         <div><button class="btn primary" ${disabled(start)} data-cmd="programme" data-name="${esc(p.id)}" data-label="Start ${esc(p.label)}">${icon('play')}Start ${esc(p.label)}</button></div></div>`).join('')}</div>
-        <div class="row"><button class="btn quiet" ${disabled(store.reachable && !busy() && S().mode !== 'original')} data-cmd="programme" data-name="Stop" data-label="Stop programmes">${icon('circle-slash')}Stop programmes</button>
+        <div class="stack"><button class="btn quiet" ${disabled(store.reachable && !busy() && S().mode !== 'original')} data-cmd="programme" data-name="Stop" data-label="Stop programmes">${icon('circle-slash')}Stop programmes</button>
         <span class="muted small">${lights.programme ? `${esc(lights.programme)} was requested. Changing the lights stops the programme if it is running.` : 'Changing the lights stops any running programme.'}</span></div>`;
     }
   } else if (tab === 'channels') {
     const values = lights.channels || Array(8).fill(0);
-    body = `<div class="card"><div class="mixer" aria-hidden="true">${(c.channels || []).map((ch, i) => `<div><span>${esc(ch.label)}</span><div class="col"><i data-mix="${i}" data-h="${values[i] ?? 0}%" data-bg="${ch.colour}"></i></div><b data-val="chan${i}">${values[i] ?? 0}%</b></div>`).join('')}</div></div>
+    body = `<div class="card mixer-summary"><div class="mixer" aria-hidden="true">${(c.channels || []).map((ch, i) => `<div><span>${esc(ch.label)}</span><div class="col"><i data-mix="${i}" data-h="${values[i] ?? 0}%" data-bg="${ch.colour}"></i></div><b data-val="chan${i}">${values[i] ?? 0}%</b></div>`).join('')}</div></div>
       <div class="card channels">${(c.channels || []).map((ch, i) => `<div class="channel"><span class="label"><span class="row"><span class="swatch" data-bg="${ch.colour}"></span>${esc(ch.label)}</span><span class="phone-val" data-val="chan${i}">${values[i] ?? 0}%</span></span>
         <button class="btn step" ${disabled(ok)} data-chanstep="${i}" data-delta="-5" aria-label="Lower ${esc(ch.label)}">−</button>
         <input type="range" min="0" max="100" step="1" value="${values[i] ?? 0}" data-chan="${i}" aria-label="${esc(ch.label)}" ${disabled(ok)}>
@@ -196,8 +206,8 @@ export function lights(tab) {
       <p class="muted small">Let go of a slider to apply it, or use − and + to adjust by 5%. Percentages show each colour's setting. Actual brightness can vary.</p>`;
   } else {
     const warm = c.previous_on || { arguments: { cct: 3500, intensity: 1000 } };
-    body = `${slider('cct', 'Colour temperature', lights.cct ?? 3500, 1600, 10000, 100, 'K')}
-      ${slider('intensity', 'Light level', lights.intensity ?? 1000, 0, 1900, 50, 'of 1,900')}
+    body = `<div class="slider-pair">${slider('cct', 'Colour temperature', lights.cct ?? 3500, 1600, 10000, 100, 'K')}
+      ${slider('intensity', 'Light level', lights.intensity ?? 1000, 0, 1900, 50, 'of 1,900')}</div>
       <div class="row wrap"><button class="btn primary" ${disabled(ok)} data-cmd="cct" data-cct="${warm.arguments.cct}" data-intensity="${warm.arguments.intensity}" data-label="Warm white">Apply Warm white</button>
       <span class="muted small">3,500 K at light level 1,000. Sliders apply when you let go.</span></div>`;
   }
@@ -253,8 +263,8 @@ function ceilingMap(family) {
     <p>${info}</p>
     <p class="muted small">${portrait ? 'The door is on the left and the windows are at the bottom.' : 'The door is at the bottom and the windows are on the right.'} Sensor positions come from the room's reference layout. Faint squares mark ceiling lights, striped squares mark air vents, and crosses mark sprinklers.</p>`;
 }
-export let mapMarker = null;
-export let mapFamily = 'combo';
+let mapMarker = null;
+let mapFamily = 'combo';
 export function setMap(family, marker) {
   if (family !== undefined) mapFamily = family;
   mapMarker = marker ?? null;
@@ -266,10 +276,11 @@ function topicBody(index) {
   const paragraphs = String(t.text || '').split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join('');
   let visual = '';
   if (t.visual === 'channels') visual = `<div class="chanbar">${(content().channels || []).map((ch) => `<div><i data-bg="${ch.colour}"></i>${esc(ch.label)}</div>`).join('')}</div>
+    <p class="muted small">These buttons change the room lights.</p>
     <div class="row wrap"><button class="btn" ${disabled(canLight())} data-cmd="on" data-label="Lights on">Try it: Lights on</button>${L().capabilities?.gradient ? `<button class="btn" ${disabled(canLight())} data-cmd="gradient" data-label="Gradient">Try it: Gradient</button>` : ''}</div>
-    <p class="muted small">These buttons change the room lights.</p>`;
-  const links = (t.links || []).filter((l) => PAGE_ROUTES[l.page]).map((l) => `<a class="link" href="${PAGE_ROUTES[l.page]}">${esc(l.page === 'lighting' ? 'Lights' : l.label.replace(/^Open /, ''))} ›</a>`).join(' ');
-  return `${paragraphs}${visual}${links ? `<p class="row wrap">${links}</p>` : ''}`;
+`;
+  const links = (t.links || []).filter((l) => PAGE_ROUTES[l.page]).map((l) => `<a href="${PAGE_ROUTES[l.page]}"><span class="t">Open ${esc(l.page === 'lighting' ? 'Lights' : l.label.replace(/^Open /, ''))}</span>${icon('chevron-right', 'chev')}</a>`).join('');
+  return `${paragraphs}${visual}${links ? `<nav class="list">${links}</nav>` : ''}`;
 }
 export function guide(index, device) {
   const sections = content().guide_sections || [['Room tour', 'room'], ['Control help', 'controls']];
@@ -278,12 +289,16 @@ export function guide(index, device) {
     .join('')}`).join('');
   const welcome = `<div class="stack"><h2>Welcome</h2><p>The Smart Conference Room is a research space for lighting and sensing. Pick a topic to explore the room or learn the controls. Reading the guide never changes anything in the room.</p>
     <p class="muted">Room Wi-Fi: <b>${esc(S().network_name || content().network_name || 'SCR_AP')}</b>. Ask the room host if you need access.</p></div>`;
-  const detail = index == null ? welcome : `<article class="topic">${device === 'phone' ? '<a class="link" href="#guide">‹ All topics</a>' : ''}<h2>${icon(topics()[index]?.icon || 'guide')}${esc(topics()[index]?.title || '')}</h2>${topicBody(index)}</article>`;
+  const detail = index == null ? welcome : `<article class="topic"><h2>${icon(topics()[index]?.icon || 'guide')}${esc(topics()[index]?.title || '')}</h2>${topicBody(index)}</article>`;
   if (device === 'phone') return index == null ? `<nav class="side list">${list}</nav>${welcome}` : detail;
   return `<div class="split"><nav class="side" aria-label="Guide topics">${list}</nav><div class="detail">${detail}</div></div>`;
 }
 
 // ---------- Settings ----------
+function idleLabel(value) {
+  const label = (IDLE.find(([v]) => v === value) || [0, 'Off'])[1];
+  return label === 'Off' ? 'Off' : 'After ' + label;
+}
 function pref(key, label, value, hint) {
   return `<button class="pref" data-pick="${key}"><span class="t">${label}${hint ? `<small>${hint}</small>` : ''}</span><span class="v">${esc(value)}</span>${icon('chevron-right', 'chev')}</button>`;
 }
@@ -309,10 +324,17 @@ export function settings(cat, device) {
       : diag.state === 'unconfigured' ? 'Room health checks are unavailable on this panel.'
       : diag.age_s == null ? 'Not checked yet.'
       : `${diag.state === 'unavailable' ? 'The latest check failed. Last successful check' : 'Checked'} ${ago(diag.age_s)}.`;
+    // Plain answer first (anyone), technical detail below (researchers), staff steps last.
+    const st = status(), attention = services.filter((x) => x.state === 'missing').length;
+    const fine = st.key === 'ready' && !attention && !powerWarn();
+    const headline = fine ? 'Everything is working' : st.key === 'ready' ? (attention ? `${attention} room check${attention > 1 ? 's' : ''} need${attention > 1 ? '' : 's'} attention` : 'Panel power needs a look') : st.label;
+    const next = fine ? 'Lights, room services and this panel all answered the latest check.'
+      : st.key !== 'ready' ? st.detail
+      : attention ? 'Lighting still works. Room health below shows which check failed; tell the room host if it stays.'
+      : 'The touch panel reported low supply voltage since it last started. Lighting still works; tell the room host.';
     d = `<h2>System</h2>
-      <div class="list">
-        <button data-sheet="status">${icon('system')}<span class="t">Room connection</span><span class="v">${esc(status().label)}</span>${icon('chevron-right', 'chev')}</button>
-      </div>
+      <section class="card stack summary ${fine ? '' : 'warn'}"><b class="headline">${esc(headline)}</b><p>${esc(next)}</p>
+        <button class="btn quiet" data-sheet="status">What the status means</button></section>
       <section class="stack"><div class="row"><h3>Room health</h3><span class="spacer"></span><button class="btn quiet small-btn" ${disabled(diag.can_check && store.reachable && !store.pending)} data-cmd="refresh_status" data-label="Room health check">${diag.checking ? 'Checking…' : 'Check now'}</button></div>
         <p class="muted small">${checked}</p>
         ${services.length ? `<dl class="services">${services.map(({ name, state, text }) => {
@@ -328,11 +350,11 @@ export function settings(cat, device) {
         <dt>Running for</dt><dd>${h.uptime == null ? '–' : h.uptime.toFixed(1) + ' days'}</dd></dl>
         <div class="row wrap"><button class="btn quiet" ${disabled(power.available && power.actions?.reboot && store.reachable && !busy())} data-sheet="reboot">Restart panel</button>
         <span class="muted small">Use the touch panel to shut it down. ${esc(power.phase !== 'ready' ? power.message || '' : '')}</span></div></section>
-      <section class="stack"><h3>Help and maintenance steps</h3><p class="muted small">Staff can copy commands to run on the computer named in each step.</p>
+      <section class="stack"><h3>For staff: maintenance steps</h3><p class="muted small">Reference commands to read or copy. Run them only on the computer named in each step.</p>
         <div class="list">${(content().help || []).filter((x) => x.reference?.steps?.length).map((x) => `<a href="#settings/help/${encodeURIComponent(x.title)}">${icon('system')}<span class="t">${esc(x.title)}<small>${esc(x.reference.machine)} · ${x.reference.steps.length} step${x.reference.steps.length > 1 ? 's' : ''}</small></span>${icon('chevron-right', 'chev')}</a>`).join('')}</div></section>`;
   } else if (cat?.startsWith('help/')) {
     const topic = (content().help || []).find((x) => x.title === decodeURIComponent(cat.slice(5)));
-    d = topic ? `<a class="link" href="#settings/system">‹ System</a><h2>${esc(topic.title)}</h2><p class="muted">${esc(topic.text)}</p>
+    d = topic ? `<a class="link back-inline" href="#settings/system">‹ System</a><h2>${esc(topic.title)}</h2><p class="muted">${esc(topic.text)}</p>
       <p class="small">On: <b>${esc(topic.reference.machine)}</b> · ${esc(topic.reference.effect)}</p>
       ${topic.reference.steps.map((step, i) => `<section class="card stack"><h3>${i + 1}. ${esc(step.title)}</h3><p class="small">${esc(step.why)}</p>
         <pre><code>${esc(step.commands)}</code></pre><div class="row wrap"><button class="btn quiet small-btn" data-copy="${esc(step.commands)}">Copy</button><span class="muted small">Expect: ${esc(step.expect)}</span></div></section>`).join('')}
@@ -343,12 +365,14 @@ export function settings(cat, device) {
       <p class="muted small">LESA Smart Conference Room. Icons adapted from Lucide. Original contributors are in the project's Git history.</p>`;
   } else {
     d = `<h2>Screen</h2>
-      ${pref('idle', 'Screen saver', (IDLE.find(([v]) => v === p.idle) || [0, 'Off'])[1] === 'Off' ? 'Off' : 'After ' + (IDLE.find(([v]) => v === p.idle) || [0, ''])[1], 'Clock and weather after the panel is left alone')}
+      ${pref('idle', 'Screen saver', idleLabel(p.idle), 'Clock and weather after the panel is left alone')}
       ${pref('blinds_display', 'Blind buttons on Home', p.blinds_display === 'hidden' ? 'Hidden' : 'Shown')}
       ${blinds.connected ? pref('blinds_enabled', 'Blind movement', p.blinds_enabled ? 'Unlocked' : 'Locked', 'Locked keeps the blind buttons from moving anything') : '<p class="muted small">Blind movement can be unlocked once the blind controls are connected.</p>'}`;
   }
-  const side = `<nav class="side" aria-label="Settings">${SETTINGS.map(([id, ic, label]) => `<a href="#settings/${id}" ${(cat || 'screen').split('/')[0] === id || (id === 'system' && cat?.startsWith('help/')) ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join('')}</nav>`;
-  if (device === 'phone') return cat ? `<a class="link" href="#settings">‹ Settings</a><div class="detail">${d}</div>` : side.replace('class="side"', 'class="side list"');
+  // Phone: the list is its own page, so nothing in it is current.
+  const open = device === 'phone' ? null : (cat || 'screen').startsWith('help/') ? 'system' : (cat || 'screen');
+  const side = `<nav class="side${device === 'phone' ? ' list' : ''}" aria-label="Settings">${SETTINGS.map(([id, ic, label]) => `<a href="#settings/${id}" ${open === id ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join('')}</nav>`;
+  if (device === 'phone') return cat ? `<div class="detail">${d}</div>` : side;
   return `<div class="split">${side}<div class="detail">${d}</div></div>`;
 }
 

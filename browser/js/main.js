@@ -14,14 +14,14 @@ function route() {
   const [page = 'home', ...rest] = location.hash.replace(/^#/, '').split('/');
   return { page: ['home', 'lights', 'guide', 'settings'].includes(page) ? page : 'home', rest: rest.join('/') };
 }
-const device = () => (phone.matches ? 'phone' : innerWidth >= 1200 ? 'desktop' : 'tablet');
+const device = () => (phone.matches ? 'phone' : innerWidth > 1100 ? 'desktop' : 'tablet'); // matches app.css
 
 const preview = new URLSearchParams(location.search); // ?theme=dark|light for screenshots
 function render(force = false) {
   document.documentElement.dataset.theme = preview.get('theme') || (dark.matches ? 'dark' : 'light');
   if (interacting && !force) return;
   const { page, rest } = route();
-  const titles = { home: 'Smart Conference Room', lights: 'Lights', guide: 'Guide', settings: 'Settings' };
+  const titles = { home: device() === 'phone' ? 'Conference Room' : 'Smart Conference Room', lights: 'Lights', guide: 'Guide', settings: 'Settings' };
   let body;
   if (!store.content && !store.state) body = '<p class="muted">Connecting to the touch panel…</p>';
   else if (page === 'lights') body = pages.lights(rest || 'white');
@@ -31,7 +31,11 @@ function render(force = false) {
   const legacy = store.state?.mode === 'original' && store.reachable
     ? `<div class="banner"><p>The original app is open on the touch panel.</p><button class="btn quiet" data-cmd="home" data-label="Return panel to Home" ${busy() ? 'disabled' : ''}>Return panel to Home</button></div>` : '';
   const notice = store.notice ? `<p class="notice ${store.notice.warn ? 'warn' : ''}" role="alert">${esc(store.notice.text)} <button class="link" data-dismiss>Dismiss</button></p>` : '';
-  const html = `${legacy}${notice}<header class="pagehead"><h1>${titles[page]} <small class="beta">Beta</small></h1>${pages.chip()}</header>${body}`;
+  const sub = device() === 'phone' && store.content ? pages.phoneHead(page, rest) : null;
+  const head = sub
+    ? `<header class="pagehead sub"><a class="back" href="${sub.back}" aria-label="Back">${icon('chevron-left')}</a><h1>${esc(sub.title)}</h1>${pages.chip()}</header>`
+    : `<header class="pagehead"><h1>${titles[page]} <small class="beta">Beta</small></h1>${pages.chip()}</header>`;
+  const html = `${legacy}${notice}${head}${body}`;
   if (html !== lastHtml) {
     const main = $('page');
     morph(main, html);
@@ -149,11 +153,11 @@ document.addEventListener('change', async (e) => {
 }));
 
 // ---------- Loop ----------
-// Scroll to the top only when the main page changes, not for tabs within it.
+// Scroll to the top on a new page; on phones also for each tab.
 let lastPage = route().page;
 addEventListener('hashchange', () => {
   const { page } = route();
-  if (page !== lastPage || (device() === 'phone' && page !== 'lights')) scrollTo(0, 0);
+  if (page !== lastPage || device() === 'phone') scrollTo(0, 0);
   lastPage = page;
   render(true);
 });
