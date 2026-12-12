@@ -989,9 +989,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         restarting = self.restart_in_progress()
         legacy = "Opening" if self.release_target in ("original", "legacy_save") else "Legacy"
         fallback = "Open Legacy app"
-        if interlock:
-            legacy = "Legacy\nRestarting" if restarting else "Legacy\nCheck\nconnection"
-            fallback += "\n" + ("Restarting lights" if restarting else "Check connection")
         for name, text in (("legacy_button", legacy), ("original_fallback_button", fallback)):
             button = getattr(self, name, None)
             if button is not None and button.winfo_exists():
@@ -1557,10 +1554,10 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             "message": message,
         }
 
-    def confirmation_dialog(self, title):
+    def confirmation_dialog(self, title, height=440):
         dialog = tk.Toplevel(self.root)
         dialog.title(title)
-        dialog.geometry("860x440+210+180")
+        dialog.geometry("860x%d+210+%d" % (height, (800 - height) // 2))
         dialog.overrideredirect(True)
         dialog.configure(
             bg=self.bg, highlightthickness=1, highlightbackground=self.border

@@ -627,7 +627,8 @@ def test_every_restart_exit_requires_a_successful_check(recoverable, tmp_path, r
     assert view.legacy_entry_blocker() == view.restart_lights_blocker()
     assert not view.request("gradient") and not view.request("blind")
     assert LightingRecovery(view.recovery.path).restart_pending
-    if not isinstance(reply, dict) or reply["result"] not in ("done", "partial"):
+    # A refused restart stopped nothing, so it checks automatically like done/partial.
+    if not isinstance(reply, dict) or reply["result"] not in ("done", "partial", "refused"):
         assert not worker.stdin.getvalue(), "error exits wait for an explicit check"
         detail = view.room_actions.result["detail"]
         assert detail in view.messages[-1] and "Press Check connection" in view.messages[-1]

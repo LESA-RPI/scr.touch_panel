@@ -33,7 +33,7 @@ def test_restart_lights_dialog_requires_confirmation_and_rechecks_the_slot(view)
         assert dialog.title() == "Restart lights?"
         assert view.recovery.restart_pending is False and started == []
         assert any(isinstance(widget, panel.tk.Label) and widget.cget("text") ==
-                   "The ceiling lights go dark for about a minute while their power is switched off and on. The panel then checks them."
+                   "The room's light service restarts. If a light is not answering, the ceiling lights are also switched off and on, and the room is dark for about a minute. The panel then checks the lights."
                    for widget in widgets(dialog))
         return {widget.cget("text"): widget for widget in widgets(dialog) if isinstance(widget, panel.tk.Button)}
 
@@ -71,7 +71,7 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
     assert view.restart_button.cget("text") == "Restarting…" and view.restart_button.cget("state") == "disabled"
     for legacy in (view.legacy_button, view.original_fallback_button):
         assert legacy.winfo_ismapped() and legacy.cget("state") == "disabled"
-        assert "Restarting" in legacy.cget("text")
+        assert legacy.cget("text") in ("Legacy", "Open Legacy app")  # reason is in the status line
 
     view.room_actions.running = None
     view.recovery.begin_restart()
@@ -81,7 +81,7 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
     blinds = view.system_blind_status_label
     assert blinds.winfo_ismapped() and blinds.winfo_reqwidth() <= blinds.winfo_width()
     for legacy in (view.legacy_button, view.original_fallback_button):
-        assert legacy.cget("state") == "disabled" and "Check connection" in " ".join(legacy.cget("text").split())
+        assert legacy.cget("state") == "disabled" and legacy.cget("text") in ("Legacy", "Open Legacy app")
         assert legacy.winfo_reqwidth() <= legacy.winfo_width()
 
 
@@ -178,7 +178,7 @@ def test_system_shows_room_health_inline_and_checks_without_room_requests(view, 
     assert view.diagnostics_rows.winfo_ismapped()
     texts = [w.cget("text") for w in widgets(view.diagnostics_rows) if isinstance(w, panel.tk.Label)]
     assert texts == ["Room services", "Not found: Blinds, TOF", "Ceiling lights", "10 of 10 answering"]
-    assert "2 minutes ago" in view.diagnostics_age.cget("text")
+    assert "2 min ago" in view.diagnostics_age.cget("text")
     data.update(state="unavailable", detail="Latest check failed. Showing the last successful service results.")
     view.update_health()
     assert "Latest check failed" in view.diagnostics_message.cget("text")

@@ -72,10 +72,10 @@ class PanelGuidance:
         fallback.pack(fill="x")
         self.original_fallback_button = fallback
         self.poll_power()
-        topic = tk.Frame(self.body, bg=self.bg, height=58)
-        topic.pack(fill="x", pady=(0, 4))
-        topic.pack_propagate(False)
-        self.label(topic, "Help and maintenance steps", 18).pack(side="left", padx=(0, 20))
+        # Staff help sits in the panel column (packed above its buttons) so the page fits 800 px.
+        topic = tk.Frame(panel, bg=self.bg)
+        topic.pack(fill="x", side="bottom", pady=(12, 0))
+        self.label(topic, "Help and maintenance steps", 15, muted=True).pack(anchor="w", pady=(0, 4))
         selected = tk.StringVar(value="Choose a topic")
         menu = tk.OptionMenu(
             topic,
@@ -86,7 +86,7 @@ class PanelGuidance:
             ),
         )
         menu.config(
-            font=(self.font_family, 18),
+            font=(self.font_family, 16),
             bg=self.control,
             fg=self.ink,
             highlightthickness=1,
@@ -109,7 +109,7 @@ class PanelGuidance:
             activeforeground=self.ink,
             activeborderwidth=0,
         )
-        menu.pack(side="left", fill="y")
+        menu.pack(fill="x")
         self.update_health()
 
     def support_topic_contents(self):
@@ -238,15 +238,9 @@ class PanelGuidance:
         elif actions.result and actions.result.get("verb") == "restart-lights":
             detail = "Last restart: " + actions.result.get("detail", actions.result.get("result", ""))
         age = data["age_s"]
-        if age is None:
-            observed = "No successful service check yet."
-        elif age < 60:
-            observed = "Last successful check: %d seconds ago" % max(0, int(age))
-        elif age < 3600:
-            observed = "Last successful check: %d minutes ago" % int(age // 60)
-        else:
-            observed = "Last successful check: %d hours ago" % int(age // 3600)
-        observed = observed.replace("Last successful check: ", "Checked ").replace("No successful service check yet.", "Not checked yet")
+        # Short enough to sit beside "Room health" and Check now without clipping.
+        observed = ("Not checked yet" if age is None else "%d s ago" % max(0, int(age)) if age < 60
+                    else "%d min ago" % int(age // 60) if age < 3600 else "%d h ago" % int(age // 3600))
         for label, text in ((self.diagnostics_message, detail), (self.diagnostics_age, observed)):
             if label.cget("text") != text:
                 label.config(text=text)

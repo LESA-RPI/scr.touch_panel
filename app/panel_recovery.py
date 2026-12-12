@@ -228,9 +228,9 @@ class PanelRecovery:
             return
         if self.root.grab_current() is not None:
             return
-        dialog, content = self.confirmation_dialog("Restart lights?")
+        dialog, content = self.confirmation_dialog("Restart lights?", height=320)
         self.label(content, "Restart lights?", 27).pack(anchor="w", pady=(0, 16))
-        note = self.label(content, "The ceiling lights go dark for about a minute while their power is switched off and on. The panel then checks them.", 20)
+        note = self.label(content, "The room's light service restarts. If a light is not answering, the ceiling lights are also switched off and on, and the room is dark for about a minute. The panel then checks the lights.", 20)
         self.wrap_label(note).pack(fill="x")
 
         def cancel():
@@ -305,7 +305,7 @@ class PanelRecovery:
         if result["verb"] == "restart-lights":
             self.emit("room_action_result", result=result)
             outcome = result.get("result")
-            if outcome in ("done", "partial"):
+            if outcome in ("done", "partial", "refused"):
                 self.lighting_feedback(result.get("detail", "Lights restarted.") + " Checking the lights.")
                 actions.status_at = None  # refresh Room services soon
                 if self.recovery_snapshot(ignore_touch=True)["can_check"]:
