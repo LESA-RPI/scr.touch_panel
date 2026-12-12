@@ -1,7 +1,7 @@
 """Durable lighting handoff guard for Legacy.
 
-Everyday commands are tracked in memory only: the panel stays the owner, so an
-unconfirmed command is followed by a fresh read rather than a staff lock.
+Everyday lighting commands stay in memory. Blind movements need a durable
+checkpoint because lighting readback cannot confirm them.
 """
 
 import json
@@ -25,6 +25,7 @@ class LightingRecovery:
         self.settled = threading.Event()
         self.settled.set()
         self.state = {"version": 1, "status": "normal", "revision": 0, "restart_pending": False,
+                      "blinds_blocked": False,
                       "reason": "", "updated_at": clock()}
         if self.path is None:
             return
@@ -42,6 +43,7 @@ class LightingRecovery:
                     # Retired experiment handoff: someone else may have changed the lights.
                     value.update(status="uncertain", reason="An earlier experiment handoff did not finish.")
                 value.setdefault("restart_pending", False)
+                value.setdefault("blinds_blocked", False)
             if len(raw) > 8192 or not self._valid(value):
                 raise ValueError("Invalid lighting recovery state")
             self.state = value
@@ -81,12 +83,12 @@ class LightingRecovery:
 
     @classmethod
     def _valid(cls, value):
-        keys = {"version", "status", "revision", "reason", "updated_at", "restart_pending"}
+        keys = {"version", "status", "revision", "reason", "updated_at", "restart_pending", "blinds_blocked"}
         if not isinstance(value, dict) or set(value) != keys:
             return False
         if type(value["version"]) is not int or value["version"] != 1:
             return False
-        if type(value["restart_pending"]) is not bool:
+        if type(value["restart_pending"]) is not bool or type(value["blinds_blocked"]) is not bool:
             return False
         if value["status"] not in cls.STATUSES or type(value["revision"]) is not int or value["revision"] < 0:
             return False
@@ -148,18 +150,21 @@ class LightingRecovery:
             raise ValueError("Invalid " + name)
         return value
 
-    def begin_write(self, request_id, returning=False):
+    def begin_write(self, request_id, returning=False, blind=False):
         if self.error:
             raise RuntimeError("Lighting recovery storage needs staff attention")
         if (self.state["status"] != "normal" or self.restart_pending) and not returning:
             raise RuntimeError("Lighting ownership or an earlier command is unresolved")
         if getattr(self, "request_id", None):
             raise RuntimeError("A lighting command is already pending")
+        if blind and self.state["blinds_blocked"]:
+            raise RuntimeError("Blind movement must be checked first")
         request_id = self._text(request_id, 160, "request ID")
         self.returning = returning
-        # Save uncertainty before a bounded return; everyday writes stay in memory.
         if returning:
             self.mark_uncertain("Lighting connection check did not finish.")
+        elif blind:
+            self._save(blinds_blocked=True)
         self.request_id = request_id
 
     def finish_write(self, request_id):
@@ -168,6 +173,10 @@ class LightingRecovery:
         if self.returning:
             self._save(status="normal", reason="", restart_pending=False)
         self.request_id = None
+
+    def clear_blind_block(self):
+        if self.state["blinds_blocked"]:
+            self._save(blinds_blocked=False)
 
     def mark_uncertain(self, reason):
         self.request_id = None

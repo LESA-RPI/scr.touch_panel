@@ -116,8 +116,10 @@ def test_contextual_status_opens_visible_lighting_recovery_without_a_room_action
     view.worker = None
 
 
-def test_home_and_system_blind_status_follow_connection_permission_and_busy_state(view):
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_home_and_system_blind_status_follow_connection_permission_and_busy_state(view, theme):
     worker = shared_worker(view)
+    view.choose_theme(theme)
     controls = tuple(view.blind_buttons)
     assert len(controls) == 3
     view.blinds_enabled, view.blinds_connected = False, False
@@ -146,6 +148,20 @@ def test_home_and_system_blind_status_follow_connection_permission_and_busy_stat
     assert view.blind_status_label.cget("text") == "Not connected"
     view.root.update()
     assert all(not control.winfo_ismapped() and control.cget("state") == "disabled" for control in controls)
+
+    view.recovery.begin_write("blind-test", blind=True)
+    view.recovery.finish_write("blind-test")
+    view.tick()
+    view.root.update()
+    assert (view.root.winfo_width(), view.root.winfo_height()) == (1280, 800)
+    assert view.recovery_button.winfo_ismapped()
+    assert view.recovery_label.cget("text") == panel.BLINDS_UNCONFIRMED
+    assert view.recovery_label.winfo_height() >= view.recovery_label.winfo_reqheight()
+    assert all(button.cget("state") == "normal" for button, _, _ in view.home_power_buttons)
+    view.open_advanced("system")
+    view.root.update()
+    assert view.system_blind_status_label.cget("text") == panel.BLINDS_UNCONFIRMED
+    assert view.system_blind_status_label.winfo_height() >= view.system_blind_status_label.winfo_reqheight()
     assert not worker.stdin.getvalue()
     view.worker = None
 

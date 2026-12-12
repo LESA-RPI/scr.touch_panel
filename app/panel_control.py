@@ -56,7 +56,7 @@ def command(value):
         "blind": ("name",),
         "tips": ("value",),
         "schedule": ("which", "delta"),
-        "power": ("operation", "confirmed"),
+        "power": ("operation", "confirmed", "acknowledged"),
     }
     if (
         not isinstance(action, str)
@@ -97,6 +97,7 @@ def command(value):
     if action == "power":
         valid = (
             args["operation"] in ("reboot", "shutdown") and args["confirmed"] is True
+            and args["acknowledged"] is True
         )
     if action == "schedule":
         valid = (

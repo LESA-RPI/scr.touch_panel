@@ -13,6 +13,9 @@ from preferences import sync_directory
 from scr_touch_panel_lights import PRESETS
 
 
+BLINDS_UNCONFIRMED = "Blinds may not have finished moving. Check them, then press Check connection."
+
+
 class PanelRecovery:
     def init_recovery(self):
         path = getattr(self.args, "lighting_state", None)
@@ -154,9 +157,12 @@ class PanelRecovery:
                 text = problem
             if show_restart and blocker and not self.restart_interlock():
                 text += " " + blocker
+            blind_blocked = not card._system and self.blind_state()["blocked"]
+            if blind_blocked:
+                text = BLINDS_UNCONFIRMED if state["status"] == "normal" else text + " " + BLINDS_UNCONFIRMED
             if label.cget("text") != text:
                 label.config(text=text)
-            if not card._system and not show_restart and (not self.args.live_lights or state["status"] in ("normal", "writing")):
+            if not card._system and not show_restart and not blind_blocked and (not self.args.live_lights or state["status"] in ("normal", "writing")):
                 if card.winfo_manager():
                     card.pack_forget()
             elif not card.winfo_manager():
@@ -311,7 +317,7 @@ class PanelRecovery:
                 if self.recovery_snapshot(ignore_touch=True)["can_check"]:
                     self.restore_until = monotonic() + 120
                     try:
-                        self.check_connection(ignore_touch=True)
+                        self.check_connection(ignore_touch=True, acknowledge_blinds=False)
                     except RuntimeError:
                         self.restore_after_restart = None
                     if self.worker is None:
@@ -355,29 +361,33 @@ class PanelRecovery:
 
         self.root.after_idle(check_if_available)
 
-    def check_connection(self, ignore_touch=False):
+    def check_connection(self, ignore_touch=False, acknowledge_blinds=True):
         if not self.recovery_snapshot(ignore_touch=ignore_touch)["can_check"]:
             raise RuntimeError("Wait for the current controller or ask the room host.")
         self.cancel_intent()
+        action = None
         if self.recovery.state["status"] != "normal":
             self.legacy_returning = True
             if self.worker:
                 # return_legacy needs a fresh helper, never an already acquired one.
                 self.release_target = "check_connection"
-                if not self.request("release"):
-                    self.release_target = None
-                    self.legacy_returning = False
-                    raise RuntimeError("The lighting connection could not be checked.")
+                action = "release"
             else:
                 self.start_worker(legacy_return=True)
         elif self.worker:
-            if not self.request("check"):
-                raise RuntimeError("The lighting connection could not be checked.")
+            action = "check"
         else:
             if self.recovery.restart_pending:
                 self.start_worker(check_restart=True)
             else:
                 self.start_worker()
+        if acknowledge_blinds:
+            self.recovery.clear_blind_block()
+        if action and not self.request(action):
+            if action == "release":
+                self.release_target = None
+                self.legacy_returning = False
+            raise RuntimeError("The lighting connection could not be checked.")
         self.update_light_buttons()
 
     def legacy_paths(self):
@@ -503,6 +513,8 @@ class PanelRecovery:
             # Confirmed or not, the panel still owns the lights. A failed result
             # ends the helper; a fresh one reads the lights before the next change.
             self.recovery.finish_write(request["request_id"])
+            if action == "blind" and state == "completed":
+                self.recovery.clear_blind_block()
             if state != "completed" and not (response.get("status_offline") is True
                                              and response.get("outcome_unknown") is False):
                 self.reconnect_after_exit = True

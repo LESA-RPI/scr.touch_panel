@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { store } from '../browser/js/api.js';
+import { home, settings, sheet } from '../browser/js/pages.js';
 
 test('commands are sent once and unknown receipts eventually release', async (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
@@ -51,4 +53,33 @@ test('commands are sent once and unknown receipts eventually release', async (t)
   assert.equal(api.store.pending, null);
   assert.equal(commands.length, 3);
   assert.equal(new Set(commands.map((command) => command.id)).size, 3);
+});
+
+test('daily weather details disappear for a stale reading', () => {
+  store.state = { weather: { temperature_f: 60, high_f: 65, low_f: 45,
+    rain_chance: 20, sunrise: '2026-10-30T06:00', sunset: '2026-10-30T18:00', daily_current: true } };
+  assert.match(home('desktop'), /Rain today.*20%/);
+  assert.match(home('desktop'), /Sunrise/);
+  store.state.weather.daily_current = false;
+  const stale = home('desktop');
+  assert.match(stale, /60°/);
+  assert.doesNotMatch(stale, /Rain today|Sunrise|Sunset|<dt>High<\/dt>|<dt>Low<\/dt>/);
+});
+
+test('room health uses the short probe age and offers Check now', () => {
+  store.reachable = true;
+  store.state = { room_diagnostics: { age_s: 43, can_check: true } };
+  assert.match(settings('system', 'desktop'), /data-cmd="refresh_status"[^>]*>Check now/);
+  assert.match(settings('system', 'desktop'), /Checked 43 s ago/);
+  store.state.room_diagnostics.age_s = 120;
+  assert.match(settings('system', 'phone'), /2 min ago/);
+});
+
+test('restart requires the same acknowledgement as the panel', () => {
+  store.reachable = true;
+  store.state = { power: { available: true, actions: { reboot: true } } };
+  assert.match(sheet('reboot'), /I have stopped any recording or experiment/);
+  assert.match(sheet('reboot'), /The website reconnects when the panel is back\./);
+  assert.match(sheet('reboot'), /disabled data-cmd="power"/);
+  assert.doesNotMatch(sheet('reboot', true), /disabled data-cmd="power"/);
 });

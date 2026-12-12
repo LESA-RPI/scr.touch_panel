@@ -348,7 +348,7 @@ def test_gateway_relays_confirmed_panel_power_to_its_existing_owner(server, oper
         "id": "confirmed-panel-power-0001",
         "revision": "current-owner-revision",
         "action": "power",
-        "arguments": {"operation": operation, "confirmed": True},
+        "arguments": {"operation": operation, "confirmed": True, "acknowledged": True},
     }
     headers = {
         "Origin": "http://" + server.expected_host,

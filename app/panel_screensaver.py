@@ -153,7 +153,7 @@ class PanelScreensaver:
                     data[key][:10] != datetime.date.today().isoformat()
                     for key in ("model_time", "sunrise", "sunset")
                 )
-                or self.weather_text.get().startswith("Last available")
+                or self.weather_refresh_failed
             )
         )
 

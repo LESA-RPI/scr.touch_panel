@@ -75,7 +75,7 @@ from panel_views import PanelViews
 from panel_screensaver import PanelScreensaver
 from panel_guidance import PanelGuidance
 from panel_classic import PanelClassic
-from panel_recovery import PanelRecovery
+from panel_recovery import BLINDS_UNCONFIRMED, PanelRecovery
 from room_actions import RoomActions
 
 RECONNECTING = "That change could not be confirmed. Reading the lights again…"
@@ -119,6 +119,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             None,
         )
         self.weather_reading, self.weather_rendered_minute = None, None
+        self.weather_refresh_failed = False
         self.settings_category = "appearance"
         self.advanced_page, self.last_advanced_page = None, "lighting"
         self.lighting_tab = "white"
@@ -1193,7 +1194,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             or self.mode == "original"
             or self.ownership_blocked()
         )
-        return blind_readiness(
+        readiness = blind_readiness(
             getattr(self, "blinds_enabled", False),
             bool(
                 getattr(self, "blinds_connected", False)
@@ -1202,6 +1203,12 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             ),
             busy,
         )
+        recovery = getattr(self, "recovery", None)
+        blocked = bool(recovery and recovery.state.get("blinds_blocked")
+                       and not (self.pending and self.pending.get("action") == "blind"))
+        if blocked:
+            readiness.update(available=False, detail=BLINDS_UNCONFIRMED, reason=BLINDS_UNCONFIRMED)
+        return dict(readiness, blocked=blocked)
 
     def blind_command(self, name):
         if name not in dict(BLIND_ACTIONS):
@@ -1257,8 +1264,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             elif not connected and row.winfo_manager():
                 row.pack_forget()
         text = readiness["detail"] if readiness["available"] else readiness["reason"]
-        for name, caption in (("blind_status_label", text),
-                              ("system_blind_status_label", "Blinds · " + text)):
+        blocked = readiness["blocked"]
+        for name, caption in (("blind_status_label", "Check needed" if blocked else text),
+                              ("system_blind_status_label", text if blocked else "Blinds · " + text)):
             label = getattr(self, name, None)
             if label is not None and label.winfo_exists() and label.cget("text") != caption:
                 label.config(text=caption)
@@ -1296,25 +1304,31 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                 command, close_fds=True, stdout=subprocess.PIPE
             )
         except OSError:
+            self.weather_refresh_failed = True
             self.weather_text.set("Weather unavailable. Room controls still work.")
 
     def poll_weather(self):
         worker = getattr(self, "weather_worker", None)
         if not worker:
             return
-        if worker.poll() is None:
+        code = worker.poll()
+        if code is None:
             if monotonic() - self.weather_started > 8:
                 worker.kill()
             return
         try:
+            if code != 0:
+                raise ValueError("Weather refresh failed")
             reply = json.loads(worker.stdout.read(4097).decode("utf-8"))
             data = weather_data.validate(reply)
             text = "Open-Meteo · model " + data["model_time"].replace("T", " ")
             self.weather_reading = data
             self.weather_last_text, self.weather_good = text, monotonic()
+            self.weather_refresh_failed = False
             self.weather_text.set(text)
             self.update_weather(force=True)
         except (ValueError, KeyError, TypeError, IOError):
+            self.weather_refresh_failed = True
             self.weather_text.set(
                 ("Last available weather (refresh failed):\n" + self.weather_last_text)
                 if self.weather_last_text
@@ -1806,7 +1820,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             getattr(self.args, "expected_master", None)
             and sys.platform.startswith("linux")
         )
-        checking = getattr(self, "status_worker", None) is not None
+        actions = getattr(self, "room_actions", None)
+        checking = (getattr(self, "status_worker", None) is not None
+                    or getattr(actions, "running", None) == "status")
         state = getattr(self, "room_status_state", "unavailable") if configured else "unconfigured"
         observed = getattr(self, "room_status_good_at", None)
         detail = (
@@ -1820,11 +1836,15 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             if state == "unavailable"
             else "Service registrations only. They do not confirm live sensor data or recording."
         )
+        observed_at = getattr(self, "room_status_observed", None)
+        ssh_rows = actions.rows() if actions else []
+        ssh_observation = getattr(actions, "status_observation", None)
+        if ssh_rows and ssh_observation and (observed is None or ssh_observation[0] < observed):
+            observed, observed_at = ssh_observation
         return {
             "state": state,
-            "services": sensor_summary(getattr(self, "room_services", []))
-                        + (self.room_actions.rows() if getattr(self, "room_actions", None) else []),
-            "observed_at": getattr(self, "room_status_observed", None),
+            "services": sensor_summary(getattr(self, "room_services", [])) + ssh_rows,
+            "observed_at": observed_at,
             "age_s": None if observed is None else max(0, monotonic() - observed),
             "checking": checking,
             "can_check": bool(configured and not checking
@@ -1835,10 +1855,13 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         }
 
     def refresh_status(self):
-        """An explicit metadata read reuses the normal worker and its cache."""
+        """Refresh both room health probes using their existing workers."""
         if not self.room_diagnostics()["can_check"]:
             return False
-        return self.start_status()
+        graph_started = self.start_status()
+        actions = getattr(self, "room_actions", None)
+        ssh_started = bool(actions and not self.restart_in_progress() and actions.start("status"))
+        return graph_started or ssh_started
 
     def start_status(self):
         if getattr(self, "status_worker", None) is not None:
@@ -2129,7 +2152,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         if light_command or action in ("blind", "return_legacy"):
             if recovery is not None:
                 try:
-                    recovery.begin_write(item["request_id"], returning=action == "return_legacy")
+                    recovery.begin_write(item["request_id"], returning=action == "return_legacy",
+                                         blind=action == "blind")
                 except (RuntimeError, ValueError) as error:
                     self.status_text.set(str(error))
                     return False
@@ -2385,7 +2409,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                 elif state == "failed":
                     # Full exception text remains in the emitted result/receipt.
                     # Keep the touch feedback bounded, even for verbose ROS errors.
-                    detail = "That change could not be confirmed." if action in ("cct", "channels", "gradient", "programme", "blind") else "Lighting could not be read."
+                    detail = (BLINDS_UNCONFIRMED if action == "blind" else
+                              "That change could not be confirmed." if action in ("cct", "channels", "gradient", "programme") else
+                              "Lighting could not be read.")
                 if state == "completed" and action not in ("programme", "blind"):
                     self.confirmed_fixture_words = response.get("fixture_words")
                     self.confirmed_light = light_selection(
@@ -2448,7 +2474,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                 elif state == "failed" and not status_offline:
                     self.release_target = None
                     self.cancel_intent()
-                    self.status_text.set(detail + (" " + RECONNECTING if getattr(self, "reconnect_after_exit", False) else " Press Check connection to try again."))
+                    self.status_text.set(detail if action == "blind" else detail + (" " + RECONNECTING if getattr(self, "reconnect_after_exit", False) else " Press Check connection to try again."))
                 elif self.queued_intent and self.intent_timer is None:
                     self.dispatch_intent()
                 self.update_light_buttons()
@@ -2564,8 +2590,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                 else "Weather unavailable"
             )
         set_changed(self.home_weather_text, caption)
+        self.start_weather()
         if self.mode == "visitor" or self.mode == "room" and self.section == "basic":
-            self.start_weather()
             self.update_weather()
             if self.weather_good is not None and monotonic() - self.weather_good > 1800:
                 self.weather_text.set(

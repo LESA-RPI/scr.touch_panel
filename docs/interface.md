@@ -41,7 +41,9 @@ state before continuing. The browser never automatically resends a command.
 | `preferences` | `theme`, `resolved_theme`, `clock`, `temperature`, `idle`, `tips`, `blinds_display`, `blinds_enabled`, `light_at`, `dark_at`. Schedule times are minutes since midnight. |
 | `palette` | `bg`, `surface`, `ink`, `muted`, `control`, `border`, `accent`, `selected_ink`, `icon_colour`, `accent_pressed`, `pressed`, `good`, `warning`, `weather_warm`, `weather_cool`. |
 | `blinds_enabled`, `blinds` | Saved permission, and readiness with `enabled`, `connected`, `available`, `detail`, `reason`. Home visibility is independent of permission. |
+| `blinds.blocked` | Boolean. A blind result is unconfirmed and needs acknowledgement through Check connection. |
 | `weather`, `weather_age_s` | Cached `temperature_f`, `temperature_c`, `condition`, `code`, `sunrise`, `sunset`, `model_time`. Optional `feels_like_f`, `high_f`, `low_f` have corresponding `_c` values. Optional `rain_chance` is today's maximum forecast probability, 0–100. Age is monotonic. |
+| `weather.daily_current` | Boolean on cached weather. Daily details are current only for today's recent, successfully refreshed reading. |
 | `health`, `room_status`, `room_diagnostics` | Pi cache (`ram_available`, `ram_total`, `load`, `disk_available`, `disk_used`, `temperature`, `uptime`, `power`, `power_warning`, `error` as available), room status text and `state`, `services`, `observed_at`, `age_s`, `checking`, `can_check`, `detail`. Rows have `name`, `state` (`listed` or `missing`) and optional `text`. Failed metadata probes keep the last good sample and age. |
 | `power` | Pi OS power availability, with `available`, `actions` (`reboot`, `shutdown` booleans), `phase`, `message`. |
 | `network_name` | Configured visitor Wi-Fi display name. The optional private key stays on the physical panel. |
@@ -65,7 +67,7 @@ state before continuing. The browser never automatically resends a command.
 | `idle`, `blinds_display` | `value` = integer `0`/`60`/`300`/`900` seconds, or `hidden`/`disabled`, respectively. |
 | `blinds_enabled`, `tips` | Boolean `value`. Unlocking grants permission only. |
 | `schedule` | `which` = `light_at` or `dark_at`, integer `delta` = −60 or +60 minutes. |
-| `power` | `operation` = `reboot` or `shutdown`, `confirmed: true`. The socket owner refuses shutdown. Requires eligible OS policy, settled lighting, confirmed release, helper exit and durable saves before execution. |
+| `power` | `operation` = `reboot` or `shutdown`, `confirmed: true`, `acknowledged: true` (recordings and experiments have stopped). The socket owner refuses shutdown. Requires eligible OS policy, settled lighting, confirmed release, helper exit and durable saves before execution. |
 
 Except for `refresh_status`, a busy owner refuses dispatch. Manual lighting requires
 `can_control` and is available from ordinary Beta pages and while the cabinet is blank.

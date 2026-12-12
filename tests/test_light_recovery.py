@@ -163,13 +163,12 @@ def test_requested_programme_identity_check_rejects_missing_duplicate_or_foreign
     assert lights.failed and calls == ["get_lights"]
 
 
-@pytest.mark.parametrize("previous_failure", ["failed", "blinds_failed"])
-def test_programme_check_never_clears_a_previous_uncertain_result(previous_failure):
+def test_programme_check_never_clears_a_previous_uncertain_lighting_result():
     room = Room()
     lights = adapter.Lights(room.call, keep_settings=True, sleep=lambda seconds: None)
     lights.acquire()
     lights.programme, lights.current = "Sun", None
-    setattr(lights, previous_failure, True)
+    lights.failed = True
     scans = []
 
     def changing(name, *args):
@@ -181,7 +180,7 @@ def test_programme_check_never_clears_a_previous_uncertain_result(previous_failu
     lights.call = changing
     result = lights.check()
     assert result["state"] == "failed" and result["outcome_unknown"]
-    assert result["manual_blocked"] and getattr(lights, previous_failure)
+    assert result["manual_blocked"] and lights.failed
     with pytest.raises(ValueError, match="unknown"):
         lights.release()
     assert not room.writes

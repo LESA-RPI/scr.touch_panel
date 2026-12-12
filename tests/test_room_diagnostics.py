@@ -82,6 +82,18 @@ def test_explicit_refresh_reuses_one_worker_and_keeps_cached_observation(owner, 
     assert value["checking"] and not value["can_check"] and value["age_s"] == 80
 
 
+@pytest.mark.parametrize("ssh_time, expected_age", [(57, 43), (95, 20)])
+def test_health_age_is_from_the_oldest_contributing_probe(owner, ssh_time, expected_age):
+    graph_time, ssh_wall_time = "2026-10-30T12:00:00+00:00", "2026-10-30T11:59:37+00:00"
+    owner.room_status_good_at, owner.room_status_observed = 80, graph_time
+    owner.room_actions = SimpleNamespace(status_observation=(ssh_time, ssh_wall_time), status_at=None,
+                                        rows=lambda: [{"name": "Power strip", "state": "listed"}])
+    value = owner.room_diagnostics()
+    assert value["age_s"] == expected_age
+    assert value["observed_at"] == (ssh_wall_time if ssh_time < 80 else graph_time)
+    assert any(row["name"] == "Power strip" for row in value["services"])
+
+
 def test_failed_launch_preserves_previous_observation(owner, monkeypatch):
     def unavailable(*args, **kwargs):
         raise OSError("Cannot launch helper")
@@ -98,17 +110,18 @@ def test_unconfigured_checks_have_no_refresh_path(owner):
     assert not owner.refresh_status()
 
 
-def test_refresh_metadata_command_has_empty_arguments_and_ignores_actuator_busy(monkeypatch):
+def test_refresh_metadata_command_has_empty_arguments_and_starts_both_probes_while_busy(owner, monkeypatch):
     value = dict(id="diagnostic-check-0001", revision="current", action="refresh_status", arguments={})
     assert command(value) == value
     with pytest.raises(ValueError):
         command(dict(value, arguments={"service": "arbitrary"}))
     calls = []
-    state = SimpleNamespace(refresh_status=lambda: calls.append("metadata") or True,
-                            activity=lambda *args: None)
+    owner.start_status = lambda: calls.append("graph") or True
+    owner.room_actions = SimpleNamespace(rows=list, running=None, start=lambda verb: calls.append(verb) or True)
+    owner.activity = lambda *args: None
     monkeypatch.setattr(panel_remote, "snapshot", lambda panel: {"busy": True})
-    assert panel_remote.execute(state, value)["ok"]
-    assert calls == ["metadata"]
+    assert panel_remote.execute(owner, value)["ok"]
+    assert calls == ["graph", "status"]
 
 
 def test_metadata_refresh_preserves_a_held_touch_and_blocks_following_lighting(owner, monkeypatch):

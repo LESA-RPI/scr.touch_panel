@@ -137,7 +137,7 @@ def test_power_replay_keeps_original_receipt_after_owner_state_changes():
         "id": "confirmed-power-replay-01",
         "revision": "current",
         "action": "power",
-        "arguments": {"operation": "reboot", "confirmed": True},
+        "arguments": {"operation": "reboot", "confirmed": True, "acknowledged": True},
     }
 
     def execute_power(value):

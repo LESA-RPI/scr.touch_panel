@@ -243,6 +243,7 @@ def test_weather_timeout_preserves_last_success_without_touching_lights(monkeypa
     state.weather_text = SimpleNamespace(set=shown.append)
     state.poll_weather()
     assert state.weather_worker is None
+    assert state.weather_refresh_failed
     assert "refresh failed" in shown[-1] and state.weather_last_text in shown[-1]
     data = weather.summary(
         {
@@ -261,6 +262,7 @@ def test_weather_timeout_preserves_last_success_without_touching_lights(monkeypa
     state.update_weather = lambda **kwargs: None
     state.poll_weather()
     assert state.weather_reading == weather.validate(data)
+    assert not state.weather_refresh_failed
     assert state.weather_good == 9 and "model 2026-10-13 12:00" in shown[-1]
     day = weather.daylight(data, datetime.datetime(2026, 10, 13, 12, 0))
     assert 0 < day["fraction"] < 1 and day["label"] == "Sun sets in 6 h 00 min"

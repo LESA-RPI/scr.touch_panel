@@ -180,7 +180,7 @@ def test_blinds_match_original_actions_without_changing_lights_or_programmes(nam
     assert "physical position is not measured" in result["detail"]
 
 
-def test_partial_blind_movement_blocks_second_action_and_release():
+def test_partial_blind_movement_blocks_blind_retries_but_allows_lighting():
     room = Devices()
 
     def lost_lease():
@@ -189,12 +189,14 @@ def test_partial_blind_movement_blocks_second_action_and_release():
 
     lights = adapter.Lights(room.call, can_write=lost_lease, keep_settings=True,
                             sleep=lambda seconds: None, blinds_connected=True)
+    lights.acquire()
     with pytest.raises(ValueError, match="lease ended"):
         lights.move_blinds("close")
     with pytest.raises(ValueError, match="unavailable"):
         lights.move_blinds("close")
-    with pytest.raises(ValueError, match="unknown"):
-        lights.release()
+    assert lights.check()["state"] == "checked"
+    assert not lights.capabilities()["manual_blocked"]
+    assert lights.release()["preserved"]
     assert room.actions == [("tilt_all", (100,))] and not lights.failed
 
 

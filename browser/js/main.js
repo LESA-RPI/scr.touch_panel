@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 const phone = matchMedia('(max-width: 760px)');
 const dark = matchMedia('(prefers-color-scheme: dark)');
 let sheetName = null;
+let powerAcknowledged = false;
 let interacting = false; // a finger is down: don't redraw under it
 let lastHtml = '';
 
@@ -45,9 +46,11 @@ function render(force = false) {
   document.querySelectorAll('[data-nav]').forEach((a) => (a.ariaCurrent = a.dataset.nav === page ? 'page' : null));
   const sheet = $('sheet');
   if (sheetName) {
-    const markup = pages.sheet(sheetName);
+    const markup = pages.sheet(sheetName, powerAcknowledged);
     if (sheet.dataset.html !== markup) {
       morph(sheet.querySelector('.sheet-body'), markup);
+      const acknowledgement = sheet.querySelector('[data-power-acknowledgement]');
+      if (acknowledgement) acknowledgement.checked = powerAcknowledged;
       applyStyles(sheet);
       sheet.dataset.html = markup;
     }
@@ -68,7 +71,10 @@ document.addEventListener('click', async (event) => {
   const d = el.dataset;
   if ('close' in d) sheetName = null;
   else if ('dismiss' in d) notify(null);
-  else if (d.sheet) sheetName = d.sheet;
+  else if (d.sheet) {
+    sheetName = d.sheet;
+    powerAcknowledged = false;
+  }
   else if (d.pick) sheetName = d.pick;
   else if (d.pref) {
     sheetName = null;
@@ -99,7 +105,10 @@ document.addEventListener('click', async (event) => {
     const args = {};
     if (d.name) args.name = d.name;
     if (d.cmd === 'cct') Object.assign(args, { cct: Number(d.cct), intensity: Number(d.intensity) });
-    if (d.cmd === 'power') Object.assign(args, { operation: d.operation, confirmed: true });
+    if (d.cmd === 'power') {
+      if (sheetName !== 'reboot' || !powerAcknowledged) return;
+      Object.assign(args, { operation: d.operation, confirmed: true, acknowledged: powerAcknowledged });
+    }
     if (['check_connection', 'power', 'home'].includes(d.cmd)) sheetName = null;
     await send(d.cmd, args, d.label || d.cmd);
   }
@@ -131,6 +140,11 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', async (e) => {
   const input = e.target;
+  if (input.matches('[data-power-acknowledgement]')) {
+    powerAcknowledged = input.checked;
+    render(true);
+    return;
+  }
   if (!input.matches('input[type=range]')) return;
   interacting = false;
   const lights = store.state?.lights || {};

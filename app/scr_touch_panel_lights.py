@@ -204,7 +204,7 @@ class Lights(object):
             "programme_confirmed": False,
             "blinds_connected": (self.keep_settings and self.blinds_connected
                                  and not self.blinds_failed and not self.observe_only),
-            "manual_blocked": (self.observe_only or self.failed or self.blinds_failed
+            "manual_blocked": (self.observe_only or self.failed
                                or self.programme is not None or self.baseline is None),
             "observation_only": self.observe_only,
             "silent": [list(xy) for xy in self.silent],
@@ -279,7 +279,7 @@ class Lights(object):
             except Exception:
                 self.failed = True
                 raise
-            blocked = self.failed or self.blinds_failed
+            blocked = self.failed
             result = {
                 "state": "failed" if blocked else "checked",
                 "stable": False,
@@ -316,7 +316,7 @@ class Lights(object):
             name = restore_preset(state)
         except ValueError:
             name = None
-        blocked = not stable or self.failed or self.blinds_failed
+        blocked = not stable or self.failed
         result = {
             "state": "failed" if blocked else "checked",
             "stable": stable,
@@ -325,7 +325,7 @@ class Lights(object):
             "baseline": name,
             "power": "on" if any(any(values) for values in state.values()) else "off",
             "ownership_verified": False,
-            "outcome_unknown": self.failed or self.blinds_failed,
+            "outcome_unknown": self.failed,
             "detail": (FLAPPING if flapping else
                        "Light settings are changing; connection is not confirmed."
                        if not stable else
@@ -351,7 +351,7 @@ class Lights(object):
         """
         try:
             if (self.observe_only or not self.keep_settings or not self.programmes
-                    or self.failed or self.blinds_failed or self.baseline is not None):
+                    or self.failed or self.baseline is not None):
                 raise ValueError("Legacy return requires a fresh persistent controller and Status programmes")
             self.can_write()
             self.request_stop()
@@ -557,7 +557,7 @@ class Lights(object):
                 "state": "released", "restored": False, "preserved": True,
                 "detail": "Read-only connection check closed; current settings unchanged",
             }
-        if self.failed or self.blinds_failed:
+        if self.failed:
             raise ValueError(
                 "Outcome unknown; no automatic restore or retry. Inspect the retained receipt"
             )

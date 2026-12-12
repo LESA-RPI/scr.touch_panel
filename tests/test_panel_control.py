@@ -362,11 +362,32 @@ def test_remote_legacy_opens_original(remote_owner):
 
 def test_remote_power_permits_only_reboot(remote_owner):
     remote_owner.request_power = lambda operation, **kwargs: remote_owner.calls.append(operation)
+    args = {"operation": "reboot", "confirmed": True}
+    for unacknowledged in (args, dict(args, acknowledged=False), dict(args, acknowledged=1)):
+        with pytest.raises(ValueError, match="stopped any recording or experiment"):
+            execute(remote_owner, envelope("power", unacknowledged))
     with pytest.raises(ValueError, match="reboot only"):
-        execute(remote_owner, envelope("power", {"operation": "shutdown", "confirmed": True}))
+        execute(remote_owner, envelope("power", dict(args, operation="shutdown", acknowledged=True)))
     assert not remote_owner.calls
-    assert execute(remote_owner, envelope("power", {"operation": "reboot", "confirmed": True}))["ok"]
+    assert execute(remote_owner, envelope("power", dict(args, acknowledged=True)))["ok"]
     assert remote_owner.calls == ["reboot"]
+
+
+@pytest.mark.parametrize("age, offset, failed", [(43, 0, False), (1801, 0, False), (43, 1, False), (43, 0, True)])
+def test_weather_snapshot_uses_panel_freshness(remote_owner, monkeypatch, age, offset, failed):
+    from datetime import date, timedelta
+    from panel_screensaver import PanelScreensaver
+    import panel_screensaver
+
+    day = (date.today() - timedelta(days=offset)).isoformat()
+    remote_owner.weather_reading = {name: day + time for name, time in
+                                   (("model_time", "T12:00"), ("sunrise", "T06:00"), ("sunset", "T18:00"))}
+    remote_owner.weather_good = 5000 - age
+    remote_owner.weather_refresh_failed = failed
+    remote_owner.weather_is_earlier = lambda: PanelScreensaver.weather_is_earlier(remote_owner)
+    monkeypatch.setattr(panel_screensaver, "monotonic", lambda: 5000)
+    assert snapshot(remote_owner)["weather"]["daily_current"] is (age < 1800 and offset == 0 and not failed)
+    assert "daily_current" not in remote_owner.weather_reading
 
 
 def test_blank_screen_leaves_website_lighting_available(remote_owner):

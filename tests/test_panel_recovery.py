@@ -88,6 +88,81 @@ def test_public_connection_check_starts_read_only_acquire_with_no_setter(recover
     assert recoverable.recovery.state["status"] == "normal"
 
 
+@pytest.mark.parametrize("outcome", ["failed", "exit", "timeout", "completed"])
+def test_blind_interlock_survives_lighting_read_and_helper_replacement(recoverable, monkeypatch, outcome):
+    view = recoverable
+    worker = live_helper(view)
+    view.blinds_enabled = view.blinds_connected = True
+    monkeypatch.setattr(panel.select, "select", lambda *unused: ([], [], []))
+
+    def reply(state, **fields):
+        view.worker_buffer = json.dumps(dict(fields, version=1, state=state,
+                                            request_id=view.pending["request_id"])) + "\n"
+        REAL_POLL_WORKER(view)
+
+    assert view.blind_command("close")
+    assert LightingRecovery(view.recovery.path).state["blinds_blocked"]
+    if outcome == "completed":
+        reply("completed")
+        assert view.blind_state()["available"]
+        assert not LightingRecovery(view.recovery.path).state["blinds_blocked"]
+        return
+
+    def replacement():
+        live_helper(view)
+        assert view.request("acquire")
+
+    monkeypatch.setattr(view, "start_worker", replacement)
+    if outcome == "failed":
+        reply("failed", outcome_unknown=True)
+    if outcome == "timeout":
+        view.pending["sent_monotonic_s"] -= 36
+        REAL_POLL_WORKER(view)
+    worker.poll = lambda: 1
+    REAL_POLL_WORKER(view)
+    view.recovery = LightingRecovery(view.recovery.path)
+    reply("ready", fixtures=10, blinds_connected=True)
+    state = panel_remote.snapshot(view)
+    assert state["can_control"] and state["blinds"]["blocked"]
+    assert state["blinds"]["detail"] == panel_recovery.BLINDS_UNCONFIRMED
+    assert not view.blind_command("open")
+
+    view.check_connection(acknowledge_blinds=False)
+    reply("checked", stable=True, fixtures=10)
+    assert view.blind_state()["blocked"]
+    view.check_connection()
+    reply("checked", stable=True, fixtures=10)
+    assert view.blind_state()["available"]
+    assert not LightingRecovery(view.recovery.path).state["blinds_blocked"]
+
+
+def test_blind_command_waits_for_its_checkpoint_before_dispatch(recoverable, monkeypatch):
+    view = recoverable
+    view.recovery = guard = LightingRecovery(view.recovery.path, background=True)
+    worker = live_helper(view)
+    view.blinds_enabled = view.blinds_connected = True
+    entered, release = threading.Event(), threading.Event()
+    persist = guard._persist
+
+    def stalled(value):
+        entered.set()
+        assert release.wait(3)
+        persist(value)
+
+    monkeypatch.setattr(guard, "_persist", stalled)
+    monkeypatch.setattr(panel.select, "select", lambda *unused: ([], [], []))
+    try:
+        assert view.blind_command("close")
+        assert entered.wait(1)
+        assert worker.stdin.getvalue() == b""
+    finally:
+        release.set()
+    assert guard.settled.wait(2)
+    assert LightingRecovery(guard.path).state["blinds_blocked"]
+    REAL_POLL_WORKER(view)
+    assert json.loads(worker.stdin.getvalue())["action"] == "blind"
+
+
 def test_uncertain_connection_check_returns_control_on_stable_success(recoverable, monkeypatch):
     view = recoverable
     view.recovery.mark_uncertain("An earlier command was not confirmed.")

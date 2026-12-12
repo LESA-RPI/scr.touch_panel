@@ -252,17 +252,15 @@ def test_power_wire_contract_requires_exact_confirmation_and_operation():
         "id": "power-confirmation-123",
         "revision": "revision",
         "action": "power",
-        "arguments": {"operation": "reboot", "confirmed": True},
+        "arguments": {"operation": "reboot", "confirmed": True, "acknowledged": True},
     }
     assert command(envelope) == envelope
-    for operation, confirmed in [
-        ("reboot", False),
-        ("shutdown", 1),
-        ("arbitrary", True),
+    for arguments in [
+        {"operation": "reboot", "confirmed": True},
+        dict(envelope["arguments"], confirmed=False),
+        dict(envelope["arguments"], acknowledged=False),
+        dict(envelope["arguments"], acknowledged=1),
+        dict(envelope["arguments"], operation="arbitrary"),
     ]:
         with pytest.raises(ValueError):
-            command(
-                dict(
-                    envelope, arguments={"operation": operation, "confirmed": confirmed}
-                )
-            )
+            command(dict(envelope, arguments=arguments))

@@ -73,6 +73,9 @@ export function chip() {
 }
 
 const disabled = (on) => (on ? '' : 'disabled');
+const diagnosticsAge = (s) => s == null ? 'Not checked yet'
+  : s < 60 ? `${Math.floor(s)} s ago`
+  : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`;
 
 // ---------- Home ----------
 function minutesOf(iso) {
@@ -97,11 +100,11 @@ function weatherCard() {
   const t = (key) => (w[key + (f ? '_f' : '_c')] == null ? '–' : Math.round(w[key + (f ? '_f' : '_c')]) + '°');
   return `<section class="card weather" aria-label="Outdoor weather">
     <div class="wx-head"><span class="muted small">Outdoors · Troy, NY</span><span class="muted small">Updated ${ago(S().weather_age_s)}</span></div>
-    <div class="wx">${icon(weatherIcon(w), 'wx-icon')}<span class="temp">${t('temperature')}</span>
+    <div class="wx">${icon(weatherIcon(w.daily_current ? w : { code: w.code }), 'wx-icon')}<span class="temp">${t('temperature')}</span>
       <div><div class="cond">${esc(w.condition || '')}</div><div class="muted small">Feels like ${t('feels_like')}</div></div></div>
-    <dl class="wx-facts"><div><dt>High</dt><dd>${t('high')}</dd></div><div><dt>Low</dt><dd>${t('low')}</dd></div>
+    ${w.daily_current ? `<dl class="wx-facts"><div><dt>High</dt><dd>${t('high')}</dd></div><div><dt>Low</dt><dd>${t('low')}</dd></div>
       <div><dt>Rain today</dt><dd>${w.rain_chance == null ? '–' : Math.round(w.rain_chance) + '%'}</dd></div></dl>
-    ${daylight(w) || ''}</section>`;
+    ${daylight(w) || ''}` : ''}</section>`;
 }
 function roomTimeOf(iso) {
   if (!iso) return '–';
@@ -114,7 +117,8 @@ function blindsBlock() {
   const s = S(), blinds = s.blinds || {}, prefs = s.preferences || {};
   if (prefs.blinds_display === 'hidden') return '';
   let body;
-  if (!blinds.connected) body = '<p class="muted">Blind controls are not connected right now.</p>';
+  if (blinds.blocked) body = `<p class="muted">${esc(blinds.detail)}</p><button class="btn quiet" data-sheet="status">Room connection</button>`;
+  else if (!blinds.connected) body = '<p class="muted">Blind controls are not connected right now.</p>';
   else if (!blinds.enabled) body = '<p class="muted">Blinds are locked so they are not moved by accident.</p><a class="link" href="#settings/screen">Unlock in Settings ›</a>';
   else {
     const ok = blinds.available && store.reachable && !busy();
@@ -131,7 +135,7 @@ export function home(device) {
       <div class="date">${roomTime(s, { weekday: 'long', month: 'long', day: 'numeric' })}</div>`;
   const statusRow = device === 'desktop' ? `<div class="status-row">
       <button data-sheet="status"><span class="muted small">Lighting</span><b>${esc(status().label)}</b><span class="muted small">Confirmed ${ago(L().confirmed_age_s)}</span></button>
-      <a href="#settings/system"><span class="muted small">Room health</span><b>${diagSummary()}</b><span class="muted small">Checked ${ago(s.room_diagnostics?.age_s)}</span></a>
+      <a href="#settings/system"><span class="muted small">Room health</span><b>${diagSummary()}</b><span class="muted small">${diagnosticsAge(s.room_diagnostics?.age_s)}</span></a>
       <a href="#settings/system"><span class="muted small">Touch panel</span><b class="${powerWarn() ? 'warn-text' : ''}">${powerWarn() ? 'Power supply warning' : 'Healthy'}</b><span class="muted small">${esc(s.health?.power || '')}</span></a></div>` : '';
   const pressed = (label) => (store.pending?.label === label || store.awaiting?.label === label ? 'sending' : '');
   const note = (label) => (store.pending?.label === label ? 'Sending…' : store.awaiting?.label === label ? 'Confirming…' : '');
@@ -320,15 +324,15 @@ export function settings(cat, device) {
     const diag = s.room_diagnostics || {}, h = s.health || {};
     const power = s.power || {};
     const services = diag.services || [];
-    const checked = diag.checking ? 'Checking room health…'
+    const checked = diag.checking ? 'Checking now.'
       : diag.state === 'unconfigured' ? 'Room health checks are unavailable on this panel.'
       : diag.age_s == null ? 'Not checked yet.'
-      : `${diag.state === 'unavailable' ? 'The latest check failed. Last successful check' : 'Checked'} ${ago(diag.age_s)}.`;
+      : `${diag.state === 'unavailable' ? 'The latest check failed. Last successful check' : 'Checked'} ${diagnosticsAge(diag.age_s)}.`;
     // Plain answer first (anyone), technical detail below (researchers), staff steps last.
     const st = status(), attention = services.filter((x) => x.state === 'missing').length;
     const fine = st.key === 'ready' && !attention && !powerWarn();
     const headline = fine ? 'Everything is working' : st.key === 'ready' ? (attention ? `${attention} room check${attention > 1 ? 's' : ''} need${attention > 1 ? '' : 's'} attention` : 'Panel power needs a look') : st.label;
-    const next = fine ? 'Lights, room services and this panel all answered the latest check.'
+    const next = fine ? 'The available checks show the lights, room services and this panel are responding.'
       : st.key !== 'ready' ? st.detail
       : attention ? 'Lighting still works. Room health below shows which check failed; tell the room host if it stays.'
       : 'The touch panel reported low supply voltage since it last started. Lighting still works; tell the room host.';
@@ -377,7 +381,7 @@ export function settings(cat, device) {
 }
 
 // ---------- Sheets ----------
-export function sheet(name) {
+export function sheet(name, powerAcknowledged = false) {
   const s = S(), p = s.preferences || {}, st = status();
   if (name === 'status') {
     const recovery = s.lighting_recovery || {};
@@ -391,8 +395,10 @@ export function sheet(name) {
       ${s.mode === 'original' ? '<button class="btn quiet" data-cmd="home" data-label="Return panel to Home">Return the touch panel to Home</button>' : ''}`;
   }
   if (name === 'reboot') {
-    return `<h2>Restart the touch panel?</h2><p>The panel and this website go offline for about two minutes, then come back by themselves. Room lights stay as they are.</p>
-      <button class="btn" data-cmd="power" data-operation="reboot" data-label="Restart">Restart touch panel</button>`;
+    return `<h2>Restart this Pi?</h2><p>This interrupts the touch panel and website. The room computer and its recorders are separate. Stop any recording or experiment first.</p>
+      <p>The website reconnects when the panel is back.</p>
+      <p><label><input type="checkbox" data-power-acknowledgement ${powerAcknowledged ? 'checked' : ''}> I have stopped any recording or experiment</label></p>
+      <button class="btn" ${disabled(powerAcknowledged && s.power?.available && s.power?.actions?.reboot && store.reachable && !busy())} data-cmd="power" data-operation="reboot" data-label="Restart panel">Restart panel</button>`;
   }
   const choices = {
     idle: ['Screen saver', IDLE, p.idle],

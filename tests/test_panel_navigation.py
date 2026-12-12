@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import scr_touch_panel as panel
 
 REAL_POLL_WORKER = panel.Panel.poll_worker
+REAL_START_WEATHER = panel.Panel.start_weather
 
 
 @pytest.fixture
@@ -91,6 +92,19 @@ def test_blind_permissions_appear_when_helper_connects_on_open_settings(view):
     view.root.update()
     assert not choices()
     view.worker = None
+
+
+def test_weather_refresh_runs_off_home_at_the_existing_interval(view, monkeypatch):
+    view.open_advanced("system")
+    assert view.mode == "health"
+    view.args.weather_latitude, view.args.weather_longitude, view.args.timezone = 42, -73, "America/New_York"
+    view.start_weather = REAL_START_WEATHER.__get__(view)
+    launched = []
+    monkeypatch.setattr(panel, "monotonic", lambda: 1000)
+    monkeypatch.setattr(panel.subprocess, "Popen", lambda args, **kwargs: launched.append(args))
+    view.tick()
+    view.tick()
+    assert len(launched) == 1 and launched[0][2].endswith("weather.py")
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])

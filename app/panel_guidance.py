@@ -38,7 +38,7 @@ class PanelGuidance:
         state.config(textvariable=self.connection_text)
         state.pack(side="left")
         self.system_blind_status_label = self.label(room, size=14, muted=True)
-        self.system_blind_status_label.pack(anchor="w", pady=(4, 0))
+        self.wrap_label(self.system_blind_status_label).pack(fill="x", pady=(4, 0))
         self.update_blind_buttons()
         self.recovery_contents(room)
         health = tk.Frame(room, bg=self.bg)
@@ -224,8 +224,6 @@ class PanelGuidance:
 
     def check_room_diagnostics(self):
         self.refresh_status()
-        if not self.restart_in_progress():
-            self.room_actions.start("status")
         self.update_recovery_view()
         self.update_room_diagnostics()
 

@@ -89,7 +89,8 @@ def snapshot(panel):
                 "weather_cool",
             )
         },
-        "weather": panel.weather_reading,
+        "weather": (dict(panel.weather_reading, daily_current=not panel.weather_is_earlier())
+                    if panel.weather_reading else None),
         "weather_age_s": (
             None
             if not panel.weather_good
@@ -165,6 +166,8 @@ def execute(panel, request):
                 ]
             )
     elif action == "power":
+        if args.get("acknowledged") is not True:
+            raise ValueError("Confirm that you have stopped any recording or experiment.")
         if args["operation"] != "reboot":
             raise ValueError("Website power control permits reboot only. Shut down on the panel.")
         panel.request_power(args["operation"], confirmed=args["confirmed"])
