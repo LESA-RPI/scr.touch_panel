@@ -81,17 +81,22 @@ JSON object; the last has `result`.
   (`available_mb`, `swap_used_mb`, `tmux_mb`, `status_mb`), `power` (inlet `watts`,
   on/off for the Lights, TOF sensors and HVAC outlets) and `uptime_days`.
 - `restart-lights`: refuses while Sun/Circ runs, while another restart runs, or
-  within 5 minutes of the last one. Stops the light service with SIGINT, power-cycles
-  the lights outlet only if a light is off the network (power always switched back
-  on), starts the service in its own tmux pane, and finishes `done` only when all
-  ten lights read the same twice, else `partial` or `failed` with a reason.
+  within 5 minutes of the last one. It reads the lights outlet before stopping the
+  service with SIGINT. It power-cycles the lights outlet only if a light is off the
+  network, starts the service in its own tmux pane, and reports `done` when all
+  ten lights read the same twice or `partial` when that check falls short. On
+  failure after the power preflight, it tries to turn the outlet back on and
+  start the service if power is verified. The failure reply gives the failed
+  phase and last verified outlet state.
 
 **Settings → System → Room** on the touch panel shows Restart lights beside Check
-connection. The first tap explains the action and a second within 10 seconds
-starts it when allowed. The website directs users to the panel for this action.
-Light controls are blocked while it runs. Afterwards the panel checks the lights
-and reapplies the last confirmed scene or setting. The power strip credential
-stays on the room computer. Only the lights outlet can be switched.
+connection. Restart lights opens a blackout confirmation and is disabled while a
+room status check is using the action slot. The website directs users to the
+panel for this action. The panel saves a restart-pending flag before dispatch.
+Lighting, blinds, Legacy and another restart stay blocked until Check connection
+succeeds, even after a failed restart or a panel reboot. The panel starts that
+check automatically after a completed or partial restart. The power strip
+credential stays on the room computer. Only the lights outlet can be switched.
 
 `blind` accepts `name: "lift"`, `"open"` or `"close"` and uses the original
 whole-room service sequence. Lift requests lift 100; Open requests tilt 50;
@@ -118,7 +123,7 @@ Recovery receipts include baseline and request/result records.
 Each helper receipt rotates at 5 MiB with one previous copy; each record retains
 its baseline. The launcher keeps ten run directories and rotates the three
 appended logs at 5 MiB with one previous copy before starting their writers.
-Handoff checkpoints (Legacy entry and return) are saved by
+Lighting checkpoints (Legacy entry, return and room restart) are saved by
 one background writer in FIFO order and wait for those saves. Everyday commands are
 tracked in memory only. Helper input uses bounded nonblocking writes on Linux, failing closed
 when its pipe is full. Power execution waits for recovery storage as well.
@@ -144,8 +149,10 @@ acquisition. Storage errors still block control.
 
 The public `lighting_recovery` snapshot contains `status`, `title`, `detail`,
 `can_check`, `needs_staff` and `write_blocked`.
-Persisted states are `normal`, `uncertain` and `legacy`; the public snapshot also
-uses `writing`, `checking`, `returning` and `offline` for current activity.
+Persisted states are `normal`, `uncertain` and `legacy`, with a
+`restart_pending` flag. The public snapshot uses `uncertain` for a restart
+awaiting a connection check and also uses `writing`, `checking`, `returning`,
+`restarting` and `offline` for current activity.
 Public `check_connection` takes no arguments. In normal operation it checks current
 settings. For any persisted uncertain/interrupted-return/Legacy state, after Legacy
 has exited, it uses bounded `return_legacy`: stop Sun/Circ, then two matching stable
@@ -364,5 +371,6 @@ the power strip address from the existing power client, so no address is kept in
 this repository. It ignores a dropped connection (SIGHUP, closed pipe) so a restart
 always finishes. The panel waits 5 minutes after an unanswered room-computer
 check before asking again. The Room computer row reports “Not reachable ·
-lighting may still work”. A scene is restored only by the check that follows
-a restart within two minutes.
+lighting may still work”. The automatic check after a restart can restore the
+last confirmed setting within two minutes if it was on and the panel has
+accepted no newer light command.

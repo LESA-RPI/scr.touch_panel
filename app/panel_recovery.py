@@ -16,7 +16,8 @@ from scr_touch_panel_lights import PRESETS
 class PanelRecovery:
     def init_recovery(self):
         path = getattr(self.args, "lighting_state", None)
-        if self.args.live_lights and self.keep_switcher and not path:
+        room_actions = getattr(self, "room_actions", None)
+        if self.args.live_lights and (self.keep_switcher or (room_actions and room_actions.configured)) and not path:
             socket = getattr(self.args, "control_socket", None)
             path = (socket + ".lighting.json") if socket else str(Path.home() / ".cache/scr-panel/lighting-ownership.json")
         self.recovery = LightingRecovery(path, background=True)
@@ -55,8 +56,30 @@ class PanelRecovery:
     def ownership_blocked(self):
         recovery = getattr(self, "recovery", None)
         # The current write may finish, but no new actuator may start while it is pending.
-        restarting = getattr(getattr(self, "room_actions", None), "running", None) == "restart-lights"
-        return bool(restarting or (recovery and (recovery.error or recovery.pending or recovery.state["status"] != "normal")))
+        return bool(self.restart_interlock() or (recovery and (recovery.error or recovery.pending or recovery.state["status"] != "normal")))
+
+    def restart_in_progress(self):
+        return (getattr(self, "restart_save_started", None) is not None
+                or getattr(getattr(self, "room_actions", None), "running", None) == "restart-lights")
+
+    def restart_interlock(self):
+        if self.restart_in_progress():
+            return "Wait for Restart lights to finish."
+        if getattr(getattr(self, "recovery", None), "restart_pending", False):
+            return "Run Check connection before continuing."
+        return None
+
+    def legacy_entry_blocker(self):
+        restart = self.restart_interlock()
+        if restart:
+            return restart
+        recovery = getattr(self, "recovery", None)
+        if recovery is not None and (recovery.error or recovery.pending):
+            return self.recovery_snapshot()["detail"]
+        if (self.light_state == "failed" and getattr(self, "light_changes_requested", False)
+                and (recovery is None or recovery.state["status"] == "normal")):
+            return "Light result unconfirmed. Check the receipt before switching controllers."
+        return None
 
     def recovery_snapshot(self, ignore_touch=False):
         recovery = getattr(self, "recovery", None)
@@ -76,15 +99,16 @@ class PanelRecovery:
         if self.pending and self.pending.get("action") == "check":
             result.update(status="checking", title="Checking lighting", detail="Reading settings safely.", can_check=False)
         actions = getattr(self, "room_actions", None)
-        if actions is not None and actions.running == "restart-lights":
+        if self.restart_in_progress():
             result.update(status="restarting", title="Restarting lights",
-                          detail=actions.progress or "Working on the room computer.",
+                          detail=(actions.progress if actions.running == "restart-lights" else
+                                  "Saving the lighting recovery checkpoint.") or "Working on the room computer.",
                           can_check=False, write_blocked=True)
         problem = getattr(self, "light_problem", "")
         if problem and result["status"] in ("uncertain", "offline"):
             # Say which light is out before asking for another check.
             result["detail"] = problem + " " + result["detail"]
-        if (result["status"] in ("uncertain", "offline") and actions is not None
+        if (result["status"] in ("uncertain", "offline") and not recovery.restart_pending and actions is not None
                 and actions.configured and self.args.live_lights):
             result["detail"] += " If that does not help, press Restart lights."
         result["can_check"] = bool(result["can_check"] and self.args.live_lights and not self.pending and not self.queued_intent and not self.power_busy() and not self.release_target and not self.closing and (ignore_touch or not self.press_active) and self.mode != "original" and not self.legacy_alive() and getattr(self, "legacy_stopping_at", None) is None)
@@ -107,16 +131,18 @@ class PanelRecovery:
         self.recovery_button.pack(side="left")
         self.restart_button = self.button(buttons, "Restart lights", self.restart_lights_pressed)
         self.restart_button.config(font=(self.font_family, 18), pady=14, padx=18)
-        self.restart_button._slot = buttons
         self.update_recovery_view()
 
     def update_recovery_view(self):
         # Keep the button in place during its own press; dispatch still checks
         # normal readiness after Tk's global release handler clears the touch.
         state = self.recovery_snapshot(ignore_touch=True)
+        blocker = self.restart_lights_blocker()
+        show_restart = self.restart_lights_available(state)
         label = getattr(self, "recovery_label", None)
         if label is not None and label.winfo_exists():
             card = label._card
+            show_restart = show_restart or (card._system and self.room_actions.configured and self.args.live_lights)
             detail = state.get("detail", "")
             if not card._system:
                 detail = {
@@ -126,13 +152,11 @@ class PanelRecovery:
             problem = getattr(self, "light_problem", "")
             if problem and state["status"] in ("normal", "writing") and problem not in text:
                 text = problem
-            armed = getattr(self, "restart_armed_at", None)
-            if armed is not None and monotonic() - armed <= 10:
-                text = self.RESTART_EXPLAINED
+            if show_restart and blocker and not self.restart_interlock():
+                text += " " + blocker
             if label.cget("text") != text:
                 label.config(text=text)
-            show = self.restart_lights_available() if hasattr(self, "room_actions") else False
-            if not card._system and not show and (not self.args.live_lights or state["status"] in ("normal", "writing")):
+            if not card._system and not show_restart and (not self.args.live_lights or state["status"] in ("normal", "writing")):
                 if card.winfo_manager():
                     card.pack_forget()
             elif not card.winfo_manager():
@@ -156,15 +180,11 @@ class PanelRecovery:
                 button.pack_forget()
         restart = getattr(self, "restart_button", None)
         if restart is not None and restart.winfo_exists():
-            running = self.room_actions.running == "restart-lights"
-            armed = getattr(self, "restart_armed_at", None)
-            armed = armed is not None and monotonic() - armed <= 10
-            text = "Restarting…" if running else "Tap again to restart" if armed else "Restart lights"
-            style = "disabled" if running else "normal"
+            text = "Restarting…" if state["status"] == "restarting" else "Restart lights"
+            style = "disabled" if blocker else "normal"
             if restart.cget("text") != text or restart.cget("state") != style:
                 restart.config(text=text, state=style)
-            on_system = getattr(restart._slot.master, "_system", False)
-            if self.restart_lights_available() or (on_system and self.room_actions.configured and self.args.live_lights):
+            if show_restart:
                 if not restart.winfo_manager():
                     restart.pack(side="left", padx=(10, 0))
             elif restart.winfo_manager():
@@ -172,27 +192,32 @@ class PanelRecovery:
 
     # ---------- Restart lights (room computer action) ----------
 
-    RESTART_EXPLAINED = ("Restart lights restarts the room's light service. If a light is off "
-                         "the network, all lights switch off for about a minute first. "
-                         "Tap Restart lights again to go ahead.")
-
-    def restart_lights_available(self):
+    def restart_lights_available(self, state=None):
         actions = getattr(self, "room_actions", None)
         if not (actions and actions.configured and self.args.live_lights):
             return False
-        needs_help = bool(getattr(self, "light_problem", "")) or self.recovery_snapshot(ignore_touch=True)["status"] in ("uncertain", "offline")
-        return needs_help or actions.running == "restart-lights"
+        state = state or self.recovery_snapshot(ignore_touch=True)
+        return bool(getattr(self, "light_problem", "") or state["status"] in ("uncertain", "offline", "restarting"))
 
     def restart_lights_blocker(self):
-        actions = self.room_actions
+        interlock = self.restart_interlock()
+        if interlock:
+            return interlock
+        actions = getattr(self, "room_actions", None)
+        if not (actions and actions.configured and self.args.live_lights):
+            return "Restart lights is unavailable."
         if actions.running:
-            return "The room computer is busy. Try again in a moment."
-        if self.mode == "original" or self.legacy_alive():
+            return "The room status check is running. Try again when it finishes."
+        if self.recovery.error or self.recovery.pending:
+            return "Wait for lighting recovery to finish saving or ask the room host."
+        if self.mode == "original" or self.legacy_alive() or getattr(self, "legacy_stopping_at", None) is not None:
             return "Close Legacy first."
         if getattr(self, "programme", None) in ("Sun", "Circ"):
             return "Press Stop on Sun/Circ first."
         if self.pending or self.queued_intent or self.release_target or self.closing or self.power_busy():
             return "Wait for the current light change to finish."
+        if self.light_state == "connecting":
+            return "Wait for the lighting connection check to finish."
         return None
 
     def restart_lights_pressed(self):
@@ -201,36 +226,80 @@ class PanelRecovery:
             self.lighting_feedback(blocker)
             self.refresh_room_views()
             return
-        now = monotonic()
-        armed = getattr(self, "restart_armed_at", None)
-        if armed is None or now - armed > 10:
-            self.restart_armed_at = now
+        if self.root.grab_current() is not None:
+            return
+        dialog, content = self.confirmation_dialog("Restart lights?")
+        self.label(content, "Restart lights?", 27).pack(anchor="w", pady=(0, 16))
+        note = self.label(content, "The ceiling lights go dark for about a minute while their power is switched off and on. The panel then checks them.", 20)
+        self.wrap_label(note).pack(fill="x")
+
+        def cancel():
+            dialog.grab_release()
+            dialog.destroy()
+
+        def confirm():
+            cancel()
+            self.confirm_restart_lights()
+
+        self.row_buttons(content, [("Cancel", cancel, False), ("Restart lights", confirm, True)], height=60)
+        dialog.protocol("WM_DELETE_WINDOW", cancel)
+
+    def confirm_restart_lights(self):
+        blocker = self.restart_lights_blocker()
+        if blocker:
+            self.lighting_feedback(blocker)
             self.refresh_room_views()
             return
-        self.restart_armed_at = None
         # Remember what the room showed, so it can be put back afterwards.
-        self.restore_after_restart = (
-            ("preset", self.confirmed_scene) if getattr(self, "confirmed_scene", None)
-            else ("apply", self.confirmed_intent) if getattr(self, "confirmed_intent", None)
-            else None)
+        self.restore_after_restart = None
+        if self.confirmed_power != "off" and self.confirmed_scene != "Off":
+            if self.confirmed_scene:
+                self.restore_after_restart = ("preset", self.confirmed_scene)
+            elif getattr(self, "confirmed_intent", None):
+                self.restore_after_restart = ("apply", self.confirmed_intent)
+        self.restart_light_revision = getattr(self, "light_command_revision", 0)
         self.cancel_intent()
-        if self.room_actions.start("restart-lights"):
-            self.emit("room_action", verb="restart-lights")
-        else:
-            self.lighting_feedback("The room computer could not be reached. Ask the room host.")
+        try:
+            self.recovery.begin_restart()
+        except RuntimeError:
+            self.restore_after_restart = None
+            self.lighting_feedback("The restart checkpoint could not be saved. Ask the room host.")
+            self.update_light_buttons()
+            return
+        self.light_state = "failed"
+        self.restart_save_started = monotonic()
+        self.start_saved_restart()
         self.update_light_buttons()
         self.refresh_room_views()
+
+    def start_saved_restart(self):
+        recovery = self.recovery
+        if recovery.pending and monotonic() - self.restart_save_started <= 10:
+            return
+        self.restart_save_started = None
+        if recovery.error or recovery.pending or self.closing:
+            self.restore_after_restart = None
+            self.lighting_feedback("The restart checkpoint could not be saved in time. Press Check connection or ask the room host.")
+        elif self.room_actions.start("restart-lights"):
+            self.emit("room_action", verb="restart-lights")
+        else:
+            self.restore_after_restart = None
+            self.lighting_feedback("The room computer could not be reached. Press Check connection.")
+        self.update_light_buttons()
 
     def poll_room_actions(self):
         actions = getattr(self, "room_actions", None)
         if actions is None:
             return
-        if actions.due() and self.mode != "original":
-            actions.start("status")
+        status_started = False
+        if getattr(self, "restart_save_started", None) is not None:
+            self.start_saved_restart()
+        elif actions.due() and self.mode != "original":
+            status_started = actions.start("status")
         before = actions.progress
         result = actions.poll()
         if result is None:
-            if actions.progress != before or self.mode == "health":
+            if status_started or actions.progress != before or self.mode == "health":
                 self.refresh_room_views()
             return
         if result["verb"] == "restart-lights":
@@ -239,17 +308,20 @@ class PanelRecovery:
             if outcome in ("done", "partial"):
                 self.lighting_feedback(result.get("detail", "Lights restarted.") + " Checking the lights.")
                 actions.status_at = None  # refresh Room services soon
-                if self.recovery_snapshot()["can_check"]:
+                if self.recovery_snapshot(ignore_touch=True)["can_check"]:
                     self.restore_until = monotonic() + 120
-                    self.check_connection()
+                    try:
+                        self.check_connection(ignore_touch=True)
+                    except RuntimeError:
+                        self.restore_after_restart = None
+                    if self.worker is None:
+                        self.restore_after_restart = None
                 else:
                     self.restore_after_restart = None
-                if not getattr(self, "restore_after_restart", None):
-                    self.lighting_feedback(result.get("detail", "Lights restarted.")
-                                           + " Choose a light setting when lighting is ready.")
             else:
                 self.restore_after_restart = None
-                self.lighting_feedback(result.get("detail") or "Lights could not be restarted. Ask the room host.")
+                detail = result.get("detail") or "Lights could not be restarted."
+                self.lighting_feedback(detail + " Press Check connection before using room controls.")
             self.update_light_buttons()
         self.refresh_room_views()
 
@@ -263,8 +335,11 @@ class PanelRecovery:
             except tk.TclError:
                 pass
 
-    def restore_scene_after_restart(self, restore):
-        if self.light_state != "ready" or self.ownership_blocked() or self.pending:
+    def restore_scene_after_restart(self, restore, revision, deadline):
+        if (self.light_state != "ready" or self.ownership_blocked()
+                or self.pending or self.queued_intent or self.release_target or self.closing
+                or self.mode in ("original", "black") or monotonic() > deadline
+                or getattr(self, "light_command_revision", 0) != revision):
             return
         kind, value = restore
         if kind == "preset" and (value in PRESETS or value == "Gradient"):
@@ -280,8 +355,8 @@ class PanelRecovery:
 
         self.root.after_idle(check_if_available)
 
-    def check_connection(self):
-        if not self.recovery_snapshot()["can_check"]:
+    def check_connection(self, ignore_touch=False):
+        if not self.recovery_snapshot(ignore_touch=ignore_touch)["can_check"]:
             raise RuntimeError("Wait for the current controller or ask the room host.")
         self.cancel_intent()
         if self.recovery.state["status"] != "normal":
@@ -299,7 +374,10 @@ class PanelRecovery:
             if not self.request("check"):
                 raise RuntimeError("The lighting connection could not be checked.")
         else:
-            self.start_worker()
+            if self.recovery.restart_pending:
+                self.start_worker(check_restart=True)
+            else:
+                self.start_worker()
         self.update_light_buttons()
 
     def legacy_paths(self):
@@ -434,20 +512,28 @@ class PanelRecovery:
                 self.fail_worker("Installed lights differ from the expected ten. Ask the room host.")
             else:
                 self.recovery.ready(stable=True)
-                if response.get("manual_blocked") is True:
+                if self.recovery.restart_pending:
+                    if not self.request("check"):
+                        self.fail_worker("Lighting could not be read. Press Check connection to try again.")
+                elif response.get("manual_blocked") is True:
                     self.lighting_feedback("Lights are changing, probably a programme. Press Stop before choosing a setting.")
         elif action == "check" and state == "checked":
-            detail = response["detail"] if response.get("programme") in ("Sun", "Circ") else "Current light settings checked."
-            self.lighting_feedback(detail)
+            if self.recovery.restart_pending:
+                if response.get("stable") is not True or response.get("fixtures") != 10 or response.get("manual_blocked"):
+                    self.restore_after_restart = None
+                    self.lighting_feedback("Lighting could not be confirmed. Press Check connection to try again.")
+                    return
+                self.recovery.finish_restart_check()
+                self.light_state = "ready"
+            self.lighting_feedback(response["detail"] if response.get("programme") in ("Sun", "Circ") else "Current light settings checked.")
         elif state == "failed" and action in ("acquire", "check"):
             self.lighting_feedback("Lighting could not be read. Press Check connection to try again.")
+        if action not in ("acquire", "check", "return_legacy"):
+            return
         restore = getattr(self, "restore_after_restart", None)
-        if restore and monotonic() > getattr(self, "restore_until", 0):
-            restore = self.restore_after_restart = None  # never change the lights later, uninvited
-        if (restore and action in ("acquire", "check", "return_legacy")
-                and (state == "ready" or (state == "checked" and response.get("stable") is True))):
-            # The lights power up dim after a restart; put back what the room showed.
+        if state == "failed" or (action == "return_legacy" and self.recovery.restart_pending):
             self.restore_after_restart = None
-            self.root.after(300, lambda: self.restore_scene_after_restart(restore))
-        elif state == "failed" and action in ("acquire", "check", "return_legacy"):
+        elif restore and action != "acquire" and not self.recovery.restart_pending:
+            revision, deadline = self.restart_light_revision, self.restore_until
             self.restore_after_restart = None
+            self.root.after(300, lambda: self.restore_scene_after_restart(restore, revision, deadline))

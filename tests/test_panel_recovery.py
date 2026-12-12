@@ -540,9 +540,11 @@ def room_computer(tmp_path, restart_reply):
     def popen(command, **kwargs):
         sent.append(command[-1])
         read, write = os.pipe()
-        os.write(write, (json.dumps(replies[command[-1]]) + "\n").encode())
+        reply = replies[command[-1]]
+        if isinstance(reply, dict):
+            os.write(write, (json.dumps(reply) + "\n").encode())
         os.close(write)
-        return SimpleNamespace(stdout=os.fdopen(read, "rb"), poll=lambda: 0, wait=lambda: 0,
+        return SimpleNamespace(stdout=os.fdopen(read, "rb"), poll=lambda: None if reply == "timeout" else 0, wait=lambda: 0,
                                kill=lambda: None)
     return RoomActions("room@host", str(key), popen=popen), sent
 
@@ -557,53 +559,154 @@ def finish_room_action(view):
     pytest.fail("Room action did not finish")
 
 
-def test_restart_lights_needs_two_taps_then_checks_and_restores_the_scene(recoverable, tmp_path, monkeypatch):
+def finish_restart_check(view, **reply):
+    pending, view.pending = view.pending, None
+    view.recovery_result(pending, {"state": "checked", "stable": True, "fixtures": 10, **reply})
+
+
+@pytest.mark.parametrize("snapshot", ["Fid", "Off", "custom off"])
+@pytest.mark.parametrize("new_command", [False, True])
+def test_restart_checks_during_touch_and_restores_only_an_unsuperseded_on_scene(
+    recoverable, tmp_path, monkeypatch, snapshot, new_command
+):
     view = recoverable
     view.room_actions, sent = room_computer(
         tmp_path, {"result": "done", "detail": "Lights restarted; all 10 answer."})
     view.room_actions.status_at = panel.monotonic()  # no background status during this test
     worker = live_helper(view)
-    view.confirmed_scene = "Fid"
+    view.confirmed_scene = snapshot if snapshot != "custom off" else None
+    view.confirmed_power = "on" if snapshot == "Fid" else "off"
+    view.confirmed_intent = ("cct", {"cct": 3500, "intensity": 0})
     view.light_problem = "9 of 10 lights answer; light 2,0 is not answering."
     assert view.restart_lights_available()
-    view.restart_lights_pressed()
-    assert sent == [] and view.restart_armed_at is not None, "first tap only explains"
-    view.restart_lights_pressed()
+    view.confirm_restart_lights()
     assert sent == ["restart-lights"]
-    snapshot = view.recovery_snapshot()
-    assert snapshot["status"] == "restarting" and snapshot["write_blocked"]
-    assert view.restart_lights_blocker() == "The room computer is busy. Try again in a moment."
+    recovery = view.recovery_snapshot()
+    assert recovery["status"] == "restarting" and recovery["write_blocked"]
+    view.press_active = True
     finish_room_action(view)
     assert ("room_action_result" in [event for event, unused in view.events])
     requests = [json.loads(line) for line in worker.stdin.getvalue().splitlines()]
     assert [item["action"] for item in requests] == ["check"]
     applied = []
     monkeypatch.setattr(view, "preset", applied.append)
-    view.recovery_result(view.pending, {"state": "checked", "stable": True})
-    view.pending = None
+    monkeypatch.setattr(view, "apply", lambda *args, **kwargs: pytest.fail("Do not restore an off intent"))
+    finish_restart_check(view)
+    if new_command:
+        assert view.request("channels", {"values": [50] * 8})
+        pending, view.pending = view.pending, None
+        view.recovery_result(pending, {"state": "completed"})
     for scheduled in view.scheduled:
         scheduled[-1]()
-    assert applied == ["Fid"]
+    assert applied == (["Fid"] if snapshot == "Fid" and not new_command else [])
     assert view.restore_after_restart is None
 
 
 @pytest.mark.parametrize("reply", [
+    {"result": "done"},
+    {"result": "partial"},
     {"result": "refused", "detail": "Sun/Circ is running. Press Stop first."},
     {"result": "failed", "detail": "The light service did not stop. Lights unchanged."},
+    "timeout",
+    None,
 ])
-def test_refused_or_failed_restart_explains_and_changes_nothing(recoverable, tmp_path, reply):
+def test_every_restart_exit_requires_a_successful_check(recoverable, tmp_path, reply):
     view = recoverable
     view.room_actions, sent = room_computer(tmp_path, reply)
     view.room_actions.status_at = panel.monotonic()
     worker = live_helper(view)
-    view.confirmed_scene = "Fid"
+    view.blinds_enabled = view.blinds_connected = True
     view.light_problem = "light 2,0 is not answering."
-    view.restart_lights_pressed()
-    view.restart_lights_pressed()
+    view.confirm_restart_lights()
+    if reply == "timeout":
+        view.room_actions.started -= 331
     finish_room_action(view)
-    assert reply["detail"] in view.messages
-    assert worker.stdin.getvalue() == b"", "no light request after a refused restart"
-    assert view.restore_after_restart is None
+    assert view.light_state != "ready"
+    assert not panel_remote.snapshot(view)["can_control"]
+    assert not view.blind_state()["available"]
+    assert view.legacy_entry_blocker() == view.restart_lights_blocker()
+    assert not view.request("gradient") and not view.request("blind")
+    assert LightingRecovery(view.recovery.path).restart_pending
+    if not isinstance(reply, dict) or reply["result"] not in ("done", "partial"):
+        assert not worker.stdin.getvalue(), "error exits wait for an explicit check"
+        detail = view.room_actions.result["detail"]
+        assert detail in view.messages[-1] and "Press Check connection" in view.messages[-1]
+        view.check_connection()
+    finish_restart_check(view, stable=False)
+    assert view.ownership_blocked() and LightingRecovery(view.recovery.path).restart_pending
+    view.check_connection()
+    finish_restart_check(view)
+    assert panel_remote.snapshot(view)["can_control"] and view.blind_state()["available"]
+    assert not view.legacy_entry_blocker() and not view.restart_lights_blocker()
+    assert not LightingRecovery(view.recovery.path).restart_pending
+
+
+def test_restart_checkpoint_is_durable_before_dispatch_and_blocks_on_boot(recoverable, tmp_path, monkeypatch):
+    view = recoverable
+    view.room_actions, sent = room_computer(tmp_path, {"result": "done"})
+    view.room_actions.status_at = panel.monotonic()
+    view.recovery = LightingRecovery(view.recovery.path, background=True)
+    save = view.recovery._persist
+    entered, release = threading.Event(), threading.Event()
+
+    def paused_save(state):
+        entered.set()
+        assert release.wait(5)
+        save(state)
+
+    monkeypatch.setattr(view.recovery, "_persist", paused_save)
+    try:
+        view.confirm_restart_lights()
+        assert entered.wait(2)
+        view.poll_room_actions()
+        assert not sent and view.ownership_blocked()
+    finally:
+        release.set()
+        assert view.recovery.settled.wait(2)
+    checkpoint = LightingRecovery(view.recovery.path)
+    assert checkpoint.restart_pending
+    start = view.room_actions.start
+
+    def start_after_save(verb):
+        assert LightingRecovery(view.recovery.path).restart_pending
+        return start(verb)
+
+    monkeypatch.setattr(view.room_actions, "start", start_after_save)
+    monkeypatch.setattr(view.room_actions, "poll", lambda: None)
+    view.poll_room_actions()
+    assert sent == ["restart-lights"]
+    view.room_actions.process.stdout.close()
+    view.room_actions.process = None  # simulate a fresh panel with no SSH child
+    view.recovery = checkpoint
+    starts = []
+    view.start_worker = lambda **kwargs: starts.append(kwargs)
+    view.startup_lighting()
+    assert view.recovery_snapshot()["status"] == "uncertain" and not starts
+    view.check_connection()
+    assert starts == [{"check_restart": True}]
+    live_helper(view)
+    view.recovery_result({"action": "acquire"}, {"state": "ready", "fixtures": 10})
+    assert view.pending["action"] == "check" and view.ownership_blocked()
+    finish_restart_check(view)
+    assert not view.ownership_blocked()
+
+
+@pytest.mark.parametrize("phase", ["running", "needs check"])
+def test_legacy_entry_path_and_remote_commands_share_restart_interlock(recoverable, tmp_path, phase):
+    view = recoverable
+    view.room_actions, sent = room_computer(tmp_path, {"result": "failed"})
+    if phase == "running":
+        view.room_actions.start("restart-lights")
+    else:
+        view.recovery.begin_restart()
+    blocker = view.restart_interlock()
+    view.show("original")
+    assert view.mode == "room" and view.messages[-1] == blocker
+    for action in ("legacy", "original_fallback"):
+        with pytest.raises(RuntimeError, match=blocker):
+            panel_remote.execute(view, {"id": "legacy-blocked", "action": action, "arguments": {}})
+    assert view.mode == "room" and view.release_target is None
+    finish_room_action(view)
 
 
 def test_restart_is_refused_on_the_panel_while_a_programme_runs(recoverable, tmp_path):
@@ -611,6 +714,29 @@ def test_restart_is_refused_on_the_panel_while_a_programme_runs(recoverable, tmp
     view.room_actions, sent = room_computer(tmp_path, {"result": "done"})
     live_helper(view)
     view.programme = "Sun"
-    view.restart_lights_pressed()
-    view.restart_lights_pressed()
+    view.confirm_restart_lights()
     assert sent == [] and "Press Stop on Sun/Circ first." in view.messages
+
+
+@pytest.mark.parametrize("failed_poll", ["poll_power", "poll_status", "poll_room_actions", "poll_weather"])
+def test_ancillary_poll_failure_keeps_lighting_request_and_other_polls(recoverable, monkeypatch, failed_poll):
+    view = recoverable
+    worker = live_helper(view)
+    assert view.request("check")
+    pending = view.pending
+    called = []
+    names = ["poll_power", "poll_status", "poll_room_actions", "poll_weather"]
+
+    def poll(name):
+        called.append(name)
+        if name == failed_poll:
+            raise RuntimeError("Ancillary poll failed")
+
+    for name in names:
+        monkeypatch.setattr(view, name, lambda name=name: poll(name))
+    monkeypatch.setattr(panel.select, "select", lambda *unused: ([], [], []))
+    REAL_POLL_WORKER(view)
+    assert called == names
+    assert view.pending is pending and view.light_state == "ready" and not worker.stdin.closed
+    assert ("ancillary_poll_error", {"poll": failed_poll, "detail": "Ancillary poll failed"}) in view.events
+    assert view.scheduled[-1][0] == 100

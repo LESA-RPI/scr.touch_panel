@@ -150,7 +150,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             getattr(args, "room_action_host", None),
             os.path.expanduser(getattr(args, "room_action_key", None) or "~/.ssh/scr_room_action"),
         )
-        self.restart_armed_at = None
+        self.light_command_revision = 0
         self.closed, self.closing = False, None
         self.keep_switcher = getattr(args, "keep_switcher", False)
         self.mode, self.section, self.blank_return = (
@@ -769,7 +769,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                       image=self.icon("original", self.icon_colour, 22), fg=self.muted)
         legacy.pack(side="bottom", fill="x", padx=12, pady=(0, 16))
         self.legacy_button = legacy
-        self.navigation_buttons.append(legacy)
 
     def open_settings(self):
         self.open_advanced(getattr(self, "last_settings_page", None) or "screen")
@@ -885,6 +884,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                 "returning": ("Checking", "clock", "waiting"),
                 "needs_staff": ("Check needed", "link-off", "warning"),
                 "uncertain": ("Check needed", "link-off", "warning"),
+                "restarting": ("Restarting", "clock", "warning"),
                 "legacy": ("Legacy", "original", "neutral"),
             }.get(status, (text, kind, colour))
         if hasattr(self, "connection_text"):
@@ -916,9 +916,11 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         if getattr(self, "legacy_stopping_at", None) is not None:
             return
         recovery = getattr(self, "recovery", None)
-        if mode == "original" and recovery is not None and (recovery.error or recovery.pending):
-            self.status_text.set(self.recovery_snapshot()["detail"])
-            return
+        if mode == "original":
+            blocker = self.legacy_entry_blocker()
+            if blocker:
+                self.status_text.set(blocker)
+                return
         if self.mode == "original" and mode != "original" and self.args.live_lights:
             self.stop_legacy()
             return
@@ -931,11 +933,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             self.trial_deadline = None
         if mode == "original":
             self.trial_deadline = None
-            if self.light_state == "failed" and getattr(self, "light_changes_requested", False) and (recovery is None or recovery.state["status"] == "normal"):
-                self.status_text.set(
-                    "Light result unconfirmed. Check the receipt before switching controllers."
-                )
-                return
         if mode == "original" and self.worker:
             self.release_target = "original"
             self.status_text.set("Finishing lighting control before opening Original fallback...")
@@ -985,15 +982,22 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         """Make a pending handoff visible instead of accepting ignored touches."""
         busy = bool(self.release_target or self.closing or self.power_busy() or getattr(self, "legacy_stopping_at", None))
         state = "disabled" if busy else "normal"
-        buttons = getattr(self, "navigation_buttons", []) + [getattr(self, "original_fallback_button", None)]
-        for button in buttons:
+        for button in getattr(self, "navigation_buttons", []):
             if button is not None and button.winfo_exists() and button.cget("state") != state:
                 button.config(state=state)
-        button = getattr(self, "legacy_button", None)
-        if button is not None and button.winfo_exists():
-            text = "Opening" if self.release_target in ("original", "legacy_save") else "Legacy"
-            if button.cget("text") != text:
-                button.config(text=text)
+        interlock = self.restart_interlock()
+        restarting = self.restart_in_progress()
+        legacy = "Opening" if self.release_target in ("original", "legacy_save") else "Legacy"
+        fallback = "Open Legacy app"
+        if interlock:
+            legacy = "Legacy\nRestarting" if restarting else "Legacy\nCheck\nconnection"
+            fallback += "\n" + ("Restarting lights" if restarting else "Check connection")
+        for name, text in (("legacy_button", legacy), ("original_fallback_button", fallback)):
+            button = getattr(self, name, None)
+            if button is not None and button.winfo_exists():
+                style = "disabled" if interlock else state
+                if button.cget("text") != text or button.cget("state") != style:
+                    button.config(text=text, state=style)
         destination = self.current_destination()
         for button in getattr(self, "rail_buttons", []):
             key, icon = button._rail
@@ -1553,15 +1557,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             "message": message,
         }
 
-    def confirm_power(self, operation):
-        state = self.power_snapshot()
-        if not state["available"] or not state["actions"].get(operation):
-            self.status_text.set(state["message"])
-            return
-        if self.power_dialog is not None and self.power_dialog.winfo_exists():
-            return
-        dialog = self.power_dialog = tk.Toplevel(self.root)
-        dialog.title("Restart panel" if operation == "reboot" else "Shut down panel")
+    def confirmation_dialog(self, title):
+        dialog = tk.Toplevel(self.root)
+        dialog.title(title)
         dialog.geometry("860x440+210+180")
         dialog.overrideredirect(True)
         dialog.configure(
@@ -1571,6 +1569,17 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         dialog.grab_set()
         content = tk.Frame(dialog, bg=self.bg)
         content.pack(fill="both", expand=True, padx=32, pady=28)
+        return dialog, content
+
+    def confirm_power(self, operation):
+        state = self.power_snapshot()
+        if not state["available"] or not state["actions"].get(operation):
+            self.status_text.set(state["message"])
+            return
+        if self.power_dialog is not None and self.power_dialog.winfo_exists():
+            return
+        dialog, content = self.confirmation_dialog("Restart panel" if operation == "reboot" else "Shut down panel")
+        self.power_dialog = dialog
         self.label(
             content,
             "Restart this Pi?" if operation == "reboot" else "Shut down this Pi?",
@@ -1761,11 +1770,10 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         if getattr(self, "diagnostics_rows", None) is not None and self.diagnostics_rows.winfo_exists():
             self.update_room_diagnostics()
         h = self.health_cache
-        key = (tuple(sorted(h.items())), self.room_status, self.theme)
+        key = (tuple(sorted(h.items())), self.theme)
         if key == self.health_rendered:
             return
         self.health_rendered = key
-        self.services_label.config(text=self.room_status)
         if not h or "error" in h:
             self.power_label.config(
                 text="Power reading unavailable." if h else "Checking panel power…",
@@ -1970,7 +1978,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                    or self.support_commands_visible or self.support_page != 0 or self.support_step != 0)
         self.support_page = 0
         self.support_step = 0
-        self.support_commands_visible = self.system_diagnostics_visible = self.support_open = False
+        self.support_commands_visible = self.support_open = False
         if self.mode == "health" and self.advanced_page == "system" and changed:
             self.rebuild_advanced_detail()
         else:
@@ -2034,10 +2042,10 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                 }
             )
 
-    def start_worker(self, legacy_return=False):
+    def start_worker(self, legacy_return=False, check_restart=False):
         if self.legacy_alive() or getattr(self, "legacy_stopping_at", None) is not None or getattr(self, "worker", None) is not None:
             return
-        if self.ownership_blocked() and not legacy_return:
+        if self.ownership_blocked() and not (legacy_return or check_restart):
             self.lighting_feedback(self.recovery_snapshot().get("detail", "Lighting needs staff attention."))
             return
         self.legacy_returning = legacy_return
@@ -2110,6 +2118,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             return False
         if self.legacy_alive() or getattr(self, "legacy_stopping_at", None) is not None:
             return False
+        light_command = action in ("cct", "channels", "gradient", "programme")
+        if (light_command or action == "blind") and self.restart_interlock():
+            return False
         self.request_seq += 1
         item = {
             "version": 1,
@@ -2119,7 +2130,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             "sent_monotonic_s": monotonic(),
         }
         self.emit("light_requested", request=item)
-        if action in ("cct", "channels", "gradient", "programme", "blind", "return_legacy"):
+        if light_command or action in ("blind", "return_legacy"):
             if recovery is not None:
                 try:
                     recovery.begin_write(item["request_id"], returning=action == "return_legacy")
@@ -2134,8 +2145,11 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         if recovery is not None and recovery.pending:
             self.unsent_request = item
             self.unsent_request_at = monotonic()
-            return True
-        return self.send_request(item)
+        elif not self.send_request(item):
+            return False
+        if light_command:
+            self.light_command_revision = getattr(self, "light_command_revision", 0) + 1
+        return True
 
     def write_helper(self, value):
         raw = (json.dumps(value) + "\n").encode("utf-8")
@@ -2224,16 +2238,18 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.poll_legacy()
         if self.closed:
             return
+        self.poll_journal()
+        polls = ("poll_power", "poll_status", "poll_room_actions", "poll_weather")
         if (
             getattr(self, "mode", None) == "health"
             and getattr(self, "health_pending", None) is not None
         ):
-            self.update_health()
-        self.poll_journal()
-        self.poll_power()
-        self.poll_status()
-        self.poll_room_actions()
-        self.poll_weather()
+            polls = ("update_health",) + polls
+        for name in polls:
+            try:
+                getattr(self, name)()
+            except Exception as error:
+                self.emit("ancillary_poll_error", poll=name, detail=str(error)[:240])
         recovery = getattr(self, "recovery", None)
         if recovery is not None:
             if self.release_target == "legacy_save" and recovery.pending and monotonic() - self.legacy_save_started > 10:

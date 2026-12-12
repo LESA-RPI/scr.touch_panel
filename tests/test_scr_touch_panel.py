@@ -446,7 +446,7 @@ def test_slow_resource_read_never_holds_navigation_or_starts_a_second_query(
         "Not queried",
     )
     shown = []
-    state.health_details = state.services_label = SimpleNamespace(
+    state.health_details = SimpleNamespace(
         config=lambda **kw: shown.append(kw)
     )
     state.power_label, state.muted = SimpleNamespace(config=lambda **kw: shown.append(kw)), "muted"

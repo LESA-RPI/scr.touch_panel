@@ -1,5 +1,7 @@
 """Room diagnostics reuses the System tool and the existing read-only check."""
 
+from types import SimpleNamespace
+
 import pytest
 
 from test_panel_navigation import panel, view, shared_worker
@@ -15,6 +17,72 @@ def button(view, text):
     found, = [w for w in widgets(view.body)
               if isinstance(w, panel.tk.Button) and w.cget("text") == text]
     return found
+
+
+def test_restart_lights_dialog_requires_confirmation_and_rechecks_the_slot(view):
+    shared_worker(view)
+    view.room_actions = SimpleNamespace(configured=True, running=None, result=None, rows=list)
+    view.recovery.path = None
+    started = []
+    view.room_actions.start = lambda verb: started.append(verb) or True
+    view.open_advanced("system")
+
+    def open_dialog():
+        view.restart_button.invoke()
+        dialog = view.root.grab_current()
+        assert dialog.title() == "Restart lights?"
+        assert view.recovery.restart_pending is False and started == []
+        assert any(isinstance(widget, panel.tk.Label) and widget.cget("text") ==
+                   "The ceiling lights go dark for about a minute while their power is switched off and on. The panel then checks them."
+                   for widget in widgets(dialog))
+        return {widget.cget("text"): widget for widget in widgets(dialog) if isinstance(widget, panel.tk.Button)}
+
+    open_dialog()["Cancel"].invoke()
+    assert view.root.grab_current() is None
+    confirm = open_dialog()["Restart lights"]
+    view.room_actions.running = "status"
+    confirm.invoke()
+    assert started == [] and not view.recovery.restart_pending
+    assert "room status check is running" in view.recovery_label.cget("text")
+    view.room_actions.running = None
+    view.update_recovery_view()
+    open_dialog()["Restart lights"].invoke()
+    assert started == ["restart-lights"] and view.recovery.restart_pending
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, theme):
+    shared_worker(view)
+    view.choose_theme(theme)
+    view.room_actions = SimpleNamespace(configured=True, running="status", progress="",
+                                        result=None, rows=list)
+    view.open_advanced("system")
+    view.root.update()
+    assert (view.root.winfo_width(), view.root.winfo_height()) == (1280, 800)
+    assert view.restart_button.winfo_ismapped() and view.restart_button.cget("state") == "disabled"
+    assert "room status check is running" in view.recovery_label.cget("text")
+    assert view.legacy_button.cget("state") == "normal"
+
+    view.room_actions.running = "restart-lights"
+    view.update_light_buttons()
+    assert view.connection_text.get() == "Restarting"
+    chip = view.connection_badges[0][0]
+    assert chip.cget("text") == "Restarting" and chip.cget("fg") == panel.THEMES[theme]["warning"]
+    assert view.restart_button.cget("text") == "Restarting…" and view.restart_button.cget("state") == "disabled"
+    for legacy in (view.legacy_button, view.original_fallback_button):
+        assert legacy.winfo_ismapped() and legacy.cget("state") == "disabled"
+        assert "Restarting" in legacy.cget("text")
+
+    view.room_actions.running = None
+    view.recovery.begin_restart()
+    view.update_light_buttons()
+    view.root.update_idletasks()
+    assert view.connection_text.get() == "Check needed"
+    blinds = view.system_blind_status_label
+    assert blinds.winfo_ismapped() and blinds.winfo_reqwidth() <= blinds.winfo_width()
+    for legacy in (view.legacy_button, view.original_fallback_button):
+        assert legacy.cget("state") == "disabled" and "Check connection" in " ".join(legacy.cget("text").split())
+        assert legacy.winfo_reqwidth() <= legacy.winfo_width()
 
 
 @pytest.mark.parametrize("origin", ["home", "system"])

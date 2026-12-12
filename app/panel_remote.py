@@ -112,6 +112,10 @@ def execute(panel, request):
         panel.activity()
         return {"ok": True, "code": 202,
                 "detail": "Checking advertised room services. No sensor data is queried."}
+    if action in ("legacy", "original_fallback"):
+        blocker = getattr(panel, "legacy_entry_blocker", lambda: None)()
+        if blocker:
+            raise RuntimeError(blocker)
     if state["busy"]:
         raise RuntimeError(
             "The panel is busy. Wait for the current touch or command to finish."

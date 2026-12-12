@@ -221,6 +221,28 @@ def status():
     say(result="status", **result)
 
 
+def start_light_service(pane, previous_pid):
+    deadline = time.time() + 10  # the stopped service may take a moment to leave the pane
+    while True:
+        current_pane, command = server_pane(None)
+        if current_pane == pane and command in ("bash", "-bash"):
+            break
+        if time.time() >= deadline:
+            raise RuntimeError("The light service window is busy")
+        time.sleep(0.5)
+    if server_pid() is not None:
+        raise RuntimeError("A light service is already running")
+    if run("tmux send-keys -t %s %s Enter" % (pane, quote(START)), 5)[0]:
+        raise RuntimeError("The light service could not be started")
+    deadline = time.time() + 40
+    while time.time() < deadline:
+        pid = server_pid()
+        if pid not in (None, -1, previous_pid):
+            return
+        time.sleep(1)
+    raise RuntimeError("The light service did not start")
+
+
 def restart_lights():
     os.makedirs(STATE) if not os.path.isdir(STATE) else None
     lock = open(os.path.join(STATE, "restart-lights.lock"), "a")
@@ -239,56 +261,85 @@ def restart_lights():
     pane, command = server_pane(pid)
     if not pane:
         return say(result="failed", detail="The light service window was not found. Ask the room host.")
+    try:
+        pdu = Pdu()
+        outlet_on = pdu.outlet_on(LIGHTS_OUTLET)
+    except Exception:
+        return say(result="failed", failed_phase="power preflight", outlet_state="unknown",
+                   detail="Could not read the lights outlet on the power strip. The light service was not stopped.")
     open(stamp, "a").close()
     os.utime(stamp, None)
 
-    say(step="stopping", detail="Stopping the light service.")
-    if pid:
-        os.kill(pid, 2)  # SIGINT: the service unregisters from ROS
-        deadline = time.time() + 15
-        while server_pid() and time.time() < deadline:
-            time.sleep(0.5)
-        if server_pid():
-            return say(result="failed", detail="The light service did not stop. Lights unchanged.")
+    phase = "stopping the light service"
+    try:
+        say(step="stopping", detail="Stopping the light service.")
+        if pid:
+            os.kill(pid, signal.SIGINT)  # the service unregisters from ROS
+            deadline = time.time() + 15
+            while server_pid() and time.time() < deadline:
+                time.sleep(0.5)
+            if server_pid():
+                raise RuntimeError("The light service did not stop")
 
-    missing = sorted(set(lights()) - set(answering()))
-    if missing:
-        say(step="power", detail="%d light(s) off the network. Turning the lights off and on; "
-                                 "the room goes dark for about a minute." % len(missing))
-        pdu = Pdu()
-        try:
+        phase = "checking which lights answer"
+        missing = sorted(set(lights()) - set(answering()))
+        if missing:
+            phase = "switching the lights outlet off"
+            say(step="power", detail="%d light(s) off the network. Turning the lights off and on; "
+                                     "the room goes dark for about a minute." % len(missing))
             pdu.switch(LIGHTS_OUTLET, False)
-            if not pdu.wait(LIGHTS_OUTLET, False):
+            outlet_on = not pdu.wait(LIGHTS_OUTLET, False)
+            if outlet_on:
                 raise RuntimeError("Lights outlet did not switch off")
             time.sleep(8)
-        finally:
-            pdu.switch(LIGHTS_OUTLET, True)  # never leave the room dark
-        if not pdu.wait(LIGHTS_OUTLET, True):
-            return say(result="failed", detail="The lights outlet did not switch back on. Ask the room host now.")
-        deadline = time.time() + 180
-        while time.time() < deadline and len(answering()) < 10:
-            time.sleep(5)
+            phase = "switching the lights outlet back on"
+            pdu.switch(LIGHTS_OUTLET, True)
+            outlet_on = pdu.wait(LIGHTS_OUTLET, True)
+            if not outlet_on:
+                raise RuntimeError("The lights outlet did not switch back on")
+            phase = "waiting for lights to answer"
+            deadline = time.time() + 180
+            while time.time() < deadline and len(answering()) < 10:
+                time.sleep(5)
 
-    up = answering()
-    if len(up) < 10:
-        say(step="partial", detail="%d of 10 lights answer after restart." % len(up))
-    deadline = time.time() + 10  # the stopped service may take a moment to leave the pane
-    while time.time() < deadline and server_pane(None)[1] not in ("bash", "-bash"):
-        time.sleep(0.5)
-    if server_pane(None)[1] not in ("bash", "-bash"):
-        return say(result="failed", detail="The light service window is busy. Ask the room host.")
-    say(step="starting", detail="Starting the light service.")
-    run("tmux send-keys -t %s %s Enter" % (pane, quote(START)), 5)
-    deadline = time.time() + 40
-    while time.time() < deadline and server_pid() in (None, pid):
-        time.sleep(1)
-    if server_pid() in (None, -1, pid):
-        return say(result="failed", detail="The light service did not start. Ask the room host.")
-    say(step="checking", detail="Reading all lights twice.")
-    deadline, passes = time.time() + 45, None  # a new service first connects to every light
-    while time.time() < deadline and not passes:
-        time.sleep(3)
-        passes = readings()
+        up = answering()
+        if len(up) < 10:
+            say(step="partial", detail="%d of 10 lights answer after restart." % len(up))
+        phase = "starting the light service"
+        say(step="starting", detail="Starting the light service.")
+        start_light_service(pane, pid)
+        phase = "reading the lights"
+        say(step="checking", detail="Reading all lights twice.")
+        deadline, passes = time.time() + 45, None  # a new service first connects to every light
+        while time.time() < deadline and not passes:
+            time.sleep(3)
+            passes = readings()
+    except Exception:
+        try:
+            pdu.switch(LIGHTS_OUTLET, True)
+        except Exception:
+            pass  # a lost switch reply can still mean power was restored
+        power_confirmed = False
+        try:
+            outlet_on = pdu.wait(LIGHTS_OUTLET, True)
+            power_confirmed = outlet_on
+        except Exception:
+            pass  # keep the last verified state, but require a fresh read before starting
+        service_running = False
+        if power_confirmed:
+            try:
+                if server_pid() is None:
+                    start_light_service(pane, pid)
+                service_running = server_pid() not in (None, -1)
+            except Exception:
+                pass
+        outlet_state = "on" if outlet_on else "off"
+        return say(result="failed", failed_phase=phase, outlet_state=outlet_state,
+                   service_running=service_running,
+                   detail="Restart failed while %s. Last verified lights outlet state: %s. %s" %
+                   (phase, outlet_state, "The light service is running." if service_running else
+                    "The light service could not be confirmed. Ask the room host."))
+
     if len(up) == 10 and passes and passes[0] == passes[1]:
         return say(result="done", lights_answering=10, power_cycled=bool(missing),
                    detail="Lights restarted; all 10 answer.")
@@ -307,8 +358,8 @@ def main():
         return 2
     try:
         VERBS[verb]()
-    except Exception as error:  # always end with one result line
-        say(result="failed", detail=str(error)[:200] or "Room action failed.")
+    except Exception:  # exception text can contain power strip credentials
+        say(result="failed", detail="Room action failed. Ask the room host.")
         return 1
     return 0
 

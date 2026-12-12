@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -116,18 +117,114 @@ def test_a_hung_action_is_stopped_at_its_deadline(key, monkeypatch):
     assert actions.status is None
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="the room script uses fcntl")
-@pytest.mark.parametrize("verb", ["", "bash", "status; reboot", "restart-lights --force"])
-def test_room_script_refuses_anything_but_its_fixed_verbs(verb, monkeypatch, capsys):
+@pytest.fixture
+def room_script(monkeypatch):
     import importlib.util, os
+    if sys.platform == "win32":
+        monkeypatch.setitem(sys.modules, "fcntl", SimpleNamespace(
+            LOCK_EX=1, LOCK_NB=2, flock=lambda *unused: None))
     path = os.path.join(os.path.dirname(__file__), "..", "room", "room_action.py")
     spec = importlib.util.spec_from_file_location("room_action", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the room script uses SIGHUP")
+@pytest.mark.parametrize("verb", ["", "bash", "status; reboot", "restart-lights --force"])
+def test_room_script_refuses_anything_but_its_fixed_verbs(verb, room_script, monkeypatch, capsys):
     monkeypatch.setenv("SSH_ORIGINAL_COMMAND", verb)
     monkeypatch.setattr(sys, "argv", ["room_action.py"])
-    assert module.main() == 2
+    assert room_script.main() == 2
     assert json.loads(capsys.readouterr().out)["result"] == "refused"
+
+
+@pytest.fixture
+def room_service(room_script, tmp_path, monkeypatch):
+    script = room_script
+    script.STATE = str(tmp_path)
+    service = SimpleNamespace(pid=101, events=[], now=0)
+    script.programme_running = lambda: False
+    script.server_pid = lambda: service.pid
+    script.server_pane = lambda pid: ("%2", "python" if service.pid else "bash")
+    script.lights = lambda: list(range(10))
+    script.answering = lambda: list(range(9))
+    script.time = SimpleNamespace(time=lambda: service.now,
+                                  sleep=lambda seconds: setattr(service, "now", service.now + seconds))
+
+    def kill(pid, sig):
+        service.events.append(("kill", pid, sig))
+        service.pid = None
+
+    def run(command, timeout):
+        assert command.startswith("tmux send-keys -t %2 ")
+        service.events.append("start")
+        service.pid = 102
+        return 0, ""
+
+    monkeypatch.setattr(script.os, "kill", kill)
+    script.run = run
+    return service
+
+
+@pytest.mark.parametrize("failed_at", ["client", "read"])
+def test_restart_refuses_to_stop_service_without_a_pdu_read(room_script, room_service, failed_at, capsys):
+    def read(outlet):
+        room_service.events.append(("read", outlet))
+        raise RuntimeError("sensitive community value")
+
+    def client():
+        room_service.events.append("client")
+        if failed_at == "client":
+            raise RuntimeError("sensitive community value")
+        return SimpleNamespace(outlet_on=read)
+
+    room_script.Pdu = client
+    room_script.restart_lights()
+    output = capsys.readouterr().out
+    result = json.loads(output)
+    assert "sensitive community value" not in output
+    assert result["result"] == "failed" and result["failed_phase"] == "power preflight"
+    assert result["outlet_state"] == "unknown" and "was not stopped" in result["detail"]
+    assert room_service.events == (["client"] if failed_at == "client" else ["client", ("read", 2)])
+    assert room_service.pid == 101
+
+
+@pytest.mark.parametrize("power_verified", [True, False])
+def test_restart_failure_recovers_power_before_starting_the_service(room_script, room_service, power_verified, capsys):
+    script, service = room_script, room_service
+
+    class Pdu:
+        on = True
+        tries = 0
+
+        def outlet_on(self, outlet):
+            service.events.append(("read", outlet))
+            if self.tries > 1 and not power_verified:
+                raise RuntimeError("sensitive community value")
+            return self.on
+
+        def switch(self, outlet, on):
+            service.events.append(("switch", outlet, on))
+            self.on = on
+            if on:
+                self.tries += 1
+                raise RuntimeError("sensitive community value")  # the set reply was lost
+
+        wait = script.Pdu.wait
+
+    script.Pdu = Pdu
+    script.restart_lights()
+    output = capsys.readouterr().out
+    result = json.loads(output.splitlines()[-1])
+    assert "sensitive community value" not in output
+    assert result["result"] == "failed" and result["failed_phase"] == "switching the lights outlet back on"
+    assert result["outlet_state"] == ("on" if power_verified else "off")
+    assert result["service_running"] is power_verified
+    assert service.events == [
+        ("read", 2), ("kill", 101, script.signal.SIGINT), ("switch", 2, False),
+        ("read", 2), ("switch", 2, True), ("switch", 2, True), ("read", 2),
+    ] + (["start"] if power_verified else [])
 
 
 def test_unreachable_room_computer_backs_off_and_says_so(key):

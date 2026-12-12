@@ -24,7 +24,7 @@ class LightingRecovery:
         self.saves = None
         self.settled = threading.Event()
         self.settled.set()
-        self.state = {"version": 1, "status": "normal", "revision": 0,
+        self.state = {"version": 1, "status": "normal", "revision": 0, "restart_pending": False,
                       "reason": "", "updated_at": clock()}
         if self.path is None:
             return
@@ -41,6 +41,7 @@ class LightingRecovery:
                 if value.get("status") in ("releasing", "reserved", "recovering"):
                     # Retired experiment handoff: someone else may have changed the lights.
                     value.update(status="uncertain", reason="An earlier experiment handoff did not finish.")
+                value.setdefault("restart_pending", False)
             if len(raw) > 8192 or not self._valid(value):
                 raise ValueError("Invalid lighting recovery state")
             self.state = value
@@ -59,6 +60,10 @@ class LightingRecovery:
     def pending(self):
         return not self.settled.is_set()
 
+    @property
+    def restart_pending(self):
+        return self.state["restart_pending"]
+
     def _write_saves(self):
         # FIFO: never coalesce away an unresolved-write or ownership checkpoint.
         while True:
@@ -76,10 +81,12 @@ class LightingRecovery:
 
     @classmethod
     def _valid(cls, value):
-        keys = {"version", "status", "revision", "reason", "updated_at"}
+        keys = {"version", "status", "revision", "reason", "updated_at", "restart_pending"}
         if not isinstance(value, dict) or set(value) != keys:
             return False
         if type(value["version"]) is not int or value["version"] != 1:
+            return False
+        if type(value["restart_pending"]) is not bool:
             return False
         if value["status"] not in cls.STATUSES or type(value["revision"]) is not int or value["revision"] < 0:
             return False
@@ -144,7 +151,7 @@ class LightingRecovery:
     def begin_write(self, request_id, returning=False):
         if self.error:
             raise RuntimeError("Lighting recovery storage needs staff attention")
-        if self.state["status"] != "normal" and not returning:
+        if (self.state["status"] != "normal" or self.restart_pending) and not returning:
             raise RuntimeError("Lighting ownership or an earlier command is unresolved")
         if getattr(self, "request_id", None):
             raise RuntimeError("A lighting command is already pending")
@@ -159,7 +166,7 @@ class LightingRecovery:
         if request_id != getattr(self, "request_id", None):
             raise ValueError("Lighting command result does not match")
         if self.returning:
-            self._save(status="normal", reason="")
+            self._save(status="normal", reason="", restart_pending=False)
         self.request_id = None
 
     def mark_uncertain(self, reason):
@@ -167,16 +174,23 @@ class LightingRecovery:
         self._save(status="uncertain", reason=self._text(reason, 240, "recovery reason"))
 
     def enter_legacy(self):
-        if self.state["status"] not in ("normal", "uncertain") or getattr(self, "request_id", None):
+        if (self.restart_pending or self.state["status"] not in ("normal", "uncertain")
+                or getattr(self, "request_id", None)):
             raise RuntimeError("Lighting ownership must be resolved before opening Legacy")
         self._save(status="legacy")
+
+    def begin_restart(self):
+        self._save(restart_pending=True)
+
+    def finish_restart_check(self):
+        self._save(restart_pending=False)
 
     def ready(self, stable=False):
         if stable is not True or self.state["status"] != "normal":
             raise RuntimeError("A bounded lighting connection check is required")
 
     def public(self):
-        status = "uncertain" if self.error else self.state["status"]
+        status = "uncertain" if self.error or self.restart_pending else self.state["status"]
         if self.pending and not self.error:
             status = "writing"
         elif getattr(self, "request_id", None):

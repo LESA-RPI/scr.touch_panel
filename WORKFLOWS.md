@@ -115,11 +115,14 @@ current owner and private receipts if the connection remains unavailable.
 
 If the panel says a light is not answering (for example "light 2,0"), the other
 lights keep working. On the touch panel, open **Settings → System** and tap
-**Restart lights** in the **Room** column. Read the explanation and tap again
-within 10 seconds to confirm. This action is panel-only so someone in the room
-can see the lights. It restarts the room light service and, if a light is off the
-network, first cycles the ceiling lights through the power strip (dark for about a minute), then
-puts the last confirmed setting back after checking the lights. If the light
+**Restart lights** in the **Room** column. Read the blackout warning and choose
+**Restart lights** in the confirmation dialog. If a light is off the network,
+the ceiling lights go dark for about a minute while the power strip cycles.
+Lighting, blinds, Legacy and another restart stay blocked until Check connection
+succeeds. The panel checks automatically after the restart reports success or
+partial success. If it reports an error or the panel restarts, press **Check
+connection**. An automatic check can restore the last confirmed on setting
+if the panel has accepted no newer light command. If the light
 still does not answer, check its power and network cable. Room health shows rows
 for the room services, lights answering, the light service, Sun/Circ and TV
 display, room computer memory and the power strip.

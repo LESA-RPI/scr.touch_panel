@@ -37,8 +37,8 @@ class PanelGuidance:
         state = self.label(row, size=21)
         state.config(textvariable=self.connection_text)
         state.pack(side="left")
-        self.system_blind_status_label = self.label(row, size=14, muted=True)
-        self.system_blind_status_label.pack(side="right")
+        self.system_blind_status_label = self.label(room, size=14, muted=True)
+        self.system_blind_status_label.pack(anchor="w", pady=(4, 0))
         self.update_blind_buttons()
         self.recovery_contents(room)
         health = tk.Frame(room, bg=self.bg)
@@ -54,7 +54,6 @@ class PanelGuidance:
         self.diagnostics_rows_key = None
         self.diagnostics_message = self.label(room, size=14, muted=True)
         self.wrap_label(self.diagnostics_message).pack(fill="x", pady=(4, 0))
-        self.services_label = self.label(room, size=13, muted=True)
         # This panel: its own health, power and the Legacy fallback.
         self.health_details = self.label(panel, size=15)
         self.wrap_label(self.health_details).pack(fill="x", pady=(0, 6))
@@ -225,14 +224,15 @@ class PanelGuidance:
 
     def check_room_diagnostics(self):
         self.refresh_status()
-        self.room_actions.start("status")
+        if not self.restart_in_progress():
+            self.room_actions.start("status")
+        self.update_recovery_view()
         self.update_room_diagnostics()
 
     def update_room_diagnostics(self):
         data = self.room_diagnostics()
         detail = "Checking now." if data["checking"] else "" if data["state"] != "unavailable" else data["detail"]
         actions = self.room_actions
-        armed = getattr(self, "restart_armed_at", None)
         if actions.running == "restart-lights":
             detail = "Restarting lights: " + (actions.progress or "working on the room computer.")
         elif actions.result and actions.result.get("verb") == "restart-lights":
