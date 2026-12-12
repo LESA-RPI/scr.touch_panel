@@ -474,7 +474,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             and worker is not None and worker.poll() is None and not worker.stdin.closed
             and (recovery is None or recovery.state["status"] == "normal")
             and not self.ownership_blocked() and not self.power_busy()
-            and getattr(self, "mode", None) not in ("original", "black")
+            and getattr(self, "mode", None) != "original"
             and not any(getattr(self, name, None) for name in (
                 "pending", "queued_intent", "release_target", "closing", "closed",
                 "legacy_stopping_at", "press_active",
@@ -1223,7 +1223,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             and getattr(self, "worker_ready", False)
             and self.worker and self.worker.poll() is None
             and not self.pending and not self.release_target and not self.closing
-            and self.mode not in ("original", "black")
+            and self.mode != "original"
             and not self.ownership_blocked()
             and self.light_state != "disconnected"
             and (self.light_state != "failed" or not self.light_changes_requested)
@@ -1392,7 +1392,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
 
     def apply(self, action, immediate=False, **arguments):
         if (
-            self.mode in ("original", "black")
+            self.mode == "original"
             or self.ownership_blocked()
             or self.light_state not in ("ready", "applying")
             or self.release_target
@@ -1452,7 +1452,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         if (
             not intent
             or intent[2] != self.view_generation
-            or self.mode in ("original", "black")
+            or self.mode == "original"
             or self.light_state != "ready"
             or self.ownership_blocked()
             or self.release_target
@@ -1696,12 +1696,11 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                 power.execute()
         set_changed(self.power_text, self.power_snapshot()["message"])
         state = self.power_snapshot()
-        if (
-            power.busy
-            or power.phase == "failed"
-            or (self.mode == "health" and self.advanced_page == "system")
-        ):
+        if power.busy or power.phase == "failed":
             set_changed(self.status_text, state["message"])
+        elif self.mode == "health" and self.advanced_page == "system":
+            # Footer speaks only when power actions are unavailable, and says why.
+            set_changed(self.status_text, "" if state["available"] else state["message"])
         for button, operation in getattr(self, "power_buttons", []):
             if button.winfo_exists():
                 style = (

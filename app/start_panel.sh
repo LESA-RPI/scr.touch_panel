@@ -79,7 +79,7 @@ fi
 if test -n "${SCR_ROOM_ACTION_HOST:-}"; then
     set -- "$@" --room-action-host "$SCR_ROOM_ACTION_HOST"
 fi
-export SCR_ROOM_NETWORK_NAME SCR_ROOM_NETWORK_PASSWORD
+export SCR_ROOM_NETWORK_NAME SCR_ROOM_NETWORK_PASSWORD SCR_PANEL_POWER_WARNINGS
 exec "$panel_python" -B "$app_dir/scr_touch_panel.py" \
     --keep-switcher --start-mode "$start_mode" --live-lights --theme auto --duration 0 \
     --adapter-python "$adapter_python" \

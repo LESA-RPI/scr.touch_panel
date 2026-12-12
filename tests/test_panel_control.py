@@ -297,7 +297,7 @@ def test_remote_lighting_uses_current_owner_without_changing_beta_page(remote_ow
 
 
 @pytest.mark.parametrize("field,value", [
-    ("mode", "original"), ("mode", "black"),
+    ("mode", "original"),  # a blank screen does not block the website
     ("pending", {"request_id":"pending"}), ("queued_intent", {"action":"on"}),
     ("release_target", "original"), ("closing", "exit"), ("press_active", True),
     ("light_state", "failed"), ("light_state", "connecting"),
@@ -367,3 +367,10 @@ def test_remote_power_permits_only_reboot(remote_owner):
     assert not remote_owner.calls
     assert execute(remote_owner, envelope("power", {"operation": "reboot", "confirmed": True}))["ok"]
     assert remote_owner.calls == ["reboot"]
+
+
+def test_blank_screen_leaves_website_lighting_available(remote_owner):
+    remote_owner.mode = "black"
+    assert snapshot(remote_owner)["can_control"] is True
+    execute(remote_owner, envelope("on"))
+    assert remote_owner.calls and remote_owner.mode == "black"  # the screen stays blank

@@ -20,7 +20,7 @@ def snapshot(panel):
         and panel.light_state == "ready"
         and not getattr(panel, "ownership_blocked", lambda: False)()
         and not busy
-        and panel.mode not in ("original", "black")
+        and panel.mode != "original"
     )
     return {
         "version": 1,

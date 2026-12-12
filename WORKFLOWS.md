@@ -135,6 +135,9 @@ Setting up room actions (done 2026-12-11): copy `room/room_action.py` to
 /home/<user>/scr-panel-room/room_action.py",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty`;
 set `SCR_ROOM_ACTION_HOST=<user>@<room computer>` in the panel's deployment.env.
 Test with `ssh -i ~/.ssh/scr_room_action <user>@<room computer> status`.
+
+`SCR_PANEL_POWER_WARNINGS=0` in deployment.env stops the panel reporting the Pi's
+supply voltage (it shows "Not monitored"); use it only when a known dip is accepted.
 Remove access by deleting that one authorized_keys line. Found on 2026-12-11: light 2,0 dropped off the network; before this change the panel then refused every
 light change and Check connection could not clear it. The same pattern appears
 on 26 and 31 Oct and 5 Nov.

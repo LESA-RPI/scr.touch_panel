@@ -119,6 +119,11 @@ def health():
             result["uptime"] = float(stream.read().split()[0]) / 86400
     except (IOError, OSError, KeyError, ValueError) as error:
         result["error"] = str(error)
+    # SCR_PANEL_POWER_WARNINGS=0 (deployment.env) hides supply-voltage warnings
+    # on a Pi whose known supply dips are accepted.
+    if os.environ.get("SCR_PANEL_POWER_WARNINGS", "1") == "0":
+        result["power"] = "Not monitored"
+        return result
     try:
         reply = (
             subprocess.check_output(["timeout", "2", "vcgencmd", "get_throttled"])
