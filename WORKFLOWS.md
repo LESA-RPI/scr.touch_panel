@@ -147,6 +147,7 @@ retry an uncertain setter to clear a block without the researcher's yes. Record 
 
 Blank screen displays black pixels. A stationary two-second press returns to the
 previous view; movement beyond 40 pixels cancels. The backlight remains powered.
+The website keeps controlling the lights while the panel screen is blank.
 Use qualified display-power control for experiments needing complete darkness.
 
 ## Appearance and weather
