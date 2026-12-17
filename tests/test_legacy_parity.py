@@ -102,8 +102,18 @@ def test_stop_is_available_without_baseline_and_qualifies_static_controls():
     assert result["programme"] is None and not result["manual_blocked"]
     assert not result["programme_confirmed"] and lights.baseline == room.state
     lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})
-    assert programmes.requests == ["stop both", "stop both"]
+    assert programmes.requests == ["stop both"]  # already stopped: no second round trip
     assert len(room.writes) == 1
+
+
+def test_everyday_commands_stop_programmes_only_once_per_helper():
+    room, programmes = Devices(), Programmes()
+    lights = owner(room, programmes=programmes)
+    lights.acquire()
+    for name in ("Sat", "Dul", "Fid"):
+        lights.apply("channels", {"values": list(adapter.PRESETS[name])})
+    assert programmes.requests == ["stop both"]
+    assert len(room.writes) == 3
 
 
 def test_manual_command_stops_original_programme_and_rebases_after_quiescence():
@@ -119,7 +129,7 @@ def test_manual_command_stops_original_programme_and_rebases_after_quiescence():
 
 
 @pytest.mark.parametrize("action", ["channels", "gradient", "cct"])
-def test_fresh_helper_stops_programmes_before_every_manual_selection(action):
+def test_fresh_helper_stops_programmes_before_its_first_manual_selection(action):
     room, programmes = Devices(), Programmes()
     original_call = room.call
 
@@ -142,7 +152,8 @@ def test_fresh_helper_stops_programmes_before_every_manual_selection(action):
             lights.apply_gradient()
         else:
             lights.apply(action, arguments)
-    assert programmes.requests == ["stop both", "stop both"]
+    # Once stopped, a later start goes through this helper, which re-arms the stop.
+    assert programmes.requests == ["stop both"]
 
 
 def test_moving_readback_after_stop_blocks_manual_write_and_automatic_retry():

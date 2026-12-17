@@ -157,7 +157,14 @@ class PanelViews:
                         24,
                     ),
                 )
-        key = self.lighting_tab if self.advanced_page == "lighting" else None
+        # Every page is built once and kept; a preference change rebuilds it, so the
+        # selectors never show an old value (the website can change them too).
+        key = (self.lighting_tab if self.advanced_page == "lighting"
+               else None if getattr(self, "support_open", False)  # help topics rebuild
+               else (self.advanced_page, self.preference_signature()))
+        for stale in [k for k in self.detail_cache
+                      if isinstance(k, tuple) and k[0] == self.advanced_page and k != key]:
+            self.detail_cache.pop(stale)[0].destroy()
         if key is not None and key == old_key:
             self.detail_cache.pop(key, None)
             self.refresh_page()

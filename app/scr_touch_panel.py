@@ -2032,6 +2032,11 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             self.set_theme()
             self.render()
 
+    def preference_signature(self):
+        return (self.theme_choice, self.clock_24, self.temperature_unit, self.idle_timeout,
+                self.blinds_display, getattr(self, "blinds_enabled", False), self.help_on,
+                self.args.light_at, self.args.dark_at, getattr(self, "blinds_connected", False))
+
     def preference_summary(self):
         error = (
             self.preferences.error if self.preferences else None

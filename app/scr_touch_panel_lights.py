@@ -189,6 +189,9 @@ class Lights(object):
         self.changed = self.failed = self.status_offline = False
         self.programmes, self.sleep = programmes, sleep
         self.programme = None
+        # Sun/Circ may be running only when this helper started one or before its
+        # first stop (a fresh helper cannot know). Otherwise skip the stop round trip.
+        self.programmes_quiet = False
         self.blinds_connected, self.blinds_failed = blinds_connected, False
         self.gradient_connected = gradient_connected
         # Lights that answered the last read with nothing, and the light being
@@ -393,6 +396,7 @@ class Lights(object):
                              if self.status_offline else
                              "Programme stop accepted but lights are still changing")
         self.programme = None
+        self.programmes_quiet = True
         if self.baseline is None:
             self.baseline = state
             self.baseline_name = None
@@ -411,6 +415,7 @@ class Lights(object):
                 self.can_write()
                 self.changed = True
                 self.current = None
+                self.programmes_quiet = False
                 self.programmes.start(name)
                 self.programme = name
             result = {
@@ -468,7 +473,7 @@ class Lights(object):
         if self.observe_only:
             raise ValueError("Connection checks are read-only")
         # A helper restart cannot know whether Sun/Circ is still running.
-        if self.programmes:
+        if self.programmes and not self.programmes_quiet:
             self.stop_programmes()
         elif not self.keep_settings and self.read() != self.current:
             raise ValueError("Another controller changed the lights; trial ownership lost")
