@@ -160,11 +160,14 @@ class ReceiptJournal(object):
             os.rename(self.path, self.path + ".1")
             self.stream = self.open()
             sync_directory(os.path.dirname(os.path.abspath(self.path)))
+        # flush() survives a helper crash; fsync costs ~1 s per call on the panel's
+        # SD card, so it runs once at close, not on every command.
         self.stream.write(line)
         self.stream.flush()
-        os.fsync(self.stream.fileno())
 
     def close(self):
+        self.stream.flush()
+        os.fsync(self.stream.fileno())
         self.stream.close()
 
 
