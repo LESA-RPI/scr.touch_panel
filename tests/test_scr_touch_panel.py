@@ -308,7 +308,7 @@ def test_latest_touch_intent_is_copied_serialized_and_cancelled_before_release(
     state.pending = state.release_target = state.closing = None
     state.queued_intent = state.intent_timer = state.slider_drag = None
     state.view_generation = 0
-    state.status_text = state.light_text = SimpleNamespace(set=lambda value: None)
+    state.status_text = SimpleNamespace(set=lambda value: None)
     sent = []
 
     def request(action, args):
@@ -331,11 +331,8 @@ def test_latest_touch_intent_is_copied_serialized_and_cancelled_before_release(
     state.dispatch_intent()
     assert sent[-1] == ("cct", {"cct": 5000, "intensity": 1050})
     state.confirmed_light = "Fid scene"
-    feedback = []
-    state.light_text = SimpleNamespace(set=feedback.append)
     state.apply("cct", cct=4500, intensity=1000)
-    assert "Selected: 4500 K input / level 1000" in feedback[-1]
-    assert "Last confirmed drive: Fid scene" in feedback[-1]
+    assert "Selected: 4500 K input / level 1000" in state.light_message
     # A new selection does not overwrite the previous successful readback.
     assert state.confirmed_light == "Fid scene"
     assert (
@@ -380,13 +377,13 @@ def test_button_intents_dispatch_without_slider_delay_but_stay_serialized():
     state.pending = state.release_target = state.closing = None
     state.queued_intent = state.intent_timer = state.slider_drag = None
     state.view_generation = 0
-    cancelled, sent, feedback = [], [], []
+    cancelled, sent = [], []
 
     def delayed(*args):
         raise AssertionError("Discrete button must not wait for slider debounce")
 
     state.root = SimpleNamespace(after=delayed, after_cancel=cancelled.append)
-    state.status_text = state.light_text = SimpleNamespace(set=feedback.append)
+    state.status_text = SimpleNamespace(set=lambda value: None)
     state.update_light_buttons = lambda: None
 
     def request(action, arguments):
@@ -404,7 +401,7 @@ def test_button_intents_dispatch_without_slider_delay_but_stay_serialized():
     assert len(sent) == 1 and state.queued_intent is None
     state.apply("channels", immediate=True, values=[0] * 8)
     assert len(sent) == 1 and state.queued_intent[0] == "channels"
-    assert any("waiting for current request" in text for text in feedback)
+    assert "waiting for current request" in state.light_message
     state.pending, state.light_state = None, "ready"
     state.dispatch_intent()
     assert sent[-1] == ("channels", {"values": [0] * 8})
@@ -416,15 +413,6 @@ def test_button_intents_dispatch_without_slider_delay_but_stay_serialized():
     state.pending, state.light_state = None, "failed"
     state.apply("cct", immediate=True, cct=3500, intensity=1000)
     assert len(sent) == 2
-
-
-def test_unchanged_display_variables_do_not_schedule_another_redraw():
-    updates = []
-    variable = SimpleNamespace(get=lambda: "12:34", set=updates.append)
-    panel.set_changed(variable, "12:34")
-    assert not updates
-    panel.set_changed(variable, "12:35")
-    assert updates == ["12:35"]
 
 
 def test_slow_resource_read_never_holds_navigation_or_starts_a_second_query(
@@ -496,7 +484,7 @@ def test_slow_adapter_initialization_sends_fresh_request_once_and_honors_exit(
         state.pending = state.release_target = state.closing = None
         state.closed, state.keep_switcher, state.mode = False, False, "room"
         state.status_worker, state.trial_deadline = None, 1.0
-        state.status_text = state.light_text = SimpleNamespace(set=lambda value: None)
+        state.status_text = SimpleNamespace(set=lambda value: None)
         state.emit = lambda *args, **kwargs: None
         state.cancel_intent = state.poll_status = state.update_light_buttons = (
             lambda: None
@@ -551,8 +539,7 @@ def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch
     ) = lambda: None
     state.emit = lambda *args, **kwargs: None
     state.root = SimpleNamespace(after=lambda *args: None)
-    shown = []
-    state.light_text = SimpleNamespace(set=shown.append)
+    feedback = capture_lighting_feedback(state)
     status = []
     state.status_text = SimpleNamespace(set=status.append)
     monkeypatch.setattr(panel.select, "select", lambda *args: ([], [], []))
@@ -571,7 +558,7 @@ def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch
     assert state.confirmed_intent == ("cct", {"cct": 3500, "intensity": 1000})
     assert (
         state.pending is None
-        and "Last confirmed drive: 3500 K input / level 1000" in shown[-1]
+        and "3500 K · level 1000" in feedback["feedback_detail"]
     )
     assert status[-1] == ""
     confirmed_at = state.confirmed_at
@@ -593,9 +580,8 @@ def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch
         state.light_state == "failed"
         and state.confirmed_light == "3500 K input / level 1000"
     )
-    assert state.confirmed_at == confirmed_at and "1 min ago" in shown[-1]
+    assert state.confirmed_at == confirmed_at and "1 min ago" in feedback["feedback_detail"]
     assert raw[-1]["detail"] == failure["detail"]
-    assert len(shown[-1]) < 150 and "could not be confirmed" in shown[-1]
     assert "could not be confirmed" in status[-1]
 
 
@@ -690,7 +676,7 @@ def test_idle_guards_and_wake_do_not_dispatch_a_touch(monkeypatch):
         assert not state.idle_eligible()
     state.light_state, state.idle_timeout = "ready", 0
     assert not state.idle_eligible()
-    state.idle_timeout, state.last_touch, state.section = 300, 0, "channels"
+    state.idle_timeout, state.last_touch = 300, 0
     state.idle_active = False
     shown, restored, deferred = [], [], []
     def show(mode):
@@ -698,7 +684,6 @@ def test_idle_guards_and_wake_do_not_dispatch_a_touch(monkeypatch):
         state.mode, state.idle_active = mode, mode == "visitor"
 
     state.show = show
-    state.channel_view = lambda: restored.append("channels")
     state.status_text = SimpleNamespace(set=lambda value: None)
     state.root = SimpleNamespace(focus_set=lambda: None, after_idle=deferred.append)
     monkeypatch.setattr(panel, "monotonic", lambda: 299)
@@ -730,7 +715,7 @@ def capture_lighting_feedback(state):
     values = {}
     state.args = SimpleNamespace(live_lights=False)
     state.light_message, state.confirmed_at = "Settings confirmed.", 0
-    for name in ("light_text", "feedback_message", "feedback_detail"):
+    for name in ("feedback_message", "feedback_detail"):
         setattr(state, name, SimpleNamespace(
             get=lambda name=name: values.get(name, ""),
             set=lambda value, name=name: values.__setitem__(name, value),
@@ -752,8 +737,6 @@ def test_untimed_feedback_does_not_claim_confirmed_lighting(recent, expected):
     state.refresh_confirmation_age()
     assert feedback["feedback_detail"] == expected
     assert feedback["feedback_message"] == state.light_message
-    # Keep the existing Classic detail contract separate from the modern strip.
-    assert "Last confirmed drive: " + recent in feedback["light_text"]
 
 
 @pytest.mark.parametrize("queued,pending,light_state,blocked,message,expected", [
@@ -914,18 +897,11 @@ def test_home_power_highlight_uses_confirmed_readback_and_clears_during_changes(
     assert all(button.options["bg"] == "neutral" for button in buttons)
 
 
-def test_scene_confirmation_uses_exact_words_and_keeps_action_labels_neutral(monkeypatch):
+def test_scene_confirmation_uses_exact_words(monkeypatch):
     state = panel.Panel.__new__(panel.Panel)
     monkeypatch.setattr(panel, "monotonic", lambda: 60)
     state.light_state = "ready"
     state.pending = state.queued_intent = state.release_target = state.closing = None
-    state.control, state.ink, state.border = "neutral", "ink", "border"
-    buttons = []
-    for name in ("Fid", "Sat", "Dul"):
-        button = SimpleNamespace(winfo_exists=lambda: True)
-        button.config = lambda button=button, **kw: setattr(button, "options", kw)
-        buttons.append((button, name))
-    state.scene_buttons = buttons
     feedback = capture_lighting_feedback(state)
     for name, preset in adapter.PRESETS.items():
         assert panel.confirmed_scene({"state": "ready", "baseline": name}) == name
@@ -935,8 +911,6 @@ def test_scene_confirmation_uses_exact_words_and_keeps_action_labels_neutral(mon
         state.confirmed_light = name + " scene"
         state.refresh_confirmation_age()
         assert feedback["feedback_detail"] == "Last confirmed: %s scene · 1 min ago" % name
-        assert [button.options["text"] for button, label in buttons] == ["Fid", "Sat", "Dul"]
-        assert all(button.options["bg"] == "neutral" for button, label in buttons)
     custom = list(adapter.setter_words(adapter.PRESETS["Fid"]))
     custom[0] += 1  # Even a one-word difference is not the known scene.
     for reply in (
@@ -952,17 +926,6 @@ def test_scene_confirmation_uses_exact_words_and_keeps_action_labels_neutral(mon
         state.confirmed_light = "Custom eight-channel mix"
         state.refresh_confirmation_age()
         assert "Custom eight-channel mix" in feedback["feedback_detail"]
-        assert all(button.options["bg"] == "neutral" for button, name in buttons)
-    state.confirmed_scene = "Sat"
-    for field in ("pending", "queued_intent", "release_target", "closing"):
-        setattr(state, field, True)
-        state.refresh_confirmation_age()
-        assert feedback["feedback_detail"].startswith("Last confirmed:")
-        assert all(button.options["bg"] == "neutral" for button, name in buttons)
-        setattr(state, field, None)
-    state.light_state = "failed"
-    state.refresh_confirmation_age()
-    assert all(button.options["bg"] == "neutral" for button, name in buttons)
 
 
 def test_advanced_navigation_and_blank_return_preserve_tool_but_idle_opens_home():
@@ -1140,11 +1103,3 @@ def test_panel_loops_keep_running_after_one_unexpected_error(capsys):
     state.closed = True
     state.repeat(lambda: None, 1000)
     assert not scheduled
-
-
-def test_live_snapshot_leaves_guide_and_help_to_the_shared_export():
-    import inspect
-    import panel_remote
-
-    source = inspect.getsource(panel_remote.snapshot)
-    assert '"guide"' not in source and '"help"' not in source

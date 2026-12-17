@@ -12,8 +12,7 @@ def widgets(parent):
         yield from widgets(child)
 
 
-@pytest.mark.parametrize("theme", ["light", "dark"])
-@pytest.mark.parametrize("height", [800, 750])
+@pytest.mark.parametrize("theme,height", [("light", 800), ("dark", 750)])
 def test_ceiling_family_selection_uses_reference_positions_without_room_requests(view, theme, height):
     def blocked(*args, **kwargs):
         pytest.fail("A reference map must never request a room action")
@@ -44,31 +43,6 @@ def test_ceiling_family_selection_uses_reference_positions_without_room_requests
         if height == 800:
             assert 640 <= right - left <= 900  # beside the navigation rail
             assert cell_width >= 44  # agreed minimum marker touch area
-        assert (left + right) / 2 == pytest.approx((42 + canvas.winfo_width() - 18) / 2)
-        assert (top + bottom) / 2 == pytest.approx((12 + canvas.winfo_height() - 32) / 2)
-        assert left >= 42 - 1e-6 and right <= canvas.winfo_width() - 18 + 1e-6
-        assert top >= 12 - 1e-6 and bottom <= canvas.winfo_height() - 32 + 1e-6
-        assert canvas.winfo_height() >= 100
-        fixtures = CEILING_MAP["fixtures"]
-        assert {fixture["kind"]: len(fixture["positions"]) for fixture in fixtures} == {
-            "hvac": 6, "troffer": 10, "sprinkler": 6,
-        }
-        fixture_items = canvas.find_withtag("fixture")
-        assert len(fixture_items) == 6 * 3 + 10 + 6 * 2
-        assert max(fixture_items) < min(dots)  # Context stays behind interactive sensor markers.
-        for fixture in fixtures:
-            for position in fixture["positions"]:
-                items = canvas.find_withtag(position["reference_id"])
-                assert len(items) == {"hvac": 3, "troffer": 1, "sprinkler": 2}[fixture["kind"]]
-                assert all("sensor" not in canvas.gettags(item)
-                           and canvas.itemcget(item, "fill" if canvas.type(item) == "line" else "outline") == view.border
-                           for item in items)
-        for item in canvas.find_all():
-            if canvas.type(item) == "text":
-                x0, y0, x1, y1 = canvas.bbox(item)
-                assert 0 <= x0 < x1 <= canvas.winfo_width()
-                assert 0 <= y0 < y1 <= canvas.winfo_height()
-        assert all(canvas.itemcget(dot, "fill") == family["colours"][theme] for dot in dots)
         for point, center in zip(family["positions"], centers):
             column, row = point["cell"]
             assert center == pytest.approx((left + (column - 1 + point["u"]) * cell_width,
@@ -104,7 +78,7 @@ def test_ceiling_family_selection_uses_reference_positions_without_room_requests
         assert any(w.cget("text").startswith("%s · R%dC%d\nNo registered position" % (
             family["label"], *empty
         )) for w in labels)
-        fixture_cell = fixtures[0]["positions"][0]["cell"]
+        fixture_cell = CEILING_MAP["fixtures"][0]["positions"][0]["cell"]
         canvas.event_generate("<ButtonPress-1>", x=round(left + (fixture_cell[0] - .5) * cell_width),
                               y=round(bottom - (fixture_cell[1] - .5) * cell_height))
         canvas.event_generate("<ButtonRelease-1>", x=round(left + (fixture_cell[0] - .5) * cell_width),

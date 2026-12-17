@@ -168,6 +168,15 @@ def room_service(room_script, tmp_path, monkeypatch):
     return service
 
 
+def test_recent_restart_is_refused_before_contacting_hardware(room_script, tmp_path, capsys):
+    room_script.STATE = str(tmp_path)
+    (tmp_path / "restart-lights.last").touch()
+    room_script.programme_running = lambda: pytest.fail("Cooldown must precede room checks")
+    room_script.restart_lights()
+    reply = json.loads(capsys.readouterr().out)
+    assert reply["result"] == "refused" and "last 5 minutes" in reply["detail"]
+
+
 @pytest.mark.parametrize("failed_at", ["client", "read"])
 def test_restart_refuses_to_stop_service_without_a_pdu_read(room_script, room_service, failed_at, capsys):
     def read(outlet):

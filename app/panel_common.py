@@ -2,12 +2,10 @@
 
 from scr_touch_panel_lights import PRESETS
 from room_controls import BLIND_ACTIONS
-from design_tokens import THEMES
 import argparse
 import os
 from scr_touch_panel_lights import setter_words
 import subprocess
-import time
 
 FONT = "Cantarell"
 CHANNELS = ("Blue 1", "Blue 2", "Blue 3", "Lime", "Amber", "Orange", "Red 1", "Red 2")
@@ -21,7 +19,6 @@ CHANNEL_COLOURS = (
     "#ba6052",
     "#a84658",
 )
-ACCENT = THEMES["light"]["accent"]
 # Settings pages, in the website's order and wording; Lights is its own rail item.
 SETTINGS_PAGES = [
     ("Screen", "screen"),
@@ -34,12 +31,9 @@ ADVANCED_PAGES = [("Lights", "lighting")] + SETTINGS_PAGES
 # Only presentation references travel with retained pages. Controller state, intent
 # generations and preferences always belong to the live Panel, never a cached page.
 PAGE_REFERENCES = (
-    "classic_buttons",
-    "classic_sliders",
     "programme_buttons",
     "light_buttons",
     "home_power_buttons",
-    "scene_buttons",
     "blind_buttons",
     "blind_status_label",
     "system_blind_status_label",
@@ -52,7 +46,6 @@ PAGE_REFERENCES = (
     "weather_symbol_size",
     "weather_symbol_key",
     "weather_symbol_item",
-    "weather_measurements",
     "weather_metric_cells",
     "weather_metric_values",
     "weather_notice",
@@ -75,13 +68,6 @@ TIPS = {
     "About panel": "Panel credits and source repository. No room settings change.",
     "End trial and restore": "Restores confirmed trial changes and returns to the original program.",
 }
-
-
-def monotonic():
-    if hasattr(time, "monotonic"):
-        return time.monotonic()
-    with open("/proc/uptime") as stream:
-        return float(stream.read().split()[0])
 
 
 def set_changed(variable, value):

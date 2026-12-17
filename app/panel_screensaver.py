@@ -3,8 +3,9 @@
 import datetime
 import panel_icons
 import tkinter as tk
+from time import monotonic
 import weather as weather_data
-from panel_common import monotonic, set_changed
+from panel_common import set_changed
 
 
 class PanelScreensaver:
@@ -61,28 +62,19 @@ class PanelScreensaver:
         date = self.label(left, size=21)
         date.config(textvariable=self.visitor_date)
         self.wrap_label(date).pack(fill="x")
-        self.weather_contents(right, compact=True, large=True)
+        self.weather_contents(right, large=True)
 
-    def weather_contents(self, right, compact=False, large=False):
+    def weather_contents(self, right, large=False):
         heading = tk.Frame(right, bg=right.cget("bg"))
         heading.pack(fill="x")
-        self.label(
-            heading,
-            (
-                "OUTDOOR WEATHER"
-                if compact
-                else "WEATHER · " + getattr(self.args, "weather_name", "Local area")
-            ),
-            16,
-            True,
-        ).pack(side="left")
+        self.label(heading, "OUTDOOR WEATHER", 16, True).pack(side="left")
         if large:
             self.label(
                 heading, getattr(self.args, "weather_name", "Local area"), 14, True
             ).pack(side="right")
         reading = tk.Frame(right, bg=right.cget("bg"))
         reading.pack(
-            fill="x", pady=(12, 4) if large else (6, 2) if compact else (18, 6)
+            fill="x", pady=(12, 4) if large else (6, 2)
         )
         self.weather_symbol_size = 128 if large else 96
         self.weather_symbol = tk.Canvas(
@@ -94,9 +86,8 @@ class PanelScreensaver:
         )
         self.weather_symbol_key = None
         self.weather_symbol_item = None
-        self.weather_symbol.pack(side="right", pady=0 if compact else 12)
-        size = 72 if large else 50 if compact else 68
-        temperature = self.label(reading, size=size)
+        self.weather_symbol.pack(side="right")
+        temperature = self.label(reading, size=72 if large else 50)
         temperature.config(textvariable=self.weather_temperature)
         temperature.pack(side="left")
         self.label(reading, self.temperature_unit.upper(), 24, True).pack(
@@ -105,15 +96,14 @@ class PanelScreensaver:
         condition = self.label(right, size=26 if large else 23)
         condition.config(textvariable=self.weather_condition)
         self.wrap_label(condition).pack(fill="x")
-        self.weather_measurements = tk.Frame(right, bg=right.cget("bg"))
-        self.weather_measurements.pack(fill="x", pady=(10 if large else 6, 2))
+        measurements = tk.Frame(right, bg=right.cget("bg"))
+        measurements.pack(fill="x", pady=(10 if large else 6, 2))
+        for column in (0, 1):
+            measurements.columnconfigure(column, weight=1, uniform="forecast")
         self.weather_metric_cells = []
         self.weather_metric_values = []
-        for index, (title, unused) in enumerate(weather_data.measurements({})):
-            self.weather_measurements.columnconfigure(
-                index % 2, weight=1, uniform="forecast"
-            )
-            cell = tk.Frame(self.weather_measurements, bg=right.cget("bg"))
+        for index, (title, _) in enumerate(weather_data.measurements({})):
+            cell = tk.Frame(measurements, bg=right.cget("bg"))
             cell.grid(
                 row=index // 2,
                 column=index % 2,
@@ -129,10 +119,10 @@ class PanelScreensaver:
             value.grid(row=0, column=1, sticky="e", padx=(12, 0))
             self.weather_metric_cells.append(cell)
             self.weather_metric_values.append(value)
-        self.weather_notice = self.label(self.weather_measurements, size=16, muted=True)
+        self.weather_notice = self.label(measurements, size=16, muted=True)
         self.wrap_label(self.weather_notice)
         self.daylight_label = self.label(right, size=21)
-        self.daylight_label.pack(anchor="w", pady=(8, 2) if compact else (18, 2))
+        self.daylight_label.pack(anchor="w", pady=(8, 2))
         self.daylight_canvas = tk.Canvas(
             right, height=60, bg=right.cget("bg"), highlightthickness=0
         )
@@ -140,60 +130,49 @@ class PanelScreensaver:
         self.daylight_canvas.pack(fill="x")
         self.daylight_canvas.bind("<Configure>", lambda event: self.update_daylight())
         self.update_weather(force=True)
-        self.start_weather()
 
     def weather_is_earlier(self):
         data = self.weather_reading
+        if not data:
+            return False
+        today = datetime.date.today().isoformat()
         return bool(
-            data
-            and (
-                self.weather_good is None
-                or monotonic() - self.weather_good > 1800
-                or any(
-                    data[key][:10] != datetime.date.today().isoformat()
-                    for key in ("model_time", "sunrise", "sunset")
-                )
-                or self.weather_refresh_failed
-            )
+            self.weather_refresh_failed
+            or self.weather_good is None
+            or monotonic() - self.weather_good > 1800
+            or any(data[key][:10] != today for key in ("model_time", "sunrise", "sunset"))
         )
 
     def update_weather(self, force=False):
-        if (
-            self.mode not in ("room", "visitor")
-            or self.mode == "room"
-            and self.section != "basic"
-        ):
+        if self.mode != "visitor" and (self.mode != "room" or self.advanced_page):
             return
         now = datetime.datetime.now()
-        minute = now.strftime("%Y-%m-%dT%H:%M")
         earlier = self.weather_is_earlier()
-        render_key = (minute, earlier)
+        render_key = (now.date(), now.hour, now.minute, earlier)
         if not force and render_key == self.weather_rendered_minute:
             return
         self.weather_rendered_minute = render_key
         data = self.weather_reading
-        readings = weather_data.measurements(data or {}, self.temperature_unit, earlier)
-        show = bool(data and not earlier)
-        for index, cell in enumerate(self.weather_metric_cells):
-            if show:
+        if data and not earlier:
+            readings = weather_data.measurements(data, self.temperature_unit)
+            for cell, value, (_, text) in zip(self.weather_metric_cells, self.weather_metric_values, readings):
                 if not cell.winfo_manager():
                     cell.grid()
-                if self.weather_metric_values[index].cget("text") != readings[index][1]:
-                    self.weather_metric_values[index].config(text=readings[index][1])
-            elif cell.winfo_manager():
-                cell.grid_remove()
-        if show or not data:
-            # No reading: one "Weather unavailable" line, not three.
+                if value.cget("text") != text:
+                    value.config(text=text)
+        else:
+            for cell in self.weather_metric_cells:
+                if cell.winfo_manager():
+                    cell.grid_remove()
+        if not data or not earlier:
             if self.weather_notice.winfo_manager():
                 self.weather_notice.grid_remove()
         else:
-            notice = (
-                weather_data.details(data, self.temperature_unit, earlier=True)
-                if data
-                else "Weather unavailable"
-            )
-            self.weather_notice.config(text=notice)
-            self.weather_notice.grid(row=0, column=0, columnspan=2, sticky="ew", pady=4)
+            notice = weather_data.details(data, self.temperature_unit, earlier=True)
+            if self.weather_notice.cget("text") != notice:
+                self.weather_notice.config(text=notice)
+            if not self.weather_notice.winfo_manager():
+                self.weather_notice.grid(row=0, column=0, columnspan=2, sticky="ew", pady=4)
         if not data:
             set_changed(self.weather_temperature, "—")
             set_changed(self.weather_condition, "Weather unavailable")

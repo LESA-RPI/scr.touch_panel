@@ -37,25 +37,6 @@ def finish(writer):
     assert writer.done.wait(3)
 
 
-def test_directory_sync_closes_descriptor_and_uses_directory_flag(monkeypatch):
-    calls = []
-    fake = SimpleNamespace(
-        name="posix",
-        O_RDONLY=1,
-        O_DIRECTORY=2,
-        open=lambda path, flags: calls.append(("open", path, flags)) or 17,
-        fsync=lambda fd: calls.append(("sync", fd)),
-        close=lambda fd: calls.append(("close", fd)),
-    )
-    monkeypatch.setattr(preferences, "os", fake)
-    preferences.sync_directory("/settings")
-    assert calls == [("open", "/settings", 3), ("sync", 17), ("close", 17)]
-    fake.name = "nt"
-    calls.clear()
-    preferences.sync_directory("/settings")
-    assert calls == []
-
-
 def test_settled_waits_for_directory_sync_and_newest_pending_snapshot(
     tmp_path, monkeypatch
 ):

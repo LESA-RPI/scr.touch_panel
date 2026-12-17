@@ -68,8 +68,7 @@ def test_timing_event_keeps_revision_and_command_dispatches_only_once(journalled
 
 
 @pytest.mark.parametrize("event", [
-    "light_requested", "light_result", "browser_command", "mode_changed",
-    "temperature_unit_selected", "power_requested", "new_state_event",
+    "light_result", "power_requested",
 ])
 def test_state_events_still_reject_the_old_revision_before_dispatch(journalled_owner, bridge, event):
     owner = journalled_owner

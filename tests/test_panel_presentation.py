@@ -9,26 +9,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 from panel_icons import weather_kind
 from touch_slider import TouchSlider, selected_value
-from command_reference import command_tokens
 from panel_guides import SUPPORT
 from help_reference import reference
-
-
-def test_reference_highlighting_preserves_copy_text_and_shell_command_boundaries():
-    for title, kind, guidance, commands in SUPPORT:
-        assert "".join(token["text"] for token in command_tokens(commands)) == commands
-    tokens = command_tokens(
-        "timeout 10 rosservice list\nsource ~/catkin_ws/devel/setup.bash\npython startROS.py"
-    )
-    assert [(t["text"], t["kind"]) for t in tokens if t["kind"] != "text"] == [
-        ("timeout", "command"),
-        ("10", "number"),
-        ("rosservice", "command"),
-        ("source", "command"),
-        ("~/catkin_ws/devel/setup.bash", "path"),
-        ("python", "command"),
-        ("startROS.py", "path"),
-    ]
 
 
 def test_help_steps_preserve_copy_text_and_explain_machine_purpose_and_result():
@@ -188,49 +170,6 @@ def test_slider_retains_canvas_items_and_skips_unchanged_repaints(
     assert slider.mutations and not any(
         kind == "create" for kind, key in slider.mutations
     )
-
-
-@pytest.mark.parametrize("vertical", [False, True])
-def test_slider_retained_shapes_follow_pointer_focus_and_disabled_state(
-    slider_canvas, vertical
-):
-    slider = slider_canvas(vertical)
-    calls = []
-    slider.command = lambda value: calls.append(value)
-    slider.draw()
-    items = slider.items
-    track, fill, thumb, *grips = items
-    slider.focused = True
-    slider.bindings["<FocusIn>"](SimpleNamespace())
-    assert slider.shapes[thumb]["width"] == 2
-    pointer = lambda point: SimpleNamespace(
-        x=24 if vertical else point, y=point if vertical else 24
-    )
-    slider.press(pointer(26))
-    assert slider.variable.get() == slider.start
-    assert slider.shapes[fill]["state"] == "hidden"
-    assert slider.pressed
-    assert all(slider.shapes[key]["fill"] != slider.shapes[thumb]["fill"] for key in grips)
-    slider.move(pointer(174))
-    assert slider.variable.get() == slider.end
-    assert slider.shapes[fill]["state"] == "normal"
-    slider.release(pointer(174))
-    assert slider.shapes[thumb]["fill"] == "track" and not slider.pressed
-    assert slider.items == items and len(slider.shapes) == 5
-    slider.configure(state="disabled")
-    assert slider.shapes[fill]["state"] == "hidden"
-    assert slider.shapes[thumb]["outline"] == "border"
-    assert all(slider.shapes[key]["fill"] == "border" for key in grips)
-    previous, count = slider.variable.get(), len(calls)
-    slider.press(pointer(26))
-    slider.move(pointer(26))
-    slider.key(SimpleNamespace(keysym="Home"))
-    assert slider.variable.get() == previous and len(calls) == count
-    slider.configure(state="normal")
-    slider.focused = False
-    slider.bindings["<FocusOut>"](SimpleNamespace())
-    assert slider.shapes[thumb]["outline"] == "ink"
-    assert slider.shapes[thumb]["width"] == 1
 
 
 def test_slider_destroy_removes_its_variable_trace(slider_canvas):

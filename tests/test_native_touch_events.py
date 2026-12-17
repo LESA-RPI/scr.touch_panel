@@ -95,7 +95,7 @@ def test_delayed_connection_check_stays_visible_and_navigation_responds(view, ou
         view.lighting_feedback("Current light settings checked. No lighting command was sent.")
         view.update_recovery_view()
     view.root.update()
-    touch(view, view.guide_footer_button)
+    touch(view, view.guide_button)
     assert view.mode == "guide" and requests == ["check"]
     view.worker = None
 
@@ -123,7 +123,7 @@ def test_real_check_then_sun_request_keeps_navigation_responsive(view):
     assert requests == [("check", None), ("programme", {"name": "Sun"})]
     assert view.pending["action"] == "programme"
     touch(view, view.home_button)
-    touch(view, view.guide_footer_button)
+    touch(view, view.guide_button)
     assert view.mode == "guide" and len(requests) == 2
     view.worker = None
 

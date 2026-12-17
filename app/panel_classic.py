@@ -7,7 +7,6 @@ from touch_slider import TouchSlider
 
 class PanelClassic:
     def classic_view(self):
-        self.classic_buttons, self.classic_sliders = {}, []
         heading = tk.Frame(self.body, bg=self.bg)
         heading.pack(fill="x", pady=(8, 4))
         self.label(heading, "Classic controls", 25).pack(side="left")
@@ -48,12 +47,10 @@ class PanelClassic:
                 orient="vertical", background=self.surface, track=self.control,
                 accent=self.accent, border=self.border, ink=self.ink, length=240,
             )
-            scale._action = "cct"
             scale.pack(fill="both", expand=True, padx=12)
             self.label(group, str(low), 12, True).pack(pady=(0, 8))
             self.bind_slider(scale, "cct")
             self.light_buttons.append(scale)
-            self.classic_sliders.append(scale)
         controls = tk.Frame(row, bg=self.bg)
         controls.grid(row=0, column=1, sticky="nsew")
         actions = (
@@ -77,7 +74,6 @@ class PanelClassic:
             button = self.button(controls, title, action)
             button.config(font=(self.font_family, 19), wraplength=230, padx=8, pady=10, compound="left")
             button.grid(row=line, column=column, sticky="nsew", padx=(0, 10), pady=(0, 10))
-            self.classic_buttons[key] = button
             if kind == "programme":
                 button._programme = "Stop" if key == "stop" else title
                 self.programme_buttons.append(button)
@@ -88,7 +84,5 @@ class PanelClassic:
                 if key in ("on", "off"):
                     self.home_power_buttons.append((button, key, title))
                 else:
-                    button._scene_label = title
                     button._gradient = key == "gradient"
-                    self.scene_buttons.append((button, title))
         self.update_light_buttons()

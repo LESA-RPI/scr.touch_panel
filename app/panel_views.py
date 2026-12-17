@@ -3,7 +3,7 @@
 from room_controls import BLIND_ACTIONS
 from panel_version import BUILD_COMMIT
 from room_controls import LIGHTING_TABS
-from room_controls import UNAVAILABLE_LIGHTING, BLINDS_UNAVAILABLE
+from room_controls import BLINDS_UNAVAILABLE
 from room_controls import SCENES, GRADIENT, PROGRAMMES, WEBSITE_URL, PREVIOUS_ON
 from room_controls import ROOM_NETWORK_NAME, ROOM_NETWORK_PASSWORD
 from touch_slider import TouchSlider
@@ -63,16 +63,15 @@ class PanelViews:
             buttons = tk.Frame(blinds, bg=self.bg, height=68)
             self.home_blind_row = buttons
             buttons.grid_propagate(False)
-            if True:
-                buttons.rowconfigure(0, weight=1)
-                for column, (name, label) in enumerate(BLIND_ACTIONS):
-                    buttons.columnconfigure(column * 2, weight=1, uniform="blinds")
-                    if column:
-                        buttons.columnconfigure(column * 2 - 1, minsize=12)
-                    button = self.button(buttons, label, lambda name=name: self.blind_command(name))
-                    button.config(font=(self.font_family, 18))
-                    button.grid(row=0, column=column * 2, sticky="nsew")
-                    self.blind_buttons.append(button)
+            buttons.rowconfigure(0, weight=1)
+            for column, (name, label) in enumerate(BLIND_ACTIONS):
+                buttons.columnconfigure(column * 2, weight=1, uniform="blinds")
+                if column:
+                    buttons.columnconfigure(column * 2 - 1, minsize=12)
+                button = self.button(buttons, label, lambda name=name: self.blind_command(name))
+                button.config(font=(self.font_family, 18))
+                button.grid(row=0, column=column * 2, sticky="nsew")
+                self.blind_buttons.append(button)
         side = tk.Frame(right, bg=self.surface, highlightthickness=1, highlightbackground=self.border)
         side.pack(fill="both", expand=True)
         inner = tk.Frame(side, bg=self.surface)
@@ -86,7 +85,7 @@ class PanelViews:
         date = self.label(inner, size=21)
         date.config(textvariable=self.visitor_date, bg=self.surface)
         self.wrap_label(date).pack(fill="x", pady=(0, 14))
-        self.weather_contents(inner, compact=True)
+        self.weather_contents(inner)
         self.update_light_buttons()
         if self.ownership_blocked():
             self.status_text.set("Lighting ownership needs to return before these controls can be used.")
@@ -130,17 +129,17 @@ class PanelViews:
         shell = self.body
         previous = self.advanced_detail
         old_key = self.advanced_detail_key
-        self.remember_detail()
+        page = self.advanced_page
         sidebar = self.advanced_sidebar
-        if self.advanced_page == "lighting":
+        if page == "lighting":
             sidebar.pack_forget()
         elif not sidebar.winfo_manager():
             if previous is not None and previous.winfo_manager():
                 sidebar.pack(side="left", fill="y", padx=(0, 28), pady=(10, 0), before=previous)
             else:
                 sidebar.pack(side="left", fill="y", padx=(0, 28), pady=(10, 0))
-        for button, page in self.advanced_sidebar_buttons:
-            selected = self.advanced_page == page
+        for button, destination in self.advanced_sidebar_buttons:
+            selected = page == destination
             if getattr(button, "_tool_current", None) != selected:
                 button._tool_current = selected
                 fg, bg = (self.bg, self.ink) if selected else (self.ink, self.control)
@@ -152,68 +151,52 @@ class PanelViews:
                     activebackground=self.pressed_colour(),
                     activeforeground=fg,
                     image=self.icon(
-                        "date" if page == "clock" else page,
+                        "date" if destination == "clock" else destination,
                         fg,
                         24,
                     ),
                 )
         # Every page is built once and kept; a preference change rebuilds it, so the
         # selectors never show an old value (the website can change them too).
-        key = (self.lighting_tab if self.advanced_page == "lighting"
+        key = (self.lighting_tab if page == "lighting"
                else None if getattr(self, "support_open", False)  # help topics rebuild
-               else (self.advanced_page, self.preference_signature()))
-        for stale in [k for k in self.detail_cache
-                      if isinstance(k, tuple) and k[0] == self.advanced_page and k != key]:
-            self.detail_cache.pop(stale)[0].destroy()
+               else (page, self.preference_signature()))
         if key is not None and key == old_key:
-            self.detail_cache.pop(key, None)
             self.refresh_page()
             return
-        cached = (
-            self.detail_cache.pop(key, None)
-            if key is not None and key != old_key
-            else None
-        )
+        self.remember_detail()
+        cached = self.detail_cache.pop(key, None)
         if cached:
             detail, references = cached
             self.__dict__.update(references)
             self.refresh_page()
-            if previous is not None:
-                previous.pack_forget()
-            self.root.focus_set()
-            detail.pack(side="left", fill="both", expand=True, pady=(10, 0))
-            self.advanced_detail, self.advanced_detail_key = detail, key
-            if old_key is None and previous is not None:
-                previous.destroy()
-            return
-        self.clear_page_references()
-        detail = tk.Frame(shell, bg=self.bg)
-        self.body = detail
-        try:
-            page = self.advanced_page
-            if page == "lighting":
-                self.lighting_contents()
-            elif page == "system":
-                self.system_contents()
-            elif page == "about":
-                self.about_contents(detail)
-            else:
-                self.settings_category = page
-                self.settings_contents(detail)
-                saved = self.label(detail, size=15, muted=True)
-                saved.config(textvariable=self.preference_text)
-                self.wrap_label(saved).pack(fill="x", pady=(8, 0))
-        finally:
-            self.body = shell
+        else:
+            self.clear_page_references()
+            detail = tk.Frame(shell, bg=self.bg)
+            self.body = detail
+            try:
+                if page == "lighting":
+                    self.lighting_contents()
+                elif page == "system":
+                    self.system_contents()
+                elif page == "about":
+                    self.about_contents(detail)
+                else:
+                    self.settings_contents(detail, page)
+                    saved = self.label(detail, size=15, muted=True)
+                    saved.config(textvariable=self.preference_text)
+                    self.wrap_label(saved).pack(fill="x", pady=(8, 0))
+            finally:
+                self.body = shell
         if previous is not None:
             previous.pack_forget()
         self.root.focus_set()
         detail.pack(side="left", fill="both", expand=True, pady=(10, 0))
-        self.advanced_detail = detail
-        self.advanced_detail_key = key
-        if previous is not None and (old_key is None or old_key == key):
-            self.detail_cache.pop(old_key, None)
+        self.advanced_detail, self.advanced_detail_key = detail, key
+        if previous is not None and old_key is None:
             previous.destroy()
+        for stale in [k for k in self.detail_cache if isinstance(k, tuple) and k[0] == page]:
+            self.detail_cache.pop(stale)[0].destroy()
 
     def open_advanced(self, page=None):
         page = page or self.last_advanced_page
@@ -302,7 +285,6 @@ class PanelViews:
                 10000,
                 100,
                 "K",
-                compact=True,
             )
             self.slider_group(
                 self.body,
@@ -312,7 +294,6 @@ class PanelViews:
                 1900,
                 25,
                 "of 1,900",
-                compact=True,
             )
             self.feedback_card(self.body)
             self.light_feedback_card.pack_configure(side="bottom", before=row)
@@ -347,10 +328,8 @@ class PanelViews:
                 )
                 button.config(font=(self.font_family, 15), pady=5)
                 button.pack(fill="x", padx=16, pady=(0, 8), ipady=3)
-                button._scene_label = "Apply scene"
                 button._gradient = scene["id"] == "Gradient"
                 self.light_buttons.append(button)
-                self.scene_buttons.append((button, scene["id"]))
             self.feedback_card(self.body)
             self.light_feedback_card.pack_configure(side="bottom", before=grid)
         elif self.lighting_tab == "programmes":
@@ -396,23 +375,19 @@ class PanelViews:
             self.feedback_card(self.body)
             self.light_feedback_card.pack_configure(side="bottom", before=grid)
         else:
-            self.channels_view(embedded=True)
+            self.channels_view()
         self.update_light_buttons()
 
-    def slider_group(
-        self, parent, title, variable, low, high, step, unit, compact=False
-    ):
+    def slider_group(self, parent, title, variable, low, high, step, unit):
         group = tk.Frame(
             parent,
             bg=self.surface,
             highlightbackground=self.border,
             highlightthickness=1,
         )
-        group.pack(fill="x", pady=(0, 6 if compact else 8))
-        if not compact:
-            self.label(group, title, 18).pack(anchor="w", padx=20, pady=(6, 0))
-        row = tk.Frame(group, bg=self.surface, height=60 if compact else 56)
-        row.pack(fill="x", padx=20, pady=(6, 0) if compact else (8, 0))
+        group.pack(fill="x", pady=(0, 6))
+        row = tk.Frame(group, bg=self.surface, height=60)
+        row.pack(fill="x", padx=20, pady=(6, 0))
         row.pack_propagate(False)
         minus_area, plus_area = tk.Frame(row, width=64), tk.Frame(row, width=64)
         plus_area.pack(side="right", fill="y")
@@ -429,14 +404,13 @@ class PanelViews:
             button.config(pady=8)
         minus.pack(fill="both", expand=True)
         plus.pack(fill="both", expand=True)
-        if compact:
-            caption = tk.Frame(row, bg=self.surface)
-            caption.pack(side="left", padx=(0, 20))
-            self.label(caption, title, 17).pack(anchor="w")
-            self.label(
-                caption, "Min {:,} · Max {:,} {}".format(low, high, unit), 13, True
-            ).pack(anchor="w")
-        value = self.label(row, size=30 if compact else 33)
+        caption = tk.Frame(row, bg=self.surface)
+        caption.pack(side="left", padx=(0, 20))
+        self.label(caption, title, 17).pack(anchor="w")
+        self.label(
+            caption, "Min {:,} · Max {:,} {}".format(low, high, unit), 13, True
+        ).pack(anchor="w")
+        value = self.label(row, size=30)
         value.config(textvariable=variable)
         value.pack(side="left")
         self.label(row, unit, 16, True).pack(side="left", padx=10, anchor="s", pady=12)
@@ -454,20 +428,10 @@ class PanelViews:
             ink=self.ink,
         )
         scale.pack(fill="x", padx=20, pady=(4, 0))
-        if not compact:
-            limits = tk.Frame(group, bg=self.surface)
-            limits.pack(fill="x", padx=20, pady=(4, 8))
-            self.label(limits, "Min {:,} {}".format(low, unit), 13, True).pack(side="left")
-            self.label(limits, "Max {:,} {}".format(high, unit), 13, True).pack(side="right")
         self.bind_slider(scale, "cct")
         self.light_buttons.extend([minus, plus, scale])
 
-    def channel_view(self):
-        self.open_advanced("scenes")
-
-    def channels_view(self, embedded=False):
-        if not embedded:
-            self.label(self.body, "Lighting channels", 27).pack(anchor="w")
+    def channels_view(self):
         self.label(
             self.body, "Eight room-wide channel percentages · changes apply automatically.", 16, True
         ).pack(anchor="w", pady=(4, 8))
@@ -502,7 +466,6 @@ class PanelViews:
             self.light_buttons.append(scale)
         self.feedback_card(self.body)
         self.light_feedback_card.pack_configure(side="bottom", before=editor)
-        self.update_light_buttons()
 
     def preference_menu(self, parent, title, choices, current, choose):
         # One current-value selector for every saved preference (AGENTS.md design rule).
@@ -515,7 +478,7 @@ class PanelViews:
             value=next(label for label, value in choices if value == current),
         )
         menu = tk.OptionMenu(row, selected, *values, command=lambda label: choose(values[label]))
-        menu._preference_value = selected
+        menu._preference_value = selected  # Keep Tk's selected value alive with its menu.
         menu.config(
             font=(self.font_family, 18), bg=self.control, fg=self.ink,
             activebackground=self.pressed_colour(), activeforeground=self.ink,
@@ -531,8 +494,7 @@ class PanelViews:
         menu.pack(side="right")
         return menu
 
-    def settings_contents(self, content):
-        key = self.settings_category
+    def settings_contents(self, content, key):
         if key == "appearance":
             self.label(content, "Appearance", 25).pack(anchor="w", pady=(0, 6))
             self.label(content, "Choose how this panel looks.", 18, True).pack(
@@ -638,8 +600,6 @@ class PanelViews:
                 content, "Blinds on Home", [("Shown", "disabled"), ("Hidden", "hidden")],
                 self.blinds_display, self.choose_blinds_display,
             )
-        else:
-            self.about_contents(content)
 
     def about_contents(self, parent):
         self.label(parent, "Smart Conference Room", 27).pack(anchor="w", pady=(0, 8))

@@ -6,7 +6,6 @@ Python 3.11+, installed Tk and Pillow. A private UI journal works standalone.
 An opt-in adapter uses existing ROS lights.
 """
 
-from __future__ import print_function
 import argparse
 import base64
 import datetime
@@ -22,38 +21,25 @@ import time
 import traceback
 import uuid
 from io import BytesIO, FileIO
-from scr_touch_panel_lights import PRESETS, setter_words
+from time import monotonic
+from scr_touch_panel_lights import PRESETS
 from event_journal import EventJournal
 from preferences import Preferences, load as load_preferences
 import weather as weather_data
 import panel_icons
 from design_tokens import THEMES
 from touch_slider import TouchSlider
-from panel_guides import DEMO, SUPPORT, connection
-from command_reference import command_tokens
-from help_reference import reference
+from panel_guides import connection
 from room_controls import (
-    LIGHTING_TABS,
-    SCENES,
     PREVIOUS_ON,
     BLIND_ACTIONS,
     blind_readiness,
 )
 from panel_power import PowerActions
-from panel_version import VERSION, BUILD_COMMIT
-
-try:
-    import Tkinter as tk
-    from tkFont import Font
-except ImportError:
-    import tkinter as tk
-    from tkinter.font import Font
+import tkinter as tk
+from tkinter.font import Font
 
 from panel_common import (
-    ACCENT,
-    ADVANCED_PAGES,
-    CHANNELS,
-    CHANNEL_COLOURS,
     FONT,
     PAGE_REFERENCES,
     TIPS,
@@ -65,7 +51,6 @@ from panel_common import (
     light_problem,
     health,
     light_selection,
-    monotonic,
     scheduled_theme,
     set_changed,
 )
@@ -120,7 +105,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         )
         self.weather_reading, self.weather_rendered_minute = None, None
         self.weather_refresh_failed = False
-        self.settings_category = "appearance"
         self.advanced_page, self.last_advanced_page = None, "lighting"
         self.lighting_tab = "white"
         self.guide_page, self.support_page = -1, 0
@@ -154,11 +138,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.light_command_revision = 0
         self.closed, self.closing = False, None
         self.keep_switcher = getattr(args, "keep_switcher", False)
-        self.mode, self.section, self.blank_return = (
-            (getattr(args, "start_mode", "room") if self.keep_switcher else "room"),
-            "basic",
-            "room",
-        )
+        self.mode = getattr(args, "start_mode", "room") if self.keep_switcher else "room"
+        self.blank_return = "room"
         self.trial_deadline = (
             self.started + args.duration
             if args.duration and self.mode != "original"
@@ -178,7 +159,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.confirmed_power = None
         self.confirmed_scene = None
         self.home_power_buttons = []
-        self.scene_buttons = []
         self.light_buttons = []
         self.power = PowerActions(
             enabled=sys.platform.startswith("linux")
@@ -239,16 +219,12 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.status_text = tk.StringVar(
             value=""
         )
-        self.light_text = tk.StringVar(
-            value="Lighting not connected - controls are unavailable"
-        )
         self.connection_text = tk.StringVar()
         self.visitor_time, self.visitor_date = tk.StringVar(), tk.StringVar()
         self.idle_digits, self.idle_period = tk.StringVar(), tk.StringVar()
         self.visitor_time.trace_add("write", self.sync_idle_clock)
         self.preference_text = tk.StringVar(value=self.preference_summary())
         self.weather_text = tk.StringVar(value="Not configured. A location is needed.")
-        self.home_weather_text = tk.StringVar(value="Weather not configured")
         self.weather_temperature = tk.StringVar(value="—")
         self.weather_condition = tk.StringVar(value="Weather unavailable")
         self.power_text = tk.StringVar(value=self.power.message)
@@ -395,17 +371,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.refresh_confirmation_age()
 
     def refresh_confirmation_age(self):
-        age = confirmation_age(monotonic(), getattr(self, "confirmed_at", None))
-        suffix = " · " + age if age else ""
-        text = (
-            self.light_message
-            + "\nLast confirmed drive: "
-            + getattr(self, "confirmed_light", "Not checked")
-            + suffix
-        )
-        if not hasattr(self.light_text, "get") or self.light_text.get() != text:
-            self.light_text.set(text)
         if hasattr(self, "feedback_message"):
+            age = confirmation_age(monotonic(), getattr(self, "confirmed_at", None))
+            suffix = " · " + age if age else ""
             recovery = self.recovery_snapshot() if self.args.live_lights else {"status": "normal"}
             set_changed(
                 self.feedback_message,
@@ -501,20 +469,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                     font=(getattr(self, "font_family", FONT), 22, "bold" if selected else "normal"),
                     text=label,
                     image=self.icon(power, icon_colour),
-                )
-        for button, name in getattr(self, "scene_buttons", []):
-            if button.winfo_exists():
-                style = (self.control, self.ink)
-                if getattr(button, "_scene_style", None) == style:
-                    continue
-                button._scene_style = style
-                button.config(
-                    bg=self.control,
-                    highlightbackground=self.control,
-                    fg=self.ink,
-                    activebackground=self.pressed_colour(),
-                    activeforeground=self.ink,
-                    text=getattr(button, "_scene_label", name),
                 )
 
     def activity(self, pressed=None):
@@ -674,20 +628,18 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             and monotonic() - self.last_touch < 60
         ):
             return
-        local = time.localtime()
-        chosen = scheduled_theme(
-            local.tm_hour * 60 + local.tm_min, self.args.light_at, self.args.dark_at
-        )
-        chosen = chosen if self.theme_choice == "auto" else self.theme_choice
+        chosen = self.theme_choice
+        if chosen == "auto":
+            local = time.localtime()
+            chosen = scheduled_theme(
+                local.tm_hour * 60 + local.tm_min, self.args.light_at, self.args.dark_at
+            )
         if chosen == self.theme:
             return
         self.cancel_intent()
-        section = self.section
-        advanced_page = getattr(self, "advanced_page", None)
         self.theme = chosen
         for name, value in THEMES[chosen].items():
             setattr(self, name, value)
-        self.connection_badges = []
         self.navigation_buttons = []
         self.body_cache.clear()
         self.detail_cache.clear()
@@ -712,11 +664,17 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         chip = tk.Frame(self.banner, bg=self.bg, width=230, height=56)
         chip.pack(side="right")
         chip.pack_propagate(False)
-        self.add_connection_badge(chip, fill=True)
+        self.connection_badge = self.button(chip, "", self.open_lighting_help)
+        self.connection_badge.config(
+            font=(FONT, 16), padx=10, compound="left",
+            bg=self.bg, activebackground=self.pressed_colour(),
+            highlightbackground=self.border, highlightcolor=self.border,
+        )
+        self.connection_badge.pack(fill="both", expand=True)
+        self.navigation_buttons.append(self.connection_badge)
+        self.update_connection_badges()
         self.footer = tk.Frame(self.main, bg=self.bg, height=64)
         self.footer.pack_propagate(False)
-        self.tools_footer_button = self.settings_button
-        self.guide_footer_button = self.guide_button
         status = self.label(self.footer, size=16, muted=True)
         self.footer_status = status
         status.config(textvariable=self.status_text)
@@ -725,12 +683,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.body = tk.Frame(self.main, bg=self.bg)
         self.build_dock()
         self.render()
-        if advanced_page:
-            return
-        if section == "channels" and self.mode == "room":
-            self.channel_view()
-        elif section == "lighting" and self.mode == "room":
-            self.open_lighting()
 
     RAIL = (("Home", "home", "home"), ("Lights", "lighting", "lights"),
             ("Guide", "guide", "guide"), ("Settings", "advanced", "settings"))
@@ -853,29 +805,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             row, "Original application below · Home checks the connection and returns to Beta", 16, True
         ).pack(side="left", fill="y")
 
-    def add_connection_badge(self, parent, legacy=False, column=None, fill=False):
-        if fill:
-            frame = parent
-        else:
-            frame = tk.Frame(parent, bg=self.bg, width=140, height=64)
-        if fill:
-            pass
-        elif column is None:
-            frame.pack(side="right", padx=(8, 0))
-        else:
-            frame.grid(row=0, column=column, padx=(0, 12))
-        frame.pack_propagate(False)
-        button = self.button(frame, "", self.open_lighting_help)
-        button.config(
-            font=(FONT, 16), padx=10, compound="left",
-            bg=self.bg, activebackground=self.pressed_colour(),
-            highlightbackground=self.border, highlightcolor=self.border,
-        )
-        button.pack(fill="both", expand=True)
-        self.navigation_buttons.append(button)
-        self.connection_badges.append((button, legacy))
-        self.update_connection_badges()
-
     def update_connection_badges(self):
         text, kind, colour = connection(self.light_state, self.args.live_lights)
         if self.args.live_lights:
@@ -896,20 +825,10 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             "warning": THEMES[self.theme]["warning"],
             "neutral": self.muted,
         }
-        for button, legacy in getattr(self, "connection_badges", []):
-            if button.winfo_exists():
-                label, icon, ink = (
-                    ("Legacy", "original", self.muted)
-                    if legacy
-                    else (text, kind, colours[colour])
-                )
-                if button.cget("text") != label:
-                    button.config(
-                        text=label,
-                        fg=ink,
-                        activeforeground=ink,
-                        image=self.icon(icon, ink),
-                    )
+        button = self.connection_badge
+        if button.cget("text") != text:
+            ink = colours[colour]
+            button.config(text=text, fg=ink, activeforeground=ink, image=self.icon(kind, ink))
 
     def show(self, mode, advanced_page=None):
         if self.release_target is not None or self.closing or self.power_busy():
@@ -965,18 +884,13 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             )
             self.blank_advanced_return = self.advanced_page
         self.cancel_hold()
-        self.mode, self.section = mode, (
-            "lighting"
-            if advanced_page in ("white", "lighting")
-            else "channels" if advanced_page == "scenes" else "basic"
-        )
+        self.mode = mode
         self.advanced_page = advanced_page
         if self.light_state != "failed" and not self.pending:
             # The footer carries feedback only; pages explain themselves.
             self.status_text.set("")
         render_started = monotonic()
         self.render()
-        self.update_navigation_buttons()
         self.emit("mode_changed", target=mode, render_ms=round(1000 * (monotonic() - render_started), 1))
 
     def update_navigation_buttons(self):
@@ -987,7 +901,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             if button is not None and button.winfo_exists() and button.cget("state") != state:
                 button.config(state=state)
         interlock = self.restart_interlock()
-        restarting = self.restart_in_progress()
         legacy = "Opening" if self.release_target in ("original", "legacy_save") else "Legacy"
         fallback = "Open Legacy app"
         for name, text in (("legacy_button", legacy), ("original_fallback_button", fallback)):
@@ -1029,6 +942,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             self.dock.geometry("1280x144+0+0")
             self.dock.deiconify()
             self.dock.lift()
+            self.update_navigation_buttons()
             return
         if self.root.state() == "withdrawn":
             self.root.deiconify()
@@ -1087,8 +1001,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         # Blank display unmaps the shell too. Retained tool pages still need it shown.
         self.body.pack(fill="both", expand=True, padx=28)
         self.update_navigation_buttons()
-        if self.idle_active:
-            self.install_wake_bindings()
 
     def rebuild_body(self, build):
         """Retain the everyday pages so returning does not rebuild their layout."""
@@ -1109,14 +1021,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             self.refresh_page()
             return
         if old_key is not None:
-            if old_key[0] == "tools":
-                self.remember_detail()
             self.body_cache[old_key] = (previous, self.page_references())
-        cached = (
-            self.body_cache.pop(key, None)
-            if key is not None and key != old_key
-            else None
-        )
+        cached = self.body_cache.pop(key, None)
         if cached:
             self.body, references = cached
             self.__dict__.update(references)
@@ -1137,8 +1043,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         previous.pack_forget()
         self.root.focus_set()
         self.body.pack(fill="both", expand=True, padx=28)
-        if old_key is None or old_key == key:
-            self.body_cache.pop(old_key, None)
+        if old_key is None:
             previous.destroy()
 
     def page_references(self):
@@ -1155,10 +1060,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         (
             self.light_buttons,
             self.home_power_buttons,
-            self.scene_buttons,
             self.blind_buttons,
             self.programme_buttons,
-        ) = ([], [], [], [], [])
+        ) = ([], [], [], [])
 
     def remember_detail(self):
         key = self.advanced_detail_key
@@ -1177,10 +1081,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         for control in self.light_buttons:
             if isinstance(control, TouchSlider):
                 control.pressed = False
-                self.bind_slider(control, getattr(control, "_action", "channels" if control.vertical else "cct"))
+                self.bind_slider(control, control._action)
                 control.draw()
         self.update_light_buttons()
-        self.update_blind_buttons()
         self.refresh_confirmation_age()
         if self.mode in ("room", "visitor") and not self.advanced_page:
             self.update_weather(force=True)
@@ -1346,15 +1249,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
 
     def bind_slider(self, scale, action):
         generation = self.view_generation
-        if isinstance(scale, TouchSlider):
-            scale.on_start = lambda: self.slider_pressed(scale, action, generation)
-            scale.on_end = lambda: self.slider_released(None)
-        else:
-            scale.bind(
-                "<ButtonPress-1>",
-                lambda event: self.slider_pressed(scale, action, generation),
-                add="+",
-            )
+        scale._action = action
+        scale.on_start = lambda: self.slider_pressed(scale, action, generation)
+        scale.on_end = lambda: self.slider_released(None)
         scale.config(
             command=lambda value: self.slider_changed(scale, action, generation)
         )
@@ -1494,18 +1391,22 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
     def update_light_buttons(self):
         self.update_navigation_buttons()
         self.update_recovery_view()
-        if hasattr(self, "connection_badges"):
+        if hasattr(self, "connection_badge"):
             self.update_connection_badges()
+        light_ready = (
+            self.light_buttons
+            and self.light_state in ("ready", "applying")
+            and not self.ownership_blocked()
+            and not self.release_target
+            and not self.closing
+        )
         for button in self.light_buttons:
             if button.winfo_exists():
                 style = (
                     "normal"
-                    if self.light_state in ("ready", "applying")
+                    if light_ready
                     and (not getattr(button, "_gradient", False)
                          or getattr(self, "light_capabilities", {}).get("gradient"))
-                    and not self.ownership_blocked()
-                    and not self.release_target
-                    and not self.closing
                     else "disabled"
                 )
                 if button.cget("state") != style:
@@ -2576,32 +2477,19 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             ),
         )
         set_changed(self.visitor_date, time.strftime("%A, %d %B %Y"))
-        set_changed(self.preference_text, self.preference_summary())
+        if self.advanced_page in ("screen", "appearance", "clock"):
+            set_changed(self.preference_text, self.preference_summary())
         self.update_connection_badges()
         self.update_blind_buttons()
         self.update_recovery_view()
         self.update_navigation_buttons()
         self.refresh_confirmation_age()
         self.update_idle()
-        if self.weather_reading:
-            old = self.weather_is_earlier()
-            caption = weather_data.details(
-                self.weather_reading, self.temperature_unit, earlier=old
-            )
-        else:
-            caption = (
-                "Weather not configured"
-                if self.args.weather_latitude is None
-                else "Weather unavailable"
-            )
-        set_changed(self.home_weather_text, caption)
         self.start_weather()
-        if self.mode == "visitor" or self.mode == "room" and self.section == "basic":
-            self.update_weather()
-            if self.weather_good is not None and monotonic() - self.weather_good > 1800:
-                self.weather_text.set(
-                    "Weather older than 30 minutes:\n" + self.weather_last_text
-                )
+        self.update_weather()
+        if (self.advanced_page == "clock" and self.weather_good is not None
+                and monotonic() - self.weather_good > 1800):
+            set_changed(self.weather_text, "Weather older than 30 minutes:\n" + self.weather_last_text)
         self.update_health()
 
     def close(self, reason):
@@ -2794,12 +2682,6 @@ def main(argv=None):
         choices=["on", "off"],
         default="on",
         help="Short touch explanations; also switchable in the header",
-    )
-    parser.add_argument(
-        "--dark-brand",
-        choices=["wordmark", "original"],
-        default="original",
-        help="Compatibility option; the original logo is retained in both themes",
     )
     parser.add_argument(
         "--adapter-python",

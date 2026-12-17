@@ -22,17 +22,18 @@ function render(force = false) {
   document.documentElement.dataset.theme = preview.get('theme') || (dark.matches ? 'dark' : 'light');
   if (interacting && !force) return;
   const { page, rest } = route();
-  const titles = { home: device() === 'phone' ? 'Conference Room' : 'Smart Conference Room', lights: 'Lights', guide: 'Guide', settings: 'Settings' };
+  const layout = device(), isPhone = layout === 'phone';
+  const titles = { home: isPhone ? 'Conference Room' : 'Smart Conference Room', lights: 'Lights', guide: 'Guide', settings: 'Settings' };
   let body;
   if (!store.content && !store.state) body = '<p class="muted">Connecting to the touch panel…</p>';
   else if (page === 'lights') body = pages.lights(rest || 'white');
-  else if (page === 'guide') body = pages.guide(rest === '' ? null : Number(rest), device());
-  else if (page === 'settings') body = pages.settings(rest || (device() === 'phone' ? '' : 'screen'), device());
-  else body = pages.home(device());
+  else if (page === 'guide') body = pages.guide(rest === '' ? null : Number(rest), layout);
+  else if (page === 'settings') body = pages.settings(rest || (isPhone ? '' : 'screen'), layout);
+  else body = pages.home(layout);
   const legacy = store.state?.mode === 'original' && store.reachable
     ? `<div class="banner"><p>The original app is open on the touch panel.</p><button class="btn quiet" data-cmd="home" data-label="Return panel to Home" ${busy() ? 'disabled' : ''}>Return panel to Home</button></div>` : '';
   const notice = store.notice ? `<p class="notice ${store.notice.warn ? 'warn' : ''}" role="alert">${esc(store.notice.text)} <button class="link" data-dismiss>Dismiss</button></p>` : '';
-  const sub = device() === 'phone' && store.content ? pages.phoneHead(page, rest) : null;
+  const sub = isPhone && store.content ? pages.phoneHead(page, rest) : null;
   const head = sub
     ? `<header class="pagehead sub"><a class="back" href="${sub.back}" aria-label="Back">${icon('chevron-left')}</a><h1>${esc(sub.title)}</h1>${pages.chip()}</header>`
     : `<header class="pagehead"><h1>${titles[page]} <small class="beta">Beta</small></h1>${pages.chip()}</header>`;
@@ -43,7 +44,6 @@ function render(force = false) {
     applyStyles(main);
     lastHtml = html;
   }
-  document.querySelectorAll('[data-nav]').forEach((a) => (a.ariaCurrent = a.dataset.nav === page ? 'page' : null));
   const sheet = $('sheet');
   if (sheetName) {
     const markup = pages.sheet(sheetName, powerAcknowledged);
@@ -59,9 +59,10 @@ function render(force = false) {
 }
 
 function nav() {
-  const items = pages.NAV.map(([id, ic, label]) => `<a href="#${id}" data-nav="${id}">${icon(ic)}<span>${label}</span></a>`).join('');
-  $('rail').innerHTML = `<a class="brand" href="#home"><img src="/logo.jpg" alt="LESA"></a>${items}`;
-  $('tabbar').innerHTML = items;
+  const { page } = route();
+  const items = pages.NAV.map(([id, ic, label]) => `<a href="#${id}" data-nav="${id}" ${id === page ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join('');
+  morph($('rail'), `<a class="brand" href="#home"><img src="/logo.jpg" alt="LESA"></a>${items}`);
+  morph($('tabbar'), items);
 }
 
 // ---------- Input ----------
@@ -173,6 +174,7 @@ addEventListener('hashchange', () => {
   const { page } = route();
   if (page !== lastPage || device() === 'phone') scrollTo(0, 0);
   lastPage = page;
+  document.querySelectorAll('[data-nav]').forEach((a) => (a.ariaCurrent = a.dataset.nav === page ? 'page' : null));
   render(true);
 });
 phone.addEventListener('change', () => render(true));

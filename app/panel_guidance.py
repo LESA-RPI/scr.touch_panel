@@ -8,7 +8,6 @@ from command_reference import command_tokens
 from help_reference import reference
 import sys
 import tkinter as tk
-from time import monotonic
 
 
 class PanelGuidance:
@@ -23,7 +22,7 @@ class PanelGuidance:
         overview.columnconfigure(1, minsize=16)
         overview.columnconfigure(2, weight=40, uniform="system")
         cards = []
-        for column, title in ((0, "Room"), (2, "This panel")):
+        for column in (0, 2):
             card = tk.Frame(overview, bg=self.bg, highlightbackground=self.border, highlightthickness=1)
             card.grid(row=0, column=column, sticky="nsew")
             content = tk.Frame(card, bg=self.bg)
@@ -51,6 +50,8 @@ class PanelGuidance:
         self.diagnostics_age.pack(side="right", padx=(0, 12))
         self.diagnostics_rows = tk.Frame(room, bg=self.bg)
         self.diagnostics_rows.pack(fill="x", pady=(4, 0))
+        self.diagnostics_empty = self.label(self.diagnostics_rows, "Not checked yet.", 16, True)
+        self.diagnostics_entries = []
         self.diagnostics_rows_key = None
         self.diagnostics_message = self.label(room, size=14, muted=True)
         self.wrap_label(self.diagnostics_message).pack(fill="x", pady=(4, 0))
@@ -250,19 +251,30 @@ class PanelGuidance:
         if check.cget("state") != state or check.cget("text") != text:
             check.config(state=state, text=text)
         entries = tuple((item["name"], item["state"], item.get("text")) for item in data["services"])
-        if entries != self.diagnostics_rows_key:
-            self.diagnostics_rows_key = entries
-            for child in self.diagnostics_rows.winfo_children():
-                child.destroy()
-            if not entries:
-                self.label(self.diagnostics_rows, "Not checked yet.", 16, True).pack(anchor="w", pady=6)
-            for name, status, text in entries:
+        if entries == self.diagnostics_rows_key:
+            return
+        self.diagnostics_rows_key = entries
+        if entries:
+            self.diagnostics_empty.pack_forget()
+        else:
+            self.diagnostics_empty.pack(anchor="w", pady=6)
+        for index, (name, status, text) in enumerate(entries):
+            if index == len(self.diagnostics_entries):
                 row = tk.Frame(self.diagnostics_rows, bg=self.bg)
-                row.pack(fill="x", pady=3)
-                self.label(row, name, 16).pack(side="left")
-                result = self.label(row, text or ("Listed" if status == "listed" else "Missing"), 16)
-                result.config(fg=self.good if status == "listed" else self.warning)
+                heading = self.label(row, size=16)
+                heading.pack(side="left")
+                result = self.label(row, size=16)
                 result.pack(side="right")
+                self.diagnostics_entries.append((row, heading, result))
+            row, heading, result = self.diagnostics_entries[index]
+            row.pack(fill="x", pady=3)
+            heading.config(text=name)
+            result.config(
+                text=text or ("Listed" if status == "listed" else "Missing"),
+                fg=self.good if status == "listed" else self.warning,
+            )
+        for row, _, _ in self.diagnostics_entries[len(entries):]:
+            row.pack_forget()
 
     def open_guide(self):
         if self.mode == "guide":
@@ -275,10 +287,6 @@ class PanelGuidance:
         if index >= 0:
             self.guide_section = DEMO[index]["section"]
         self.show("guide")
-
-    def choose_guide_section(self, section):
-        self.guide_section = section
-        self.choose_guide(-1)
 
     def guide_view(self):
         if self.guide_page < 0:
@@ -449,24 +457,16 @@ class PanelGuidance:
         self.support_step = 0
         self.support_commands_visible = False
         self.support_open = True
-        (
-            self.rebuild_advanced_detail()
-            if self.advanced_page == "system"
-            else self.render()
-        )
+        self.rebuild_advanced_detail()
 
     def close_support(self):
         self.support_open = self.support_commands_visible = False
         self.support_step = 0
-        self.rebuild_advanced_detail() if self.advanced_page == "system" else self.render()
+        self.rebuild_advanced_detail()
 
     def toggle_support_commands(self):
         self.support_commands_visible = not self.support_commands_visible
-        (
-            self.rebuild_advanced_detail()
-            if self.advanced_page == "system"
-            else self.render()
-        )
+        self.rebuild_advanced_detail()
 
     def change_support_step(self, delta):
         steps = reference(SUPPORT[self.support_page][0])["steps"]

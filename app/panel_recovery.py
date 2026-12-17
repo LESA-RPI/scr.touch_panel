@@ -137,64 +137,67 @@ class PanelRecovery:
         self.update_recovery_view()
 
     def update_recovery_view(self):
+        label = getattr(self, "recovery_label", None)
+        if label is None or not label.winfo_exists():
+            return
         # Keep the button in place during its own press; dispatch still checks
         # normal readiness after Tk's global release handler clears the touch.
         state = self.recovery_snapshot(ignore_touch=True)
-        blocker = self.restart_lights_blocker()
-        show_restart = self.restart_lights_available(state)
-        label = getattr(self, "recovery_label", None)
-        if label is not None and label.winfo_exists():
-            card = label._card
-            show_restart = show_restart or (card._system and self.room_actions.configured and self.args.live_lights)
-            detail = state.get("detail", "")
-            if not card._system:
-                detail = {
-                    "returning": "Reading current settings before everyday controls return.",
-                }.get(state["status"], detail)
-            text = (state.get("title", "") + ". " if card._system else "") + detail
-            problem = getattr(self, "light_problem", "")
-            if problem and state["status"] in ("normal", "writing") and problem not in text:
-                text = problem
-            if show_restart and blocker and not self.restart_interlock():
-                text += " " + blocker
-            blind_blocked = not card._system and self.blind_state()["blocked"]
-            if blind_blocked:
-                text = BLINDS_UNCONFIRMED if state["status"] == "normal" else text + " " + BLINDS_UNCONFIRMED
-            if label.cget("text") != text:
-                label.config(text=text)
-            if not card._system and not show_restart and not blind_blocked and (not self.args.live_lights or state["status"] in ("normal", "writing")):
-                if card.winfo_manager():
-                    card.pack_forget()
-            elif not card.winfo_manager():
-                card.pack(fill="x", pady=(6, 0))
-        button = getattr(self, "recovery_button", None)
-        if button is not None and button.winfo_exists():
-            checking = state["status"] == "checking"
-            text = "Checking…" if checking else "Check connection"
-            if button.cget("text") != text:
-                button.config(text=text)
-            style = "normal" if state["can_check"] else "disabled"
-            if button.cget("state") != style:
-                button.config(state=style)
-            if state["can_check"] or checking:
-                if not button.winfo_manager():
-                    restart = getattr(self, "restart_button", None)
-                    if restart is not None and restart.winfo_exists() and restart.winfo_manager():
-                        restart.pack_forget()  # re-packed below, after Check connection
+        status = state["status"]
+        card = label._card
+        button, restart = self.recovery_button, self.restart_button
+        show_restart = self.restart_lights_available(state) or (
+            card._system and self.room_actions.configured and self.args.live_lights
+        )
+        blocker = self.restart_lights_blocker() if show_restart else None
+        detail = state.get("detail", "")
+        if card._system:
+            text = state.get("title", "") + ". " + detail
+        elif status == "returning":
+            text = "Reading current settings before everyday controls return."
+        else:
+            text = detail
+        problem = getattr(self, "light_problem", "")
+        if problem and status in ("normal", "writing") and problem not in text:
+            text = problem
+        if blocker and not self.restart_interlock():
+            text += " " + blocker
+        blind_blocked = not card._system and self.blind_state()["blocked"]
+        if blind_blocked:
+            text = BLINDS_UNCONFIRMED if status == "normal" else text + " " + BLINDS_UNCONFIRMED
+        if label.cget("text") != text:
+            label.config(text=text)
+        show_card = card._system or show_restart or blind_blocked or (
+            self.args.live_lights and status not in ("normal", "writing")
+        )
+        if show_card and not card.winfo_manager():
+            card.pack(fill="x", pady=(6, 0))
+        elif not show_card and card.winfo_manager():
+            card.pack_forget()
+
+        checking = status == "checking"
+        text = "Checking…" if checking else "Check connection"
+        style = "normal" if state["can_check"] else "disabled"
+        if button.cget("text") != text or button.cget("state") != style:
+            button.config(text=text, state=style)
+        if state["can_check"] or checking:
+            if not button.winfo_manager():
+                if restart.winfo_manager():
+                    button.pack(side="left", before=restart)
+                else:
                     button.pack(side="left")
-            elif button.winfo_manager():
-                button.pack_forget()
-        restart = getattr(self, "restart_button", None)
-        if restart is not None and restart.winfo_exists():
-            text = "Restarting…" if state["status"] == "restarting" else "Restart lights"
+        elif button.winfo_manager():
+            button.pack_forget()
+
+        if show_restart:
+            text = "Restarting…" if status == "restarting" else "Restart lights"
             style = "disabled" if blocker else "normal"
             if restart.cget("text") != text or restart.cget("state") != style:
                 restart.config(text=text, state=style)
-            if show_restart:
-                if not restart.winfo_manager():
-                    restart.pack(side="left", padx=(10, 0))
-            elif restart.winfo_manager():
-                restart.pack_forget()
+            if not restart.winfo_manager():
+                restart.pack(side="left", padx=(10, 0))
+        elif restart.winfo_manager():
+            restart.pack_forget()
 
     # ---------- Restart lights (room computer action) ----------
 

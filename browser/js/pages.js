@@ -17,7 +17,7 @@ const L = () => S().lights || {};
 const content = () => store.content || {};
 
 // ---------- Shared state wording ----------
-export function status() {
+function status() {
   const s = S(), lights = L(), recovery = s.lighting_recovery || {};
   if (!store.reachable) return { key: 'off', label: 'Website offline', detail: 'Join the room Wi-Fi and wait for this page to reconnect.' };
   if (!s.available) return { key: 'warn', label: 'Check needed', detail: 'Use the touch panel or ask the room host for help.' };
@@ -34,7 +34,7 @@ export function status() {
   return { key: 'warn', label: 'Check needed', detail };
 }
 
-export const canLight = () => Boolean(store.reachable && S().can_control && !busy());
+const canLight = () => Boolean(store.reachable && S().can_control && !busy());
 
 function lightsNow() {
   const lights = L();
@@ -160,7 +160,7 @@ function diagSummary() {
   const attention = services.filter((x) => x.state === 'missing').length;
   return attention ? `${attention} need${attention === 1 ? 's' : ''} attention` : 'All OK';
 }
-export const powerWarn = () => Boolean(S().health?.power_warning);
+const powerWarn = () => Boolean(S().health?.power_warning);
 
 // ---------- Lights ----------
 function slider(key, label, value, min, max, step, unit) {
@@ -382,8 +382,9 @@ export function settings(cat, device) {
 
 // ---------- Sheets ----------
 export function sheet(name, powerAcknowledged = false) {
-  const s = S(), p = s.preferences || {}, st = status();
+  const s = S();
   if (name === 'status') {
+    const st = status();
     const recovery = s.lighting_recovery || {};
     const canCheck = store.reachable && recovery.can_check && !store.pending;
     return `<h2>Room connection</h2><p class="row"><span class="dot ${st.key}"></span><b>${esc(st.label)}</b></p><p>${esc(st.detail)}</p>
@@ -400,6 +401,7 @@ export function sheet(name, powerAcknowledged = false) {
       <p><label><input type="checkbox" data-power-acknowledgement ${powerAcknowledged ? 'checked' : ''}> I have stopped any recording or experiment</label></p>
       <button class="btn" ${disabled(powerAcknowledged && s.power?.available && s.power?.actions?.reboot && store.reachable && !busy())} data-cmd="power" data-operation="reboot" data-label="Restart panel">Restart panel</button>`;
   }
+  const p = s.preferences || {};
   const choices = {
     idle: ['Screen saver', IDLE, p.idle],
     theme: ['Panel theme', [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], p.theme],

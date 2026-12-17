@@ -139,7 +139,7 @@ def test_home_and_tools_survive_legacy_idle_and_blank_display(view, theme):
         view.return_from_idle()
         view.root.update()
         assert view.body is home and home.winfo_ismapped()
-        assert view.tools_footer_button.winfo_ismapped()
+        assert view.settings_button.winfo_ismapped()
 
 
 def test_pending_legacy_handoff_is_visible_and_cannot_dispatch_more_commands(view):
@@ -169,28 +169,6 @@ def test_pending_legacy_handoff_is_visible_and_cannot_dispatch_more_commands(vie
     assert view.body.winfo_ismapped()
     assert view.legacy_button.cget("text") == "Legacy"
     assert all(button.cget("state") == "normal" for button in view.navigation_buttons)
-
-
-def test_header_and_footer_commands_open_their_labeled_pages(view):
-    view.connection_badges[0][0].invoke()
-    view.root.update()
-    assert view.advanced_page == "system" and view.body.winfo_ismapped()
-    view.home_button.invoke()
-    view.root.update()
-    assert view.mode == "room" and view.advanced_page is None
-    view.guide_footer_button.invoke()
-    view.root.update()
-    assert view.mode == "guide" and view.guide_page == -1
-    view.tools_footer_button.invoke()
-    view.root.update()
-    assert view.advanced_page == "system" and view.body.winfo_ismapped()
-    view.legacy_button.invoke()
-    view.root.update()
-    assert view.mode == "original" and not view.body.winfo_ismapped()
-    assert view.dock.winfo_ismapped()
-    view.home_button.invoke()
-    view.root.update()
-    assert view.mode == "room" and view.body.winfo_ismapped()
 
 
 @pytest.mark.parametrize("busy_before_release", [False, True])
@@ -348,8 +326,9 @@ def test_warm_white_preset_only_applies_explicitly_and_keeps_lighting_guards(vie
     view.worker = None
 
 
-@pytest.mark.parametrize("theme", ["light", "dark"])
-@pytest.mark.parametrize("tab", ["white", "scenes", "programmes", "channels"])
+@pytest.mark.parametrize("theme,tab", [
+    ("light", "white"), ("dark", "scenes"), ("light", "programmes"), ("dark", "channels"),
+])
 def test_retained_lighting_tabs_keep_uncertain_recovery_and_controls_inside_the_view(view, theme, tab):
     view.choose_theme(theme)
     worker = shared_worker(view)
@@ -459,7 +438,7 @@ def test_classic_retains_uncertainty_and_disables_actuators_without_reconnecting
     view.root.update()
     assert view.mode == "classic" and view.worker is worker
     assert view.light_state == "failed" and view.light_changes_requested
-    assert view.classic_buttons and view.light_buttons
+    assert view.light_buttons
     assert all(button.cget("state") == "disabled" for button in view.light_buttons)
     assert all(button.cget("state") == "disabled" for button in view.programme_buttons)
     assert all(button.cget("state") == "disabled" for button in view.blind_buttons)

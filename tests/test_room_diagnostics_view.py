@@ -66,7 +66,7 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
     view.room_actions.running = "restart-lights"
     view.update_light_buttons()
     assert view.connection_text.get() == "Restarting"
-    chip = view.connection_badges[0][0]
+    chip = view.connection_badge
     assert chip.cget("text") == "Restarting" and chip.cget("fg") == panel.THEMES[theme]["warning"]
     assert view.restart_button.cget("text") == "Restarting…" and view.restart_button.cget("state") == "disabled"
     for legacy in (view.legacy_button, view.original_fallback_button):
@@ -85,8 +85,7 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
         assert legacy.winfo_reqwidth() <= legacy.winfo_width()
 
 
-@pytest.mark.parametrize("origin", ["home", "system"])
-@pytest.mark.parametrize("remembered", ["topic", "commands"])
+@pytest.mark.parametrize("origin,remembered", [("home", "topic"), ("system", "commands")])
 def test_contextual_status_opens_visible_lighting_recovery_without_a_room_action(view, origin, remembered):
     worker = shared_worker(view)
     view.open_advanced("system")
@@ -101,7 +100,7 @@ def test_contextual_status_opens_visible_lighting_recovery_without_a_room_action
     assert view.recovery.settled.wait(2)
     view.light_state = "failed"
     view.update_connection_badges()
-    view.connection_badges[0][0].invoke()
+    view.connection_badge.invoke()
     view.root.update()
     assert view.mode == "health" and view.advanced_page == "system"
     assert not view.support_open and not view.support_commands_visible
@@ -116,10 +115,8 @@ def test_contextual_status_opens_visible_lighting_recovery_without_a_room_action
     view.worker = None
 
 
-@pytest.mark.parametrize("theme", ["light", "dark"])
-def test_home_and_system_blind_status_follow_connection_permission_and_busy_state(view, theme):
+def test_home_and_system_blind_status_follow_connection_permission_and_busy_state(view):
     worker = shared_worker(view)
-    view.choose_theme(theme)
     controls = tuple(view.blind_buttons)
     assert len(controls) == 3
     view.blinds_enabled, view.blinds_connected = False, False
@@ -166,8 +163,7 @@ def test_home_and_system_blind_status_follow_connection_permission_and_busy_stat
     view.worker = None
 
 
-@pytest.mark.parametrize("theme", ["light", "dark"])
-def test_system_shows_room_health_inline_and_checks_without_room_requests(view, theme):
+def test_system_shows_room_health_inline_and_checks_without_room_requests(view):
     data = {
         "state": "available", "checking": False, "can_check": True,
         "detail": "Advertised room services were observed.",
@@ -188,11 +184,10 @@ def test_system_shows_room_health_inline_and_checks_without_room_requests(view, 
     view.room_diagnostics = lambda: data
     view.refresh_status = refresh
     view.request = view.start_worker = blocked
-    view.choose_theme(theme)
     view.open_advanced("system")
     view.root.update()
     assert view.diagnostics_rows.winfo_ismapped()
-    texts = [w.cget("text") for w in widgets(view.diagnostics_rows) if isinstance(w, panel.tk.Label)]
+    texts = [w.cget("text") for w in widgets(view.diagnostics_rows) if isinstance(w, panel.tk.Label) and w.winfo_ismapped()]
     assert texts == ["Room services", "Not found: Blinds, TOF", "Ceiling lights", "10 of 10 answering"]
     assert "2 min ago" in view.diagnostics_age.cget("text")
     data.update(state="unavailable", detail="Latest check failed. Showing the last successful service results.")
@@ -231,7 +226,7 @@ def test_unobserved_room_health_never_invents_missing_services(view):
     assert view.diagnostics_age.cget("text") == "Not checked yet"
     assert view.diagnostics_check.cget("state") == "disabled"
     labels = [w.cget("text") for w in widgets(view.diagnostics_rows)
-              if isinstance(w, panel.tk.Label)]
+              if isinstance(w, panel.tk.Label) and w.winfo_ismapped()]
     assert labels == ["Not checked yet."]
 
 

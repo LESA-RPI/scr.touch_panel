@@ -6,7 +6,7 @@ export const store = {
   lastOk: 0,
   pending: null, // {id, action, label, session, sentAt, status: 'sending' | 'unknown'}
   awaiting: null, // {label, since}: accepted, waiting for the lights to confirm
-  notice: null, // {text, warn, at}
+  notice: null, // {text, warn}
 };
 const listeners = new Set();
 export const onChange = (fn) => listeners.add(fn);

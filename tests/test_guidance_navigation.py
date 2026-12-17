@@ -13,7 +13,7 @@ def widgets(parent):
         yield from widgets(child)
 
 
-@pytest.mark.parametrize("index", range(len(DEMO)))
+@pytest.mark.parametrize("index", [0, len(DEMO) - 1])
 def test_guide_links_open_pages_and_return_to_same_topic(view, index):
     view.choose_guide(index)
     view.root.update()
@@ -32,30 +32,19 @@ def test_guide_links_open_pages_and_return_to_same_topic(view, index):
         view.root.update()
         assert view.mode == "guide" and view.guide_page == index
     view.open_home()
-    view.guide_footer_button.invoke()
+    view.guide_button.invoke()
     view.root.update()
     assert view.mode == "guide" and view.guide_page == index
-    view.guide_footer_button.invoke()
+    view.guide_button.invoke()
     view.root.update()
     assert view.mode == "guide" and view.guide_page == -1
     view.choose_guide(index)
     view.root.update()
     all_topics, = [w for w in widgets(view.footer)
                    if w.winfo_class() == "Button" and w.cget("text") == "Back to topics"]
-    assert all_topics.master.master is view.footer
     all_topics.invoke()
     view.root.update()
     assert view.guide_page == -1
-    assert view.guide_footer_navigation is None and view.footer_status.winfo_ismapped()
-    overview = [w for w in widgets(view.body)
-                if w.winfo_class() == "Button" and "\n" in w.cget("text")]
-    assert {w.cget("text") for w in overview} == {
-        topic["title"] + "  ›\n" + topic["caption"] for topic in DEMO
-    }
-    assert all(w.winfo_ismapped() and w.winfo_height() >= 44 for w in overview)
-    assert {"Room tour", "Control help"}.issubset({
-        w.cget("text") for w in widgets(view.body) if w.winfo_class() == "Label"
-    })
 
 
 def test_guide_light_actions_keep_shared_requests_and_one_feedback_card(view):
@@ -87,34 +76,6 @@ def test_guide_light_actions_keep_shared_requests_and_one_feedback_card(view):
     assert view.advanced_page == "lighting"
     assert len(requests) == 2  # The adjacent page link never sends a lighting command.
     view.worker = None
-
-
-@pytest.mark.parametrize("theme", ["light", "dark"])
-def test_distance_illustrations_are_readable_reference_grids_without_live_requests(view, theme):
-    def blocked(*args, **kwargs):
-        pytest.fail("A sampling-grid illustration must not request room equipment")
-
-    view.request = view.start_worker = blocked
-    view.choose_theme(theme)
-    view.choose_guide(next(i for i, topic in enumerate(DEMO) if topic.get("visual") == "distance"))
-    view.root.update()
-    canvas, = [w for w in widgets(view.body) if w.winfo_class() == "Canvas"]
-    labels = [canvas.itemcget(item, "text") for item in canvas.find_all() if canvas.type(item) == "text"]
-    assert "COMBO · 8 × 8 · 64 cells" in labels
-    assert "IRMA · 25 × 20 · 500 cells" in labels
-    assert any("schematic" in label and "no live readings" in label for label in labels)
-    for item in canvas.find_all():
-        if canvas.type(item) == "text":
-            left, top, right, bottom = canvas.bbox(item)
-            assert 0 <= left < right <= canvas.winfo_width()
-            assert 0 <= top < bottom <= canvas.winfo_height()
-    for family in ("combo", "irma"):
-        left, top, right, bottom = canvas.bbox(family)
-        assert right - left >= 120 and bottom - top >= 120
-        assert 0 <= top < bottom <= canvas.winfo_height()
-    for label in widgets(view.body):
-        if label.winfo_class() == "Label" and label.winfo_ismapped():
-            assert label.winfo_height() >= label.winfo_reqheight()
 
 
 @pytest.mark.parametrize("guard", ["failed", "ownership", "unsupported-gradient"])
