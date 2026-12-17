@@ -484,7 +484,8 @@ def test_touched_button_drops_hover_colours_after_release(view):
 
     view.root.update()
     button = next(buttons(view.root))
-    button.config(state="active")
-    button.event_generate("<ButtonRelease-1>")
-    view.root.update()
-    assert str(button.cget("state")) == "normal"
+    for sequence in ("<ButtonRelease-1>", "<Enter>"):
+        button.config(state="active")
+        button.event_generate(sequence)
+        view.root.update()
+        assert str(button.cget("state")) == "normal"

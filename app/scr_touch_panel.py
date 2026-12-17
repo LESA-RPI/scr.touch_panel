@@ -83,17 +83,15 @@ def set_changed_label(label, text):
 
 
 def unhover(event):
-    """After the button's own release handler (and its command) has run."""
-    if isinstance(event.widget, str):  # a Tk-internal button with no Python wrapper
+    """Show a button as active only while a finger is down on it."""
+    pressed = str(event.type) == "Enter" and event.state & 0x100  # finger slid back on
+    if isinstance(event.widget, str) or pressed:  # str: a Tk-internal button
         return
-
-    def settle(widget=event.widget):
-        try:
-            if str(widget.cget("state")) == "active":
-                widget.config(state="normal")
-        except tk.TclError:  # the command replaced the page
-            pass
-    event.widget.after_idle(settle)
+    try:
+        if str(event.widget.cget("state")) == "active":
+            event.widget.config(state="normal")
+    except tk.TclError:  # the command replaced the page
+        pass
 
 
 class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelRecovery):
@@ -187,9 +185,11 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.init_recovery()
         self.journal = EventJournal(args.journal, sys.stdout)
         self.root = tk.Tk()
-        # X11 turns a touch into a pointer that stays where the finger lifted, so Tk
-        # would keep the last button in its hover colours. Drop that look on release.
-        self.root.bind_class("Button", "<ButtonRelease-1>", unhover, add="+")
+        # X11 turns a touch into a pointer that stays where the finger lifted (and
+        # re-enters the button on release), so Tk would keep the last button in its
+        # hover colours. Buttons look active only while pressed.
+        for sequence in ("<Enter>", "<ButtonRelease-1>"):
+            self.root.bind_class("Button", sequence, unhover, add="+")
         self.font_family = Font(root=self.root, font=(FONT, 19)).actual("family")
         self.icon_cache = {}
         self.body_cache, self.detail_cache = {}, {}
