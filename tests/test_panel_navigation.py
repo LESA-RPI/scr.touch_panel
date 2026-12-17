@@ -472,3 +472,19 @@ def test_cached_classic_vertical_sliders_rebind_to_cct_after_navigation(view):
         assert view.slider_drag is None
     assert calls and set(calls) == {"cct"}
     assert traces == [len(variable.trace_info()) for variable in (view.cct, view.intensity)]
+
+
+def test_touched_button_drops_hover_colours_after_release(view):
+    # X11 leaves the touch pointer on the button; it must not keep its hover look.
+    def buttons(widget):
+        for child in widget.winfo_children():
+            if isinstance(child, panel.tk.Button) and child.winfo_ismapped():
+                yield child
+            yield from buttons(child)
+
+    view.root.update()
+    button = next(buttons(view.root))
+    button.config(state="active")
+    button.event_generate("<ButtonRelease-1>")
+    view.root.update()
+    assert str(button.cget("state")) == "normal"
