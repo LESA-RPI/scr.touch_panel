@@ -170,9 +170,12 @@ with `--preferences PATH`. Overrides include `--font`, `--temperature-unit c` (o
    Avoid rebuilding Python 2 native components or replacing system packages with pip.
 4. Check imports, serialization and service types/MD5s. Read `/get_lights` and `/get_sources` before
    enabling setters. Use the existing remote ROS master, light/blind servers and HTTP services.
-5. Deploy a published release and use the fresh settings above. Run `app/start_panel.sh` from the
-   desktop. Add the XDG entry. Bookworm labwc runs `lxsession-xdg-autostart` after login.
-6. Qualify Beta → Legacy → Beta with readback unchanged, settings, authorized dynamic lighting and
+5. Use the X11 desktop, not Wayland: in `/etc/lightdm/lightdm.conf` set `user-session` and
+   `autologin-session` to `LXDE-pi-x`, and turn screen blanking off (`raspi-config nonint do_blanking 1`).
+   Tk draws through XWayland 20-50x slower on a Pi 3 (page switches 1-3 s instead of ~50 ms).
+6. Deploy a published release and use the fresh settings above. Run `app/start_panel.sh` from the
+   desktop. Add the XDG entry; the desktop session runs it after login.
+7. Qualify Beta → Legacy → Beta with readback unchanged, settings, authorized dynamic lighting and
    duplicate-launch rejection. Confirm one active owner throughout. Test unattended reboot separately.
 
 ## Backup and rebuild
