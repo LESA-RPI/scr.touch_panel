@@ -12,7 +12,7 @@ classic_python=${SCR_CLASSIC_PYTHON:-/usr/bin/python2.7}
 panel_python=${SCR_PANEL_PYTHON:-/usr/bin/python3}
 adapter_python=${SCR_ADAPTER_PYTHON:-$classic_python}
 start_mode=${SCR_START_MODE:-room}
-case "$start_mode" in room|classic|original) ;; *) echo 'SCR_START_MODE must be room, classic or original' >&2; exit 1 ;; esac
+case "$start_mode" in room|original) ;; *) echo 'SCR_START_MODE must be room or original' >&2; exit 1 ;; esac
 SCR_CLASSIC_DIR=$(cd "$SCR_CLASSIC_DIR" && pwd -P)
 app_dir=$(cd "$(dirname "$0")" && pwd -P)
 export DISPLAY=${DISPLAY:-:0}

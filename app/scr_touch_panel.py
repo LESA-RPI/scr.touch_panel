@@ -62,7 +62,6 @@ from panel_common import (
 from panel_views import PanelViews
 from panel_screensaver import PanelScreensaver
 from panel_guidance import PanelGuidance
-from panel_classic import PanelClassic
 from panel_recovery import BLINDS_UNCONFIRMED, PanelRecovery
 from panel_twin import PanelTwin
 from room_actions import RoomActions
@@ -98,7 +97,7 @@ def unhover(event):
         pass
 
 
-class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelRecovery, PanelTwin):
+class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwin):
     def __init__(self, args):
         self.args = args
         saved, preference_error = load_preferences(
@@ -1004,8 +1003,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             return
         self.idle_active = mode == "visitor"
         self.cancel_intent()
-        if mode == "classic" and self.keep_switcher:
-            self.trial_deadline = None
         if mode == "original":
             self.trial_deadline = None
         if mode == "original" and self.worker:
@@ -1162,8 +1159,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         key = None
         if self.advanced_page:
             key = ("tools",)
-        elif self.mode == "classic":
-            key = ("classic",)
         elif self.mode == "room" or self.idle_active:
             key = (
                 "idle" if self.idle_active else "room",
@@ -2732,7 +2727,7 @@ def main(argv=None):
     )
     parser.add_argument(
         "--start-mode",
-        choices=["room", "classic", "original"],
+        choices=["room", "original"],
         default="room",
         help="Initial view with --keep-switcher",
     )

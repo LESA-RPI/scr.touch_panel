@@ -367,19 +367,19 @@ def test_retained_lighting_tabs_keep_uncertain_recovery_and_controls_inside_the_
     view.worker = None
 
 
-def test_classic_and_home_keep_one_acquired_owner_without_hardware_work(view):
+def test_lights_page_and_home_keep_one_acquired_owner_without_hardware_work(view):
     worker = shared_worker(view)
     confirmed = (view.confirmed_light, view.confirmed_at, view.confirmed_power, view.confirmed_scene)
     requests = []
     view.request = lambda action, arguments=None: requests.append((action, arguments))
     home = view.body
-    classic = None
+    lights = None
     for unused in range(8):
-        view.show("classic")
+        view.open_advanced("lighting")
         view.root.update()
-        assert view.mode == "classic" and view.body.winfo_ismapped()
-        classic = classic or view.body
-        assert view.body is classic
+        assert view.advanced_page == "lighting" and view.body.winfo_ismapped()
+        lights = lights or view.body
+        assert view.body is lights
         assert not view.dock.winfo_ismapped()
         assert view.worker is worker and view.worker.pid == 7301
         assert view.worker_ready and view.light_state == "ready"
@@ -392,7 +392,7 @@ def test_classic_and_home_keep_one_acquired_owner_without_hardware_work(view):
     assert requests == []  # No acquire, release, setter or programme action.
 
 
-def test_sent_command_completes_once_after_switching_classic_and_home(view, monkeypatch):
+def test_sent_command_completes_once_after_switching_lights_page_and_home(view, monkeypatch):
     worker = shared_worker(view)
     arguments = {"cct": 3500, "intensity": 1000}
     pending = {"request_id": "shared:23", "action": "cct", "arguments": arguments,
@@ -411,9 +411,9 @@ def test_sent_command_completes_once_after_switching_classic_and_home(view, monk
         return original_emit(event, **values)
 
     view.emit = emit
-    view.show("classic")
+    view.open_advanced("lighting")
     view.root.update()
-    assert view.mode == "classic" and view.body.winfo_ismapped()
+    assert view.advanced_page == "lighting" and view.body.winfo_ismapped()
     assert view.pending is pending and view.worker is worker
     assert view.queued_intent is None and view.intent_timer is None
     view.open_home()
@@ -433,12 +433,12 @@ def test_sent_command_completes_once_after_switching_classic_and_home(view, monk
     assert view.request_seq == 23 and not worker.stdin.getvalue()
 
 
-def test_classic_retains_uncertainty_and_disables_actuators_without_reconnecting(view):
+def test_lights_page_retains_uncertainty_and_disables_actuators_without_reconnecting(view):
     worker = shared_worker(view)
     view.light_state = "failed"
-    view.show("classic")
+    view.open_advanced("lighting")
     view.root.update()
-    assert view.mode == "classic" and view.worker is worker
+    assert view.advanced_page == "lighting" and view.worker is worker
     assert view.light_state == "failed" and view.light_changes_requested
     assert view.light_buttons
     assert all(button.cget("state") == "disabled" for button in view.light_buttons)
@@ -448,32 +448,6 @@ def test_classic_retains_uncertainty_and_disables_actuators_without_reconnecting
     view.root.update()
     assert view.worker is worker and view.light_state == "failed"
     assert view.request_seq == 23 and not worker.stdin.getvalue()
-
-
-def test_cached_classic_vertical_sliders_rebind_to_cct_after_navigation(view):
-    shared_worker(view)
-    view.show("classic")
-    view.root.update()
-    classic = view.body
-    sliders = [control for control in view.light_buttons if isinstance(control, panel.TouchSlider)]
-    assert len(sliders) == 2 and all(slider.vertical for slider in sliders)
-    calls = []
-    view.cct_apply = lambda: calls.append("cct")
-    view.channels_apply = lambda: calls.append("channels")
-    traces = [len(variable.trace_info()) for variable in (view.cct, view.intensity)]
-    for unused in range(4):
-        view.open_home()
-        view.show("classic")
-        view.root.update()
-        assert view.body is classic
-        for slider in sliders:
-            assert slider.cget("state") == "normal"
-            slider.on_start()
-            slider.command(str(slider.variable.get()))
-            slider.on_end()
-        assert view.slider_drag is None
-    assert calls and set(calls) == {"cct"}
-    assert traces == [len(variable.trace_info()) for variable in (view.cct, view.intensity)]
 
 
 def test_touched_button_drops_hover_colours_after_release(view):

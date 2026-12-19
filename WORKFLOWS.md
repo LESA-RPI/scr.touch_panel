@@ -139,7 +139,7 @@ Keep `~/.config/scr-panel/deployment.env` private, mode 0600 and outside Git. Us
 | `ROS_HOSTNAME` | Panel hostname reachable on that network, when used. |
 | `DISPLAY` | Panel desktop display, defaults to `:0`. |
 | `SCR_START_DELAY` | Startup wait in seconds, defaults to 8. |
-| `SCR_START_MODE` | `room` (default), `classic` (Beta's familiar layout) or `original` (open Legacy at start). |
+| `SCR_START_MODE` | `room` (default) or `original` (open Legacy at start). |
 | `SCR_PANEL_PYTHON` | Beta Python 3.11+ with Tk and Pillow, defaults to `/usr/bin/python3`. |
 | `SCR_CLASSIC_PYTHON` | Legacy interpreter, defaults to `/usr/bin/python2.7`. Use `/usr/bin/python3` on fresh Pi OS. |
 | `SCR_ADAPTER_PYTHON` | ROS adapter interpreter, defaults to the Legacy interpreter. Use `/usr/bin/python3` on fresh Pi OS. |
