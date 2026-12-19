@@ -6,7 +6,8 @@ remove more than they add.
 
 - **Where things live:** README.md (room users), WORKFLOWS.md (setup and
   operation), docs/interface.md (contracts). Don't create parallel docs.
-- **Consistency:** the panel and website share behaviour, wording and the version
+- **Consistency:** the panel and website are two front ends of one system: shared data, behaviour,
+  wording and the version
   in app/panel_version.py. Headers say Beta; Git/build details appear only in About.
   Legacy (the original app) stays intact as the fallback.
 - **Design:** no coloured active edges, selection rails or decorative highlight
@@ -16,12 +17,13 @@ remove more than they add.
   adapt the layout to touch panel, phone and desktop instead of copying it.
 - **Room safety:** one controller owns each piece of hardware. Restart room
   services only through the fixed actions in `room/room_action.py` (the panel's
-  Restart lights) or with the researcher's yes; never install packages on room
+  Restart lights, Restart room services, Power-cycle lights and the weekly
+  restart) or with the researcher's yes; never install packages on room
   machines to make something work.
   Uncertain light results block changes and retries until checked. Before a live
   action, check the deployed version and the current process.
 - **Ownership:** general panel code belongs here; Project-X owns its recorder
-  integration.
+  integration and the room geometry behind the tour (`app/room_twin.json` is a snapshot).
 - **Git:** work on a branch with a draft PR; the researcher approves merges to
   main. No force-push or history rewrites.
 - **Checks:** `python -m pytest tests` (CI runs it on every push). For UI changes,

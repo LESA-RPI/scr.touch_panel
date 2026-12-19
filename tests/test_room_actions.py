@@ -266,6 +266,6 @@ def test_restart_services_refuses_before_stopping_anything(room_script, tmp_path
     room_script.run = run
     room_script.restart_services()
     reply = json.loads(capsys.readouterr().out)
-    assert reply["result"] == "refused" and "Ask the room host" in reply["detail"]
+    assert reply["result"] == "refused" and "CSCMS Suite" in reply["detail"]
     assert not any("kill-server" in c for c in commands)
     assert not (tmp_path / "restart-services.last").exists()

@@ -286,10 +286,10 @@ def restart_lights(power=False):
     lock, stamp = held
     pid = server_pid()
     if pid == -1:
-        return say(result="failed", detail="More than one light service is running. Ask the room host.")
+        return say(result="failed", detail="More than one light service is running. Ask at the CSCMS Suite (CII 7015).")
     pane, command = server_pane(pid)
     if not pane:
-        return say(result="failed", detail="The light service window was not found. Ask the room host.")
+        return say(result="failed", detail="The light service window was not found. Ask at the CSCMS Suite (CII 7015).")
     try:
         pdu = Pdu()
         outlet_on = pdu.outlet_on(LIGHTS_OUTLET)
@@ -367,7 +367,7 @@ def restart_lights(power=False):
                    service_running=service_running,
                    detail="Restart failed while %s. Last verified lights outlet state: %s. %s" %
                    (phase, outlet_state, "The light service is running." if service_running else
-                    "The light service could not be confirmed. Ask the room host."))
+                    "The light service could not be confirmed. Ask at the CSCMS Suite (CII 7015)."))
 
     if len(up) == 10 and passes and passes[0] == passes[1]:
         return say(result="done", lights_answering=10, power_cycled=bool(missing or power),
@@ -389,14 +389,14 @@ def restart_services():
     code, output = run("tmux list-sessions -F '#{session_name} #{session_attached}'", 5)
     sessions = dict(line.split() for line in output.splitlines() if len(line.split()) == 2)
     if code == 0 and (set(sessions) - SESSIONS or any(v != "0" for v in sessions.values())):
-        return say(result="refused", detail="Someone else is using the room computer's terminals. Ask the room host.")
+        return say(result="refused", detail="Someone else is using the room computer's terminals. Ask at the CSCMS Suite (CII 7015).")
     code, output = run(ROS + "rosnode list", 15)
     if code == 0:
         others = [n for n in output.split() if n not in NODES and not n.startswith("/scr_panel_lights")]
         if others:
-            return say(result="refused", detail="Other room software is connected (%s). Ask the room host." % ", ".join(others[:3]))
+            return say(result="refused", detail="Other room software is connected (%s). Ask at the CSCMS Suite (CII 7015)." % ", ".join(others[:3]))
     if run("bash -ic 'python -c \"import libtmux\"'", 20)[0] != 0:
-        return say(result="failed", detail="The room start scripts cannot run. Nothing was stopped. Ask the room host.")
+        return say(result="failed", detail="The room start scripts cannot run. Nothing was stopped. Ask at the CSCMS Suite (CII 7015).")
     open(stamp, "a").close()
     os.utime(stamp, None)
 
@@ -425,7 +425,7 @@ def restart_services():
           "Sun/Circ and TV display": port_open(5000)}
     down = [name for name, ok in sorted(up.items()) if not ok]
     if down or not (passes and passes[0] == passes[1]):
-        return say(result="partial", detail="Room services restarted, but %s did not come back. Ask the room host." %
+        return say(result="partial", detail="Room services restarted, but %s did not come back. Ask at the CSCMS Suite (CII 7015)." %
                    (", ".join(down) if down else "the lights could not be read"))
     return say(result="done", memory=memory(), detail="Room services restarted; all lights answer.")
 
@@ -443,7 +443,7 @@ def main():
     try:
         VERBS[verb]()
     except Exception:  # exception text can contain power strip credentials
-        say(result="failed", detail="Room action failed. Ask the room host.")
+        say(result="failed", detail="Room action failed. Ask at the CSCMS Suite (CII 7015).")
         return 1
     return 0
 

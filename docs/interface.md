@@ -37,6 +37,7 @@ state before continuing. The browser never automatically resends a command.
 | `session`, `revision`, `mode`, `timezone` | Panel run ID, `session:control_sequence:view_generation`, current panel view and configured timezone. Legacy is `original`, blank screen is `black`, clock view is `visitor`. |
 | `busy`, `can_control`, `can_programme` | Dispatch guards for pending/queued work, touch or handoff, ready lighting and programme availability. |
 | `lights` | `capabilities` (`gradient`, `programmes` when advertised), `programme`, `programme_confirmed` (always false), `state`, guarded `power` and `scene` (null when control is unavailable), and input `cct`, `intensity`, `channels`. Historical readback uses `confirmed_power`, `fixture_words`, `recent`, `confirmed_age_s`. Feedback uses `message`, `problem`. |
+| `twin` | The tour's live picture as the panel draws it: `lights` (one colour per light, null when off) and `live` (status line). |
 | `lighting_recovery` | `status`, `title`, `detail`, `can_check`, `needs_staff`, `write_blocked`. Status is `normal`, `uncertain`, `legacy`, `writing`, `checking`, `returning`, `restarting` or `offline`. Storage errors require staff. |
 | `preferences` | `theme`, `resolved_theme`, `clock`, `temperature`, `idle`, `tips`, `blinds_display`, `blinds_enabled`, `light_at`, `dark_at`. Schedule times are minutes since midnight. |
 | `palette` | `bg`, `surface`, `ink`, `muted`, `control`, `border`, `accent`, `selected_ink`, `icon_colour`, `accent_pressed`, `pressed`, `good`, `warning`, `weather_warm`, `weather_cool`. |
@@ -128,7 +129,7 @@ changes. Read-only mode refuses acquire and setters. A version or lease mismatch
 
 ## Room actions
 
-`room/room_action.py` accepts exactly `status` or `restart-lights` via `SSH_ORIGINAL_COMMAND`
+`room/room_action.py` accepts exactly `status`, `restart-lights`, `power-cycle-lights` or `restart-services` via `SSH_ORIGINAL_COMMAND`
 (or argv for a local invocation). SSH uses a dedicated forced-command key. Output is JSONL.
 Progress has `step` (`stopping`, `power`, `partial`, `starting`, `checking`) and `detail`.
 The final object has `result`. The panel adds `verb` and synthesizes `failed` with `detail`
@@ -138,6 +139,8 @@ if SSH exits or times out without a result (30 s for status, 330 s for restart).
 |---|---|
 | `status` → `status` | `lights_answering`, `lights_missing`, `light_service`, `ros_master`, `status_service`, `programme_running`, `memory` (`available_mb`, `total_mb`, `swap_used_mb`, `tmux_mb`, `status_mb`), `power` (`watts`, `outlets` with `Lights`, `TOF sensors`, `HVAC` booleans, or null power), `uptime_days`. Read-only. |
 | `restart-lights` → `done` / `partial` | `lights_answering`, `power_cycled`, `detail`. Verify outlet first, stop with SIGINT, cycle only the Lights outlet if a fixture is off network, and start in the existing tmux pane. `done` requires ten answering lights and equal passes. |
+| `power-cycle-lights` → like `restart-lights` | Always cycles the Lights outlet. |
+| `restart-services` → `done` / `partial` / `refused` / `failed` | `detail`; `done` adds `memory`. Refuses while other room software or terminals are in use. Same lock, cooldown and Sun/Circ rules. |
 | `restart-lights` → `refused` | `detail`. Concurrent restart, five-minute cooldown or running Sun/Circ. An unknown verb also returns `refused`. |
 | Either → `failed` | `detail`. Restart failures may add `failed_phase`, `outlet_state` (`on`, `off`, `unknown`) and `service_running`. After preflight, recovery tries to restore power and starts service only after verifying power. |
 
@@ -170,13 +173,14 @@ It regenerates schema-1 JSON and `browser/tokens.css` from the panel sources. Te
 The export includes `version`, `app_version`, `generated_from`, `icons`, `themes`, `weather_accents`,
 `lighting_tabs`, `scenes`, `gradient`, `programmes`, `presets`, `previous_on`, `unavailable_lighting`,
 `blinds_unavailable`, `blind_actions`, `network_name` (default), `channels`, `guide`,
-`guide_sections`, `ceiling_map` and `help`. Icons are arrays of SVG `tag`/`attributes` records.
+`guide_sections`, `twin` and `help`. Icons are arrays of SVG `tag`/`attributes` records.
 
 Help has `title`, `text`, `commands`, `command_tokens`, `reference`. The reference exposes
 `machine`, `effect`, optional `documentation` (label/URL), and `steps` with `title`, `commands`,
-`why`, `expect` and `command_tokens`. Copy uses exact command text. Guide navigation and maps are passive.
-Explicit scene buttons use normal dispatch.
-`ceiling_map.schema_version` is 2. Keep source date and SHA-256 from reviewed Project-X-Ceiling data.
-Family and optional fixture positions use `cell` ([R, C]), `reference_id`, `u` and `v` in the
-lower-left reference frame. `fixtures_source` records fixture annotations. They represent reference
-positions, with no endpoint or live health data.
+`why`, `expect` and `command_tokens`. Copy uses exact command text. Help and tour navigation are passive; explicit light buttons use
+normal dispatch. `twin` is the tour's room in metres (x along the room from the whiteboard wall,
+y from the door wall, z up): `room`, `fixtures`, `tiles`, `furniture`, `air`, `vents`, sensor
+positions `combo`/`irma`/`colour`, `kinects` (`at`, `corners` at head height), `plane`, `step`,
+`shades`, `colours`, and `coverage` (per stop, one string per row, one digit per cell: sensors
+seeing it, 3 meaning 3+). It comes from `app/panel_twin.py` and `app/room_twin.json`, a Project-X
+snapshot; positions are approximate and carry no live sensor data.

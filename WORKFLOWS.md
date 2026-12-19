@@ -99,7 +99,9 @@ or remove only the added one. Use an authorized reboot test. Autostart does not 
 - Keep journals, screenshots and host configuration private. Export needed receipts before retention
   cleanup. The launcher keeps ten run directories and rotates `original.log`, `switcher.log` and
   `launcher.log` at 5 MiB with one old copy. Helper `.lights-*.jsonl` receipts rotate at the same size.
-  Keep logs and services during investigation. Blank screen leaves the backlight on. Hold still two seconds
+  Keep logs and services during investigation. Blank screen leaves the backlight on.
+- If the panel ever hangs half-drawn after a restart (no rail, no lights helper), it did not finish
+  closing: stop that PID with SIGKILL, relaunch `start_panel.sh` with its own environment, then deploy. Hold still two seconds
   to return. Use qualified display-power control for complete darkness.
 
 ## Room actions
@@ -116,8 +118,12 @@ or remove only the added one. Use an authorized reboot test. Autostart does not 
    `ssh -i ~/.ssh/scr_room_action <user>@<room-computer> status` (substitute the approved destination).
 
 `status` reads lights, services, memory and power every five minutes, including after a failed poll.
-`restart-lights` refuses overlap, active Sun/Circ and a five-minute cooldown. It verifies the outlet before
-stopping the service and cycles power only for a missing light. After SSH loss, the restart can still run.
+`restart-lights`, `power-cycle-lights` and `restart-services` share one lock (`actions.lock`, closed on
+exec so tmux never inherits it), refuse overlap and active Sun/Circ, and keep a five-minute cooldown.
+`restart-lights` verifies the outlet first and cycles power only for a missing light; `power-cycle-lights`
+always cycles it; `restart-services` restarts the room PC's light, blinds, sensor and Status software.
+The panel runs `restart-services` itself once a week at 04:00 after two idle hours, once a night at most.
+After SSH loss, an action can still run.
 Observe first and use Check connection. [Reply contract](docs/interface.md#room-actions)
 
 ## Settings in deployment.env
