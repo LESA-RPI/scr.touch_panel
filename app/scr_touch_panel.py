@@ -787,7 +787,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             buttons.append(button)
         return buttons
 
-    def row_buttons(self, parent, items, height=TOUCH):
+    def row_buttons(self, parent, items, height=TOUCH, gap=GAP):
         row = tk.Frame(parent, bg=parent.cget("bg"), height=height)
         row.pack(fill="x", pady=(0, GAP))
         row.grid_propagate(False)
@@ -798,7 +798,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             # Spacer columns keep the actual button widths equal, including the last.
             row.columnconfigure(index * 2, weight=1, uniform="buttons")
             if index:
-                row.columnconfigure(index * 2 - 1, minsize=GAP)
+                row.columnconfigure(index * 2 - 1, minsize=gap)
             button.grid(row=0, column=index * 2, sticky="nsew")
             buttons.append(button)
         return buttons

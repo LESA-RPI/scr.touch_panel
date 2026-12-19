@@ -27,23 +27,14 @@ class PanelViews:
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 36))
         right.grid(row=0, column=1, sticky="nsew")
         self.label(left, "Lights", 25).pack(anchor="w", pady=(0, 12))
-        power = tk.Frame(left, bg=self.bg, height=150)
-        power.pack(fill="x")
-        power.grid_propagate(False)
-        power.rowconfigure(0, weight=1)
-        for column, (title, action, kind) in enumerate((
-            ("Lights on", self.lights_on, "on"),
-            ("Lights off", lambda: self.preset("Off"), "off"),
-        )):
-            power.columnconfigure(column * 2, weight=1, uniform="power")
-            if column:
-                power.columnconfigure(1, minsize=16)
-            button = self.button(power, title, action)
+        power = self.row_buttons(left, [("Lights on", self.lights_on, False),
+                                        ("Lights off", lambda: self.preset("Off"), False)], height=150, gap=16)
+        power[0].master.pack_configure(pady=0)
+        for button, kind in zip(power, ("on", "off")):
             button.config(font=(self.font_family, 24), compound="top", pady=18,
                           image=self.icon(kind, self.icon_colour, 40))
-            button.grid(row=0, column=column * 2, sticky="nsew")
             self.light_buttons.append(button)
-            self.home_power_buttons.append((button, kind, title))
+            self.home_power_buttons.append((button, kind, button.cget("text")))
         self.feedback_card(left, padding=14)
         more = self.button(left, "More light settings  ›", lambda: self.open_advanced("lighting"))
         more.config(font=(self.font_family, 17), anchor="w", bg=self.bg, highlightbackground=self.bg,
@@ -60,31 +51,21 @@ class PanelViews:
             caption.pack(side="left", padx=(14, 0))
             self.blind_status_label = caption
             # Built always; shown only while the blind controls are connected.
-            buttons = tk.Frame(blinds, bg=self.bg, height=68)
-            self.home_blind_row = buttons
-            buttons.grid_propagate(False)
-            buttons.rowconfigure(0, weight=1)
-            for column, (name, label) in enumerate(BLIND_ACTIONS):
-                buttons.columnconfigure(column * 2, weight=1, uniform="blinds")
-                if column:
-                    buttons.columnconfigure(column * 2 - 1, minsize=12)
-                button = self.button(buttons, label, lambda name=name: self.blind_command(name))
+            self.blind_buttons = self.row_buttons(blinds, [(label, lambda name=name: self.blind_command(name), False)
+                                                           for name, label in BLIND_ACTIONS], height=68, gap=12)
+            self.home_blind_row = self.blind_buttons[0].master
+            self.home_blind_row.pack_forget()
+            for button in self.blind_buttons:
                 button.config(font=(self.font_family, 18))
-                button.grid(row=0, column=column * 2, sticky="nsew")
-                self.blind_buttons.append(button)
-        side = tk.Frame(right, bg=self.surface, highlightthickness=1, highlightbackground=self.border)
+        side = self.card(right)
         side.pack(fill="both", expand=True)
         inner = tk.Frame(side, bg=self.surface)
         inner.pack(fill="both", expand=True, padx=24, pady=20)
-        place = self.label(inner, getattr(self.args, "weather_name", "Local time"), 16, True)
-        place.config(bg=self.surface)
-        place.pack(anchor="w")
+        self.label(inner, getattr(self.args, "weather_name", "Local time"), 16, True).pack(anchor="w")
         clock = self.label(inner, size=64)
-        clock.config(textvariable=self.visitor_time, bg=self.surface)
+        clock.config(textvariable=self.visitor_time)
         clock.pack(anchor="w", pady=(4, 0))
-        date = self.label(inner, size=21)
-        date.config(textvariable=self.visitor_date, bg=self.surface)
-        self.wrap_label(date).pack(fill="x", pady=(0, 14))
+        self.text(inner, size=21, pady=(0, 14)).config(textvariable=self.visitor_date)
         self.weather_contents(inner)
         self.update_light_buttons()
         if self.ownership_blocked():
