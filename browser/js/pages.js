@@ -278,7 +278,7 @@ export function setMap(family, marker) {
 function topicBody(index) {
   const t = topics()[index];
   if (!t) return '<p class="muted">Topic not found.</p>';
-  const family = { combo: 'combo', irma: 'irma', colour: 'color' }[t.twin];
+  const family = { ceiling: 'combo', colour: 'color' }[t.twin];
   if (family) setMap(family);
   if (t.steps) return `<ol class="steps">${t.steps.map(([text, action]) => `<li><span>${esc(text)}</span>${STEP_ROUTES[action] ? `<a class="btn" href="${STEP_ROUTES[action][0]}">${STEP_ROUTES[action][1]}</a>` : ''}</li>`).join('')}</ol>`;
   const paragraphs = String(t.text || '').split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join('');

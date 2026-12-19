@@ -114,21 +114,12 @@ DEMO = (
     {
         "section": "room",
         "title": "Sensors in the ceiling",
-        "chip": "Boards",
+        "chip": "Sensors",
         "icon": "sensors",
-        "caption": "Distance and colour from the ceiling",
-        "twin": "combo",
-        "text": "Small boards in the ceiling measure distance with invisible light and read the colour of the room. "
-        "They see shapes and heights, never faces.",
-    },
-    {
-        "section": "room",
-        "title": "Depth sensors",
-        "chip": "Depth",
-        "icon": "sensors",
-        "caption": "A sharper view of people",
-        "twin": "irma",
-        "text": "Depth sensors in the ceiling give a sharper view of where people stand and sit."
+        "caption": "Where people are, without cameras",
+        "twin": "ceiling",
+        "text": "Two kinds of small ceiling sensors measure distance with invisible light: combo boards, which also read "
+        "the light's colour, and sharper depth sensors. Together they show where people sit and stand, never their faces.",
     },
     {
         "section": "room",
@@ -137,8 +128,8 @@ DEMO = (
         "icon": "scenes",
         "caption": "One colour sensor per ceiling tile",
         "twin": "colour",
-        "text": "A colour sensor above almost every ceiling tile follows the room's light, "
-        "showing how daylight, lamps and people change it."
+        "text": "Colour sensors above almost every ceiling tile follow the room's light through the day, "
+        "showing how daylight, the lights and people change it."
     },
     {
         "section": "room",

@@ -76,18 +76,18 @@ class PanelTwin:
     def twin_view(self, parent, focus, height=360):
         """Draw the room; `focus` is the layer being explained (None: everything, quietly)."""
         canvas = tk.Canvas(parent, height=height, bg=self.bg, highlightthickness=0, bd=0)
-        canvas.pack(fill="x")
+        canvas.pack(fill="both", expand=True)
         room = TWIN["room"]
         L, W, H = room["length"], room["width"], room["height"]
-        DX, DY, DZ = 0.55, 0.33, 0.78  # oblique projection: depth goes up-right
+        DX, DY, DZ = 0.5, 0.42, 0.72  # oblique projection: depth goes up-right
         state = {"pulse": 0.0, "job": None}
 
         def draw(event=None):
-            width = canvas.winfo_width()
-            if width < 200:
+            width, height = canvas.winfo_width(), canvas.winfo_height()
+            if width < 200 or height < 100:
                 return
             canvas.delete("all")
-            s = min((width - 24) / (L + W * DX), (height - 58) / (W * DY + H * DZ))
+            s = min((width - 24) / (L + W * DX), (height - 64) / (W * DY + H * DZ))
             ox = (width - (L + W * DX) * s) / 2
             oy = height - 26
 
@@ -112,17 +112,22 @@ class PanelTwin:
             poly([(0, 0, H), (L, 0, H), (L, W, H), (0, W, H)], fill="", outline=edge, dash=(2, 4))
             for x, y in ((L, 0), (L, W)):
                 canvas.create_line(*p(x, y), *p(x, y, H), fill=edge, dash=(2, 4))
-            # Light pools on the floor, then the table above them.
+            # On the Lights stop, each light throws a soft pool on the floor.
             colours = self.twin_colours()
             show_light = focus in (None, "lights")
             for (x, y), colour in zip(TWIN["fixtures"], colours):
-                if colour and show_light:
-                    glow = blend(floor, colour, 0.28 if focus == "lights" else 0.14)
-                    canvas.create_oval(*p(x - 0.75, y - 0.75), *p(x + 0.75, y + 0.75), fill=glow, outline="")
+                if colour and focus == "lights":
+                    for r, t in ((0.95, 0.10), (0.6, 0.18), (0.3, 0.28)):
+                        canvas.create_oval(*p(x - r, y - r), *p(x + r, y + r), outline="",
+                                           fill=blend(floor, colour, t))
+            # The table: a thin top on four legs, so the floor reads under it.
             t = room["table"]
             (x0, x1), (y0, y1), top = t["x"], t["y"], t["top"]
-            poly([(x0, y0, 0), (x1, y0, 0), (x1, y0, top), (x0, y0, top)], fill=blend(bg, self.ink, 0.10), outline="")
-            poly([(x0, y0, top), (x1, y0, top), (x1, y1, top), (x0, y1, top)], fill=blend(bg, self.ink, 0.18),
+            for x, y in ((x0 + .1, y0 + .1), (x1 - .1, y0 + .1), (x0 + .1, y1 - .1), (x1 - .1, y1 - .1)):
+                canvas.create_line(*p(x, y), *p(x, y, top), fill=edge, width=2)
+            poly([(x0, y0, top - .06), (x1, y0, top - .06), (x1, y0, top), (x0, y0, top)],
+                 fill=blend(bg, self.ink, 0.22), outline="")
+            poly([(x0, y0, top), (x1, y0, top), (x1, y1, top), (x0, y1, top)], fill=blend(bg, self.ink, 0.13),
                  outline=edge)
             canvas.create_text(*p((x0 + x1) / 2, (y0 + y1) / 2, top), text="Meeting table",
                                fill=self.muted, font=(self.font_family, 11))
@@ -143,15 +148,17 @@ class PanelTwin:
             breathe = 0.5 + 0.5 * math.sin(state["pulse"])
             # Ceiling sensors: coverage on the floor, a dot on the ceiling.
             for layer, reach in (("combo", 0.64), ("irma", 1.0), ("colour", 0.0)):
-                lit = focus == layer
+                lit = focus == layer or (focus == "ceiling" and layer != "colour")
                 colour = LAYER_COLOURS[layer]
                 for x, y in TWIN[layer]:
+                    if not lit and focus is not None:
+                        continue  # other stops stay clean: only their own sensors show
                     if lit and reach:
                         poly([(x - reach, y - reach * .8), (x + reach, y - reach * .8),
                               (x + reach, y + reach * .8), (x - reach, y + reach * .8)],
                              fill=blend(floor, colour, 0.10 + 0.12 * breathe), outline=blend(floor, colour, 0.5))
                     cx, cy = p(x, y, H)
-                    r = (3.5 + 2.5 * breathe) if lit else (2.5 if focus is None else 1.5)
+                    r = (3.5 + 2.5 * breathe) if lit else 2.5
                     canvas.create_oval(cx - r, cy - r * .7, cx + r, cy + r * .7, outline="",
                                        fill=colour if lit or focus is None else blend(bg, colour, 0.35))
             # Kinect cameras in the corners, with their view down to the floor.
@@ -159,12 +166,14 @@ class PanelTwin:
                 (x, y, z), (dx, dy, dz) = kinect["at"], kinect["look"]
                 lit = focus == "kinects"
                 colour = LAYER_COLOURS["kinects"]
+                if not lit and focus is not None:
+                    continue
                 if lit:
                     reach = z / -dz
                     tx, ty = x + dx * reach, y + dy * reach
-                    side = (-dy * 1.3, dx * 1.3)
+                    side = (-dy * 0.9, dx * 0.9)
                     poly([(x, y, z), (tx + side[0], ty + side[1]), (tx - side[0], ty - side[1])],
-                         fill=blend(floor, colour, 0.12 + 0.10 * breathe), outline=blend(floor, colour, 0.6))
+                         fill=blend(floor, colour, 0.08 + 0.08 * breathe), outline=blend(floor, colour, 0.45))
                 cx, cy = p(x, y, z)
                 fill = colour if lit or focus is None else blend(bg, colour, 0.35)
                 canvas.create_rectangle(cx - 7, cy - 4, cx + 7, cy + 4, fill=fill, outline="")
@@ -172,6 +181,8 @@ class PanelTwin:
             for x, y, z in TWIN["air"]:
                 lit = focus == "air"
                 colour = LAYER_COLOURS["air"]
+                if not lit and focus is not None:
+                    continue
                 cx, cy = p(x, y, z)
                 r = (5 + 3 * breathe) if lit else 4
                 if lit:
