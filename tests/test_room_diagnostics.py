@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+from lighting_recovery import LightingRecovery
 import scr_touch_panel as panel
 import panel_remote
 from panel_control import command
@@ -19,6 +20,7 @@ def owner(monkeypatch):
     monkeypatch.setattr(panel.sys, "platform", "linux")
     monkeypatch.setattr(panel, "monotonic", lambda: 100.0)
     state = panel.Panel.__new__(panel.Panel)
+    state.recovery = LightingRecovery()
     state.args = SimpleNamespace(expected_master="http://approved-room-master")
     state.closed, state.closing, state.status_worker = False, None, None
     state.status_started, state.room_status_at = None, 20

@@ -507,7 +507,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             and self.light_state == "ready"
             and self.worker_ready
             and worker is not None and worker.poll() is None and not worker.stdin.closed
-            and (recovery is None or recovery.state["status"] == "normal")
+            and recovery.state["status"] == "normal"
             and not self.ownership_blocked() and not self.power_busy()
             and self.mode != "original"
             and not any(getattr(self, name, None) for name in (
@@ -1015,7 +1015,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 self.request("release")
             self.update_light_buttons()
             return
-        if mode == "original" and self.args.live_lights and recovery is not None and self.worker is None:
+        if mode == "original" and self.args.live_lights and self.worker is None:
             if recovery.state["status"] != "legacy":
                 recovery.enter_legacy()
             if recovery.pending:
@@ -1250,7 +1250,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             busy,
         )
         recovery = self.recovery
-        blocked = bool(recovery and recovery.state.get("blinds_blocked")
+        blocked = bool(recovery.state["blinds_blocked"]
                        and not (self.pending and self.pending.get("action") == "blind"))
         if blocked:
             readiness.update(available=False, detail=BLINDS_UNCONFIRMED, reason=BLINDS_UNCONFIRMED)
@@ -1729,9 +1729,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         if power.phase == "saving":
             preferences = self.preferences
             recovery = self.recovery
-            if self.journal.error or (preferences and preferences.error) or (recovery and recovery.error):
+            if self.journal.error or (preferences and preferences.error) or recovery.error:
                 power.fail("Local state could not be saved. Power action cancelled.")
-            elif self.power_checkpoint_saved and not (recovery and recovery.pending) and (
+            elif self.power_checkpoint_saved and not recovery.pending and (
                 preferences is None or preferences.settled.is_set()
             ):
                 power.execute()
@@ -2126,10 +2126,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 self.worker.terminate()  # No acquire or hardware command was sent.
             self.worker = None
             self.light_state = "failed"
-            recovery = self.recovery
-            if recovery is not None and legacy_return:
+            if legacy_return:
                 self.legacy_returning = False
-                recovery.mark_uncertain("The lighting helper could not start. Press Check connection to try again.")
+                self.recovery.mark_uncertain("The lighting helper could not start. Press Check connection to try again.")
             self.status_text.set("Lighting helper could not start. Open Settings → System.")
             self.lighting_feedback("Lighting unavailable; helper could not start.")
             return
@@ -2154,7 +2153,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         recovery = self.recovery
         if (
             self.pending
-            or (recovery is not None and recovery.error)
+            or recovery.error
             or not self.worker
             or self.worker.poll() is not None
             or not self.worker_ready
@@ -2175,19 +2174,18 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         }
         self.emit("light_requested", request=item)
         if light_command or action in ("blind", "return_legacy"):
-            if recovery is not None:
-                try:
-                    recovery.begin_write(item["request_id"], returning=action == "return_legacy",
-                                         blind=action == "blind")
-                except (RuntimeError, ValueError) as error:
-                    self.status_text.set(str(error))
-                    return False
+            try:
+                recovery.begin_write(item["request_id"], returning=action == "return_legacy",
+                                     blind=action == "blind")
+            except (RuntimeError, ValueError) as error:
+                self.status_text.set(str(error))
+                return False
             # A lost pipe response must never permit an unverified controller handoff.
             self.light_changes_requested = True
         elif action == "release":
             self.release_confirmed = False
         self.pending = item
-        if recovery is not None and recovery.pending:
+        if recovery.pending:
             self.unsent_request = item
             self.unsent_request_at = monotonic()
         elif not self.send_request(item):
@@ -2283,24 +2281,23 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             except Exception as error:
                 self.emit("ancillary_poll_error", poll=name, detail=str(error)[:240])
         recovery = self.recovery
-        if recovery is not None:
-            if self.release_target == "legacy_save" and recovery.pending and monotonic() - self.legacy_save_started > 10:
-                self.release_target = None
-                recovery.mark_uncertain("Legacy handoff could not be saved in time. Ask at the CSCMS Suite (CII 7015).")
-                self.fail_worker("Lighting handoff save did not finish. Legacy has not started. Press Check connection to try again.")
-            if self.release_target == "legacy_save" and not recovery.pending:
-                self.release_target = None
-                if recovery.error:
-                    self.fail_worker("Lighting handoff could not be saved. Ask at the CSCMS Suite (CII 7015).")
-                else:
-                    self.show("original")
-            unsent = self.unsent_request
-            if unsent is not None:
-                if recovery.error or monotonic() - self.unsent_request_at > 10:
-                    self.fail_worker("Lighting save did not finish. No command was sent.")
-                elif not recovery.pending:
-                    self.unsent_request = None
-                    self.send_request(unsent)
+        if self.release_target == "legacy_save" and recovery.pending and monotonic() - self.legacy_save_started > 10:
+            self.release_target = None
+            recovery.mark_uncertain("Legacy handoff could not be saved in time. Ask at the CSCMS Suite (CII 7015).")
+            self.fail_worker("Lighting handoff save did not finish. Legacy has not started. Press Check connection to try again.")
+        if self.release_target == "legacy_save" and not recovery.pending:
+            self.release_target = None
+            if recovery.error:
+                self.fail_worker("Lighting handoff could not be saved. Ask at the CSCMS Suite (CII 7015).")
+            else:
+                self.show("original")
+        unsent = self.unsent_request
+        if unsent is not None:
+            if recovery.error or monotonic() - self.unsent_request_at > 10:
+                self.fail_worker("Lighting save did not finish. No command was sent.")
+            elif not recovery.pending:
+                self.unsent_request = None
+                self.send_request(unsent)
         worker = self.worker
         if worker:
             if (
@@ -2436,8 +2433,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                     self.set_confirmed("Session ended")
                 self.remember_for_undo(action, completed_request["arguments"], response)
                 self.lighting_feedback(detail)
-                if self.recovery is not None:
-                    self.recovery_result(completed_request, response)
+                self.recovery_result(completed_request, response)
                 self.status_text.set("" if state in ("ready", "completed", "checked") or status_offline else detail)
                 if action == "release":
                     self.release_confirmed = state == "released" and response.get("preserved") is True
@@ -2497,14 +2493,13 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 self.update_light_buttons()
         if not self.pending and self.queued_intent and self.intent_timer is None:
             self.dispatch_intent()
-        if recovery is not None:
-            saved = (recovery.pending, recovery.error, recovery.state["revision"])
-            if saved != self.recovery_displayed:
-                self.recovery_displayed = saved
-                if recovery.error:
-                    self.fail_worker("Lighting state could not be saved. Ask at the CSCMS Suite (CII 7015).")
-                else:
-                    self.update_light_buttons()
+        saved = (recovery.pending, recovery.error, recovery.state["revision"])
+        if saved != self.recovery_displayed:
+            self.recovery_displayed = saved
+            if recovery.error:
+                self.fail_worker("Lighting state could not be saved. Ask at the CSCMS Suite (CII 7015).")
+            else:
+                self.update_light_buttons()
 
     def begin_hold(self, event):
         self.cancel_hold()

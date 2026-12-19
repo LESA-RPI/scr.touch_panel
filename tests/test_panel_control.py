@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+from lighting_recovery import LightingRecovery
 from panel_control import command, Bridge
 from panel_remote import execute
 from panel_remote import snapshot
@@ -186,6 +187,7 @@ def test_blind_permission_is_strict_and_independent_of_visibility_and_connection
         with pytest.raises(ValueError):
             command(envelope("blinds_enabled", {"value": invalid}))
     state = Panel.__new__(Panel)
+    state.recovery = LightingRecovery()
     state.pending = state.queued_intent = state.release_target = state.closing = None
     state.mode = "room"
     state.blinds_display = "hidden"

@@ -9,6 +9,7 @@ import threading
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+from lighting_recovery import LightingRecovery
 from panel_power import PowerActions, BUSCTL
 from panel_control import command
 from scr_touch_panel import Panel
@@ -146,6 +147,7 @@ class Value:
 @pytest.fixture
 def owner():
     panel = Panel.__new__(Panel)
+    panel.recovery = LightingRecovery()
     panel.mode, panel.light_state = "health", "ready"
     panel.idle_active = False
     panel.worker = object()

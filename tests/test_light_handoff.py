@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from test_scr_touch_panel import Room, adapter, panel
+from lighting_recovery import LightingRecovery
 
 
 def gradient_room():
@@ -118,6 +119,7 @@ def test_explicit_selection_replaces_an_external_change():
 def controller(monkeypatch):
     """Run the real owner poller without Tk, processes, sockets or device access."""
     state = panel.Panel.__new__(panel.Panel)
+    state.recovery = LightingRecovery()
     state.closed, state.closing, state.keep_switcher = False, None, True
     state.mode, state.light_state = "room", "connecting"
     state.worker_ready = True

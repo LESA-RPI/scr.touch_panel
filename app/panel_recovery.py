@@ -69,7 +69,7 @@ class PanelRecovery:
 
     def command_lost(self, reason):
         recovery = self.recovery
-        if recovery is None or recovery.error:
+        if recovery.error:
             return
         if self.legacy_returning:
             self.legacy_returning = False
@@ -81,7 +81,8 @@ class PanelRecovery:
     def ownership_blocked(self):
         recovery = self.recovery
         # The current write may finish, but no new actuator may start while it is pending.
-        return bool(self.restart_interlock() or (recovery and (recovery.error or recovery.pending or recovery.state["status"] != "normal")))
+        return bool(self.restart_interlock() or recovery.error or recovery.pending
+                    or recovery.state["status"] != "normal")
 
     def legacy_active(self):
         """Legacy is running or still being closed: Beta must not touch the lights."""
@@ -112,17 +113,15 @@ class PanelRecovery:
         if restart:
             return restart
         recovery = self.recovery
-        if recovery is not None and (recovery.error or recovery.pending):
+        if recovery.error or recovery.pending:
             return self.recovery_snapshot()["detail"]
         if (self.light_state == "failed" and self.light_changes_requested
-                and (recovery is None or recovery.state["status"] == "normal")):
+                and recovery.state["status"] == "normal"):
             return "Light result unconfirmed. Check the receipt before switching controllers."
         return None
 
     def recovery_snapshot(self, ignore_touch=False):
         recovery = self.recovery
-        if recovery is None:
-            return {"status": "normal", "can_check": False, "write_blocked": False}
         result = recovery.public()
         if self.mode == "original":
             result.update(status="legacy", title="Legacy is open", detail="The original room app controls the lights. Return Home to use Beta.", can_check=False, write_blocked=True)
