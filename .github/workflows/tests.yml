@@ -15,4 +15,10 @@ jobs:
           node-version: '22'
       - run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb fonts-cantarell
       - run: python -m pip install pytest -r app/requirements.txt
-      - run: xvfb-run -a python -m pytest tests
+      - run: xvfb-run -a -s "-screen 0 1280x800x24" python check.py --pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: panel-pictures
+          path: check-pictures/
+          if-no-files-found: ignore

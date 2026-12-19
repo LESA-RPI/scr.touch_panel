@@ -535,6 +535,62 @@ class Lights(object):
         }
 
 
+def fake_room():
+    """app/fake_room.py sets this: a pretend room for development, never the real one."""
+    return os.environ.get("SCR_FAKE_ROOM") == "1"
+
+
+def service_names(master, caller):
+    """The light, blind and sensor services the room advertises."""
+    if fake_room():
+        from fake_room import FakeRoom
+        return FakeRoom.SERVICES
+    try:
+        from xmlrpclib import ServerProxy
+    except ImportError:
+        from xmlrpc.client import ServerProxy
+    result = ServerProxy(master).getSystemState(caller)
+    if result[0] != 1:
+        raise ValueError("Room master did not return its service graph")
+    return {name for name, nodes in result[2][2]}
+
+
+def ros_call(deadline):
+    """Call one room light service, within the operation's deadline."""
+    import rospy
+    from scr_control.srv import (
+        GetLights,
+        GetSources,
+        OctaLight_sourcesAll,
+        OctaLight_CCTAll,
+        OctaLight_sources,
+        BlindLiftAll,
+        BlindTiltAll,
+    )
+
+    rospy.init_node("scr_panel_lights", anonymous=True, disable_signals=True)
+    types = dict(
+        get_lights=GetLights,
+        get_sources=GetSources,
+        sources_all=OctaLight_sourcesAll,
+        cct_all=OctaLight_CCTAll,
+        sources=OctaLight_sources,
+        lift_all=BlindLiftAll,
+        tilt_all=BlindTiltAll,
+    )
+
+    def call(name, *values):
+        remaining = deadline[0] - clock()
+        if remaining <= 0:
+            raise RuntimeError("Whole lighting operation exceeded 30 seconds")
+        signal.alarm(min(12, max(1, int(math.ceil(remaining)))))
+        try:
+            return rospy.ServiceProxy(name, types[name])(*values)
+        finally:
+            signal.alarm(0)
+    return call
+
+
 def main():
     import fcntl
 
@@ -572,14 +628,7 @@ def main():
         parser.error("A configured remote room master is required")
     if args.status_only:
         socket.setdefaulttimeout(3)
-        try:
-            from xmlrpclib import ServerProxy
-        except ImportError:
-            from xmlrpc.client import ServerProxy
-        result = ServerProxy(args.expected_master).getSystemState("scr_panel_status")
-        if result[0] != 1:
-            raise ValueError("Room master did not return its service graph")
-        names = {name for name, nodes in result[2][2]}
+        names = service_names(args.expected_master, "scr_panel_status")
         required = [
             ("Lighting", {"/get_lights", "/get_sources", "/cct_all"}),
             ("Blinds", {"/get_blinds", "/lift_all", "/tilt_all"}),
@@ -608,43 +657,17 @@ def main():
     for directory in (receipt_dir, os.path.dirname(receipt_dir)):
         sync_directory(directory)
     socket.setdefaulttimeout(10)
-    import rospy
-    from scr_control.srv import (
-        GetLights,
-        GetSources,
-        OctaLight_sourcesAll,
-        OctaLight_CCTAll,
-        OctaLight_sources,
-        BlindLiftAll,
-        BlindTiltAll,
-    )
-
-    rospy.init_node("scr_panel_lights", anonymous=True, disable_signals=True)
-    types = dict(
-        get_lights=GetLights,
-        get_sources=GetSources,
-        sources_all=OctaLight_sourcesAll,
-        cct_all=OctaLight_CCTAll,
-        sources=OctaLight_sources,
-        lift_all=BlindLiftAll,
-        tilt_all=BlindTiltAll,
-    )
 
     def expired(signum, frame):
         raise RuntimeError("Lighting service deadline expired; outcome may be unknown")
 
     signal.signal(signal.SIGALRM, expired)
     deadline = [clock() + 30]
-
-    def call(name, *values):
-        remaining = deadline[0] - clock()
-        if remaining <= 0:
-            raise RuntimeError("Whole lighting operation exceeded 30 seconds")
-        signal.alarm(min(12, max(1, int(math.ceil(remaining)))))
-        try:
-            return rospy.ServiceProxy(name, types[name])(*values)
-        finally:
-            signal.alarm(0)
+    if fake_room():
+        from fake_room import FakeRoom
+        call = FakeRoom(int(os.environ.get("SCR_FAKE_SILENT", "0"))).call
+    else:
+        call = ros_call(deadline)
 
     inbox = {"buffer": "", "last_seen": clock(), "eof": False, "requests": []}
 
@@ -686,13 +709,8 @@ def main():
             raise ValueError("Panel lease ended before dispatch; no command sent")
 
     try:
-        try:
-            from xmlrpclib import ServerProxy
-        except ImportError:
-            from xmlrpc.client import ServerProxy
         socket.setdefaulttimeout(3)
-        graph = ServerProxy(args.expected_master).getSystemState("scr_panel_capabilities")
-        services = {name for name, nodes in graph[2][2]} if graph[0] == 1 else set()
+        services = service_names(args.expected_master, "scr_panel_capabilities")
     except Exception:
         services = set()
     finally:

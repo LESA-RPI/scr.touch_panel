@@ -22,33 +22,7 @@ import preferences
 import weather
 
 
-class Room:
-    def __init__(self):
-        self.state = dict.fromkeys(
-            adapter.COORDINATES, adapter.setter_words(adapter.PRESETS["Fid"])
-        )
-        self.writes = []
-        self.lose_response = False
-
-    def call(self, name, *args):
-        if name == "get_lights":
-            return SimpleNamespace(lights=[v for xy in sorted(self.state) for v in xy])
-        if name == "get_sources":
-            # Installed service uses float32 percentages. Represent its precision.
-            import struct
-
-            return SimpleNamespace(
-                sources=[
-                    struct.unpack("f", struct.pack("f", v * 100 / 65535))[0]
-                    for v in self.state[tuple(args)]
-                ]
-            )
-        assert name == "sources_all"
-        self.writes.append(tuple(args))
-        self.state = dict.fromkeys(self.state, adapter.setter_words(args))
-        if self.lose_response:
-            raise TimeoutError("Lost response after a write")
-        return SimpleNamespace(cmdstr=str([float(v) / 100 for v in args]))
+from fake_room import FakeRoom as Room  # the same pretend room as python app/fake_room.py
 
 
 def test_lights_on_uses_fid_channel_mixture():

@@ -226,3 +226,14 @@ python -B app/scr_touch_panel.py --windowed --theme light
 ```
 
 Supply Tk and venv packages on Linux as needed. On Windows, use `python` and `.venv\Scripts\Activate.ps1`.
+
+### Pretend room and checks
+
+`python app/fake_room.py` runs the real panel and light helper against ten simulated lights, blinds and
+a room computer with canned replies, so every button works without the room. `--silent 2` takes two
+lights off the network to try the recovery screens. It needs Linux (a Linux desktop or WSL with
+`python3-tk`); the tests use the same `FakeRoom`.
+
+`python check.py` runs every test; `python check.py tests/test_tour.py` runs some; `python check.py
+--pictures` also saves each page into `check-pictures/` (needs a display, or `xvfb-run -a`). CI runs
+`check.py --pictures` on every push and keeps the pictures as the run's `panel-pictures` artifact.

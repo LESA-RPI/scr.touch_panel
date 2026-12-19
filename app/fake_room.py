@@ -1,0 +1,147 @@
+"""A pretend room for development and checks: the real panel and light helper, simulated hardware.
+
+    python app/fake_room.py                    open the panel against ten simulated lights
+    python app/fake_room.py --silent 2         two lights off the network (try the recovery screens)
+    python app/fake_room.py --pictures DIR     draw every page into DIR and close (used by check.py)
+
+Linux only (the panel talks to its helper over pipes). Nothing here reaches the real room:
+the helper answers from FakeRoom, and room actions answer with canned replies.
+The tests use the same FakeRoom, so what you try here is what they check.
+"""
+import argparse
+import json
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import scr_touch_panel_lights as adapter  # noqa: E402
+
+MASTER = "http://fake-room:11311"
+
+
+class FakeRoom:
+    """Ten lights and the blinds, answering like the room's light services."""
+
+    SERVICES = {"/get_lights", "/get_sources", "/cct_all", "/sources", "/get_blinds", "/lift_all",
+                "/tilt_all", "/get_temp", "/get_rh", "/get_distances", "/get_distances_all"}
+
+    def __init__(self, silent=0):
+        self.state = dict.fromkeys(adapter.COORDINATES, adapter.setter_words(adapter.PRESETS["Fid"]))
+        self.silent = set(sorted(self.state)[:silent])  # lights that answer with nothing
+        self.writes = []
+        self.lose_response = False
+
+    def call(self, name, *args):
+        if name == "get_lights":
+            return SimpleNamespace(lights=[v for xy in sorted(self.state) for v in xy])
+        if name == "get_sources":
+            if tuple(args) in self.silent:
+                return SimpleNamespace(sources=[])
+            # The installed service answers in float32 percentages.
+            return SimpleNamespace(sources=[struct.unpack("f", struct.pack("f", v * 100 / 65535))[0]
+                                            for v in self.state[tuple(args)]])
+        if name in ("lift_all", "tilt_all"):
+            return SimpleNamespace(**{name[:4]: args[0]})
+        if name == "sources":
+            self.state[tuple(args[8:])] = adapter.setter_words(args[:8])
+            return SimpleNamespace()
+        if name == "cct_all":  # any plausible warm-to-cool mix; the helper checks it reads back
+            cct, intensity = args
+            cool = (cct - 1600) / 8400.0
+            level = intensity / 19.0
+            args = [round(level * w) for w in (cool, cool, cool, 1 - cool, 1, 1 - cool, cool, 1 - cool)]
+        assert name in ("sources_all", "cct_all"), name
+        self.writes.append(tuple(args))
+        self.state = dict.fromkeys(self.state, adapter.setter_words(args))
+        if self.lose_response:
+            raise TimeoutError("Lost response after a write")
+        return SimpleNamespace(cmdstr=str([float(v) / 100 for v in args]))
+
+
+STATUS = {"result": "status", "lights_answering": 10, "lights_missing": 0, "light_service": True,
+          "ros_master": True, "status_service": True, "programme_running": False, "uptime_days": 3,
+          "memory": {"available_mb": 6000, "total_mb": 7900, "swap_used_mb": 0, "tmux_mb": 900, "status_mb": 800},
+          "power": {"watts": 160, "outlets": {"Lights": True, "TOF sensors": True, "HVAC": True}},
+          "services_age_days": 3}
+
+
+def room_computer(command, **kwargs):
+    """Stand-in for ssh to the room computer: the fixed verbs answer with canned replies."""
+    verb = command[-1]
+    if verb == "status":
+        lines = [STATUS]
+    else:
+        lines = [{"step": "stopping", "detail": "Pretend room: stopping."},
+                 {"step": "starting", "detail": "Pretend room: starting."},
+                 {"result": "done", "lights_answering": 10, "detail": "Pretend room: done."}]
+    body = "import json,sys,time\nfor l in %r:\n    print(json.dumps(l), flush=True); time.sleep(1)\n" % lines
+    return subprocess.Popen([sys.executable, "-c", body], **kwargs)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--silent", type=int, default=0, help="lights off the network (0-10)")
+    parser.add_argument("--pictures", metavar="DIR", help="draw every page into DIR, then close")
+    parser.add_argument("--theme", default="light", choices=["light", "dark", "auto"])
+    options = parser.parse_args(argv)
+    if not sys.platform.startswith("linux"):
+        parser.error("The fake room needs Linux (CI, WSL or a Linux desktop).")
+    os.environ.update(SCR_FAKE_ROOM="1", SCR_FAKE_SILENT=str(options.silent), ROS_MASTER_URI=MASTER)
+    work = tempfile.mkdtemp(prefix="scr-fake-room-")
+    key = os.path.join(work, "key")
+    open(key, "w").close()
+
+    import room_actions
+    import scr_touch_panel as panel
+    real = room_actions.RoomActions
+    panel.RoomActions = lambda host, key_path: real(host, key_path, popen=room_computer)
+    if options.pictures:
+        panel.Panel = pictures(panel.Panel, options.pictures)
+    return panel.main([
+        "--keep-switcher", "--start-mode", "room", "--live-lights", "--windowed",
+        "--theme", options.theme, "--expected-master", MASTER, "--adapter-python", sys.executable,
+        "--journal", os.path.join(work, "journal.jsonl"), "--preferences", os.path.join(work, "prefs.json"),
+        "--lighting-state", os.path.join(work, "lighting.json"),
+        "--room-action-host", "fake@room", "--room-action-key", key,
+    ])
+
+
+def pictures(Panel, folder):
+    """A Panel that visits each page once the lights are read, saves it, then closes."""
+    from PIL import ImageGrab
+
+    class Pictures(Panel):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            os.makedirs(folder, exist_ok=True)
+            pages = [("home", self.open_home), ("lights", self.open_lighting),
+                     ("help", self.open_guide), ("tour", self.open_tour),
+                     ("settings", self.open_settings), ("system", lambda: self.open_advanced("system"))]
+            self.root.after(8000, lambda: self.visit(pages))
+
+        def visit(self, pages):
+            if not pages:
+                print(json.dumps({"pictures": folder, "light_state": self.light_state}), flush=True)
+                self.close("pictures")
+                return
+            (name, show), rest = pages[0], pages[1:]
+            show()
+            self.root.update()
+
+            def save():
+                r = self.root
+                box = (r.winfo_rootx(), r.winfo_rooty(), r.winfo_rootx() + r.winfo_width(),
+                       r.winfo_rooty() + r.winfo_height())
+                ImageGrab.grab(box).save(os.path.join(folder, name + ".png"))
+                self.visit(rest)
+            self.root.after(700, save)
+
+    return Pictures
+
+
+if __name__ == "__main__":
+    sys.exit(main())
