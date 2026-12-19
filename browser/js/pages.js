@@ -296,7 +296,9 @@ function topicBody(index) {
     <div class="row wrap"><button class="btn" ${disabled(canLight())} data-cmd="on" data-label="Lights on">Try it: Lights on</button>${L().capabilities?.gradient ? `<button class="btn" ${disabled(canLight())} data-cmd="gradient" data-label="Gradient">Try it: Gradient</button>` : ''}</div>
 `;
   const links = (t.links || []).filter((l) => PAGE_ROUTES[l.page]).map((l) => `<a href="${PAGE_ROUTES[l.page]}"><span class="t">Open ${esc(l.page === 'lighting' ? 'Lights' : l.label.replace(/^Open /, ''))}</span>${icon('chevron-right', 'chev')}</a>`).join('');
-  return `${paragraphs}${visual}${links ? `<nav class="list">${links}</nav>` : ''}`;
+  // Tour stops lead with the room, like the panel; help topics lead with their text.
+  const body = t.section === 'room' ? visual + paragraphs : paragraphs + visual;
+  return `${body}${links ? `<nav class="list">${links}</nav>` : ''}`;
 }
 export function guide(index, device, page = 'guide') {
   const ids = page === 'tour' ? ['room'] : ['use', 'help'];

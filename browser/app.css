@@ -160,6 +160,7 @@ pre{background:var(--surface);padding:12px;overflow-x:auto;font:14px/1.5 ui-mono
 .chanbar i{height:24px}
 .twin{margin:0 0 12px}
 .twin svg{width:100%;height:auto;display:block}
+.twin .cell{shape-rendering:crispEdges}
 .twin .floor{fill:var(--surface);stroke:var(--border)}
 .twin .wall{fill:var(--bg);stroke:var(--border)}
 .twin .ghost,.twin .tile{fill:none;stroke:var(--border);stroke-dasharray:4 6}
