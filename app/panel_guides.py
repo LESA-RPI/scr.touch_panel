@@ -117,8 +117,8 @@ DEMO = (
         "icon": "sensors",
         "caption": "Where people are, without cameras",
         "twin": "ceiling",
-        "text": "Two kinds of small ceiling sensors measure distance with invisible light: combo boards, which also read "
-        "the light's colour, and sharper depth sensors. Together they show where people sit and stand, never their faces.",
+        "text": "Two kinds of ceiling sensors measure distance with invisible light: combo boards and sharper depth sensors. "
+        "Their views overlap, so every seat is seen more than once. They sense shapes, never faces.",
     },
     {
         "section": "room",
@@ -137,7 +137,7 @@ DEMO = (
         "icon": "screen",
         "caption": "Depth cameras in the corners",
         "twin": "kinects",
-        "text": "Depth cameras high in the corners follow how people move. "
+        "text": "Four depth cameras high in the corners cover the room from different angles. "
         "They act as teachers for the simpler ceiling sensors."
     },
     {

@@ -604,114 +604,6 @@
  },
  "furniture": [
   {
-   "name": "credenza",
-   "kind": "cabinet",
-   "box": [
-    [
-     1.6,
-     3.8
-    ],
-    [
-     0.0,
-     0.55
-    ],
-    [
-     0.0,
-     0.76
-    ]
-   ]
-  },
-  {
-   "name": "alcove_display",
-   "kind": "screen",
-   "box": [
-    [
-     2.05,
-     3.35
-    ],
-    [
-     0.0,
-     0.1
-    ],
-    [
-     1.25,
-     1.95
-    ]
-   ]
-  },
-  {
-   "name": "closet_bump",
-   "kind": "closet",
-   "box": [
-    [
-     3.8,
-     6.05
-    ],
-    [
-     0.0,
-     0.55
-    ],
-    [
-     0.0,
-     2.82
-    ]
-   ]
-  },
-  {
-   "name": "door_alcove_west_pilaster",
-   "kind": "pillar",
-   "box": [
-    [
-     0.0,
-     0.23
-    ],
-    [
-     0.0,
-     0.47
-    ],
-    [
-     0.0,
-     2.82
-    ]
-   ]
-  },
-  {
-   "name": "door_wall_tv_east",
-   "kind": "screen",
-   "box": [
-    [
-     7.6,
-     9.2
-    ],
-    [
-     0.0,
-     0.1
-    ],
-    [
-     1.1,
-     2.0
-    ]
-   ]
-  },
-  {
-   "name": "workstation_desk",
-   "kind": "desk",
-   "box": [
-    [
-     8.1,
-     9.9
-    ],
-    [
-     0.0,
-     0.75
-    ],
-    [
-     0.0,
-     0.74
-    ]
-   ]
-  },
-  {
    "name": "west_whiteboard",
    "kind": "whiteboard",
    "box": [
@@ -726,24 +618,6 @@
     [
      0.9,
      2.3
-    ]
-   ]
-  },
-  {
-   "name": "west_projection_screen",
-   "kind": "screen",
-   "box": [
-    [
-     0.05,
-     0.1
-    ],
-    [
-     1.35,
-     3.95
-    ],
-    [
-     1.1,
-     2.7
     ]
    ]
   },
@@ -766,24 +640,6 @@
    ]
   },
   {
-   "name": "north_heater_cover",
-   "kind": "radiator",
-   "box": [
-    [
-     0.4,
-     2.85
-    ],
-    [
-     4.85,
-     5.07
-    ],
-    [
-     0.0,
-     1.0
-    ]
-   ]
-  },
-  {
    "name": "east_window",
    "kind": "window",
    "box": [
@@ -798,42 +654,6 @@
     [
      1.05,
      2.4
-    ]
-   ]
-  },
-  {
-   "name": "east_heater_cover",
-   "kind": "radiator",
-   "box": [
-    [
-     10.2,
-     10.46
-    ],
-    [
-     0.95,
-     5.07
-    ],
-    [
-     0.0,
-     1.0
-    ]
-   ]
-  },
-  {
-   "name": "north_column",
-   "kind": "pillar",
-   "box": [
-    [
-     5.35,
-     5.9
-    ],
-    [
-     4.8,
-     5.07
-    ],
-    [
-     0.0,
-     2.82
     ]
    ]
   }
