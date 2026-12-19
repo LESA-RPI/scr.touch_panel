@@ -123,7 +123,8 @@ def room_script(monkeypatch):
     import importlib.util, os
     if sys.platform == "win32":
         monkeypatch.setitem(sys.modules, "fcntl", SimpleNamespace(
-            LOCK_EX=1, LOCK_NB=2, flock=lambda *unused: None))
+            LOCK_EX=1, LOCK_NB=2, flock=lambda *unused: None,
+            F_SETFD=2, F_GETFD=1, FD_CLOEXEC=1, fcntl=lambda *unused: 0))
     path = os.path.join(os.path.dirname(__file__), "..", "room", "room_action.py")
     spec = importlib.util.spec_from_file_location("room_action", path)
     module = importlib.util.module_from_spec(spec)

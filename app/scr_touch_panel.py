@@ -641,6 +641,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             self.label(header, title, "heading").pack(side="left")
             if right:
                 right(header).pack(side="right")
+            frame.header = header
         return frame
 
     def selector(self, parent, labels, current, choose):
@@ -1553,19 +1554,52 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             "message": message,
         }
 
-    def confirmation_dialog(self, title, height=440):
+    def confirmation_dialog(self, title, text, action, on_confirm, check=None):
+        """Every confirmation looks the same: the page is covered, one card says what will
+        happen, then Cancel and the action. With `check`, the action waits for a tick.
+        on_confirm(close, say) runs the action; say(text) shows a problem in the card."""
         dialog = tk.Toplevel(self.root)
         dialog.title(title)
-        dialog.geometry("860x%d+210+%d" % (height, (800 - height) // 2))
+        dialog.geometry("1280x800+0+0")
         dialog.overrideredirect(True)
-        dialog.configure(
-            bg=self.bg, highlightthickness=1, highlightbackground=self.border
-        )
+        dialog.configure(bg=self.surface)
         dialog.transient(self.root)
         dialog.grab_set()
-        content = tk.Frame(dialog, bg=self.bg)
-        content.pack(fill="both", expand=True, padx=32, pady=28)
-        return dialog, content
+        card = tk.Frame(dialog, bg=self.bg, highlightthickness=1, highlightbackground=self.border)
+        card.place(relx=0.5, rely=0.5, anchor="center", width=720)
+        content = tk.Frame(card, bg=self.bg)
+        content.pack(fill="both", padx=4 * GAP, pady=4 * GAP)
+        self.label(content, title, "title").pack(anchor="w", pady=(0, 2 * GAP))
+        self.wrap_label(self.label(content, text)).pack(fill="x")
+        ticked = tk.BooleanVar(master=self.root, value=check is None)
+        problem = self.note(content)
+        problem.config(fg=self.warning)
+
+        def close():
+            dialog.grab_release()
+            dialog.destroy()
+
+        def confirm():
+            if ticked.get():
+                on_confirm(close, lambda message: problem.config(text=message))
+
+        def tick():
+            ticked.set(not ticked.get())
+            box.config(text=("☑  " if ticked.get() else "☐  ") + check)
+            buttons[1].config(state="normal" if ticked.get() else "disabled")
+
+        if check:
+            box = self.button(content, "☐  " + check, tick)
+            box.config(anchor="w")
+            box.pack(fill="x", pady=(3 * GAP, 0), before=problem)
+        row = tk.Frame(content, bg=self.bg)
+        row.pack(fill="x", pady=(3 * GAP, 0))
+        buttons = self.row_buttons(row, [("Cancel", close, False), (action, confirm, True)])
+        if check:
+            buttons[1].config(state="disabled")
+        dialog.protocol("WM_DELETE_WINDOW", close)
+        dialog._buttons = buttons
+        return dialog
 
     def confirm_power(self, operation):
         state = self.power_snapshot()
@@ -1574,84 +1608,27 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             return
         if self.power_dialog is not None and self.power_dialog.winfo_exists():
             return
-        dialog, content = self.confirmation_dialog("Restart panel" if operation == "reboot" else "Shut down panel")
-        self.power_dialog = dialog
-        self.label(
-            content,
-            "Restart this Pi?" if operation == "reboot" else "Shut down this Pi?",
-            27,
-        ).pack(anchor="w", pady=(0, 16))
-        note = self.label(
-            content,
-            "This interrupts the touch panel and website. The room computer and its recorders are separate. Stop any recording or experiment first.",
-            20,
-        )
-        self.wrap_label(note).pack(fill="x")
-        acknowledged = tk.BooleanVar(value=False)
-        acknowledgement = tk.Checkbutton(
-            content,
-            text="I have stopped any recording or experiment",
-            variable=acknowledged,
-            font=(FONT, 18),
-            bg=self.bg,
-            fg=self.ink,
-            disabledforeground=self.muted,
-            selectcolor=self.control,
-            activebackground=self.bg,
-            activeforeground=self.ink,
-            highlightthickness=0,
-            anchor="w",
-            pady=14,
-        )
-        acknowledgement.pack(fill="x", pady=(12, 0))
-        message = self.label(content, size=17, muted=True)
-        message.config(textvariable=self.power_text)
-        self.wrap_label(message).pack(fill="x", pady=8)
+        restart = operation == "reboot"
 
-        def cancel():
-            if not self.power_busy():
-                dialog.grab_release()
-                dialog.destroy()
-                self.power_dialog = None
-
-        def confirm():
-            if not acknowledged.get():
-                return
+        def confirm(close, say):
             try:
                 self.request_power(operation, confirmed=True)
             except (ValueError, RuntimeError) as error:
-                self.power_text.set(str(error))
+                say(str(error))
                 return
-            acknowledgement.config(state="disabled")
-            buttons[0].config(state="disabled")
-            buttons[1].config(state="disabled", disabledforeground=self.muted)
+            for button in dialog._buttons:
+                button.config(state="disabled")
+            say("Restarting this screen…" if restart else "Shutting down this screen…")
 
-        buttons = self.row_buttons(
-            content,
-            [
-                ("Close", cancel, False),
-                (
-                    "Restart panel" if operation == "reboot" else "Shut down panel",
-                    confirm,
-                    True,
-                ),
-            ],
-            height=60,
-        )
-        self.power_dialog_close = buttons[0]
-
-        def update_confirmation():
-            checked = acknowledged.get()
-            buttons[1].config(
-                state="normal" if checked else "disabled",
-                bg=self.control,
-                fg=self.ink,
-                highlightbackground=self.control,
-            )
-
-        update_confirmation()
-        acknowledgement.config(command=update_confirmation)
-        dialog.protocol("WM_DELETE_WINDOW", cancel)
+        dialog = self.confirmation_dialog(
+            "Restart panel?" if restart else "Shut down panel?",
+            ("This screen and the room website restart, about 1 minute. The lights stay as they are."
+             if restart else "This screen and the room website turn off until the panel is "
+             "unplugged and plugged back in. The lights stay as they are."),
+            "Restart panel" if restart else "Shut down panel", confirm,
+            check="Nobody is recording or running an experiment")
+        self.power_dialog = dialog
+        self.power_dialog_close = dialog._buttons[0]
 
     def request_power(self, operation, confirmed=False):
         state = self.power_snapshot()

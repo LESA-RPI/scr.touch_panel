@@ -30,9 +30,9 @@ FIXES = [
     ("Shut down panel", "Before unplugging it."),
 ]
 RESTART_NOTES = {
-    "restart-lights": "The room's light service restarts. If a light is not answering, the ceiling lights are also switched off and on, and the room is dark for about a minute. The panel then checks the lights.",
-    "power-cycle-lights": "The ceiling lights are switched off and on at the power strip. The room is dark for about a minute, then the panel checks all ten lights. Use this when a light stays missing after Restart lights.",
-    "restart-services": "Use this when the room feels slow or Room health asks for it. The lights, blinds, sensors, Sun/Circ and TV display restart. Lights stay as they are; controls pause for about two minutes.",
+    "restart-lights": "The light software restarts and the panel checks all ten lights, about 30 seconds. The lights stay on. If a light is not answering, they are also switched off and on, and the room is dark for about a minute.",
+    "power-cycle-lights": "The ceiling lights are switched off and on at the power strip. The room is dark for about a minute, then the panel checks all ten lights. Use this when a light is still missing after Restart lights.",
+    "restart-services": "All the room computer's software restarts: lights, blinds, sensors, Sun/Circ and the TV display. The lights stay as they are; controls pause for about 2 minutes. Use this when the room feels slow or Room health asks for it.",
 }
 
 
@@ -284,21 +284,8 @@ class PanelRecovery:
         if self.root.grab_current() is not None:
             return
         name = RESTART_NAMES[verb]
-        dialog, content = self.confirmation_dialog(name + "?", height=320)
-        self.label(content, name + "?", 27).pack(anchor="w", pady=(0, 16))
-        note = self.label(content, RESTART_NOTES[verb], 20)
-        self.wrap_label(note).pack(fill="x")
-
-        def cancel():
-            dialog.grab_release()
-            dialog.destroy()
-
-        def confirm():
-            cancel()
-            self.confirm_restart_lights(verb)
-
-        self.row_buttons(content, [("Cancel", cancel, False), (name, confirm, True)], height=60)
-        dialog.protocol("WM_DELETE_WINDOW", cancel)
+        self.confirmation_dialog(name + "?", RESTART_NOTES[verb], name,
+                                 lambda close, say: (close(), self.confirm_restart_lights(verb)))
 
     def confirm_restart_lights(self, verb="restart-lights"):
         blocker = self.restart_lights_blocker()

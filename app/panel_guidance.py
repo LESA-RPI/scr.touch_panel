@@ -39,7 +39,9 @@ class PanelGuidance:
         self.power_label = self.label(here, muted=True)
         self.power_label.pack(side="right", padx=2 * GAP)
         self.system_blind_status_label = self.note(room)
-        self.diagnostics_message = self.note(room)
+        # Progress and problems sit in the header line, so the page never shifts.
+        self.diagnostics_message = self.label(room.header, size="small", muted=True)
+        self.diagnostics_message.pack(side="left", padx=2 * GAP)
         self.update_blind_buttons()
 
         def topics(header):
@@ -181,9 +183,6 @@ class PanelGuidance:
         for label, text in ((self.diagnostics_message, detail), (self.diagnostics_age, observed)):
             if label.cget("text") != text:
                 label.config(text=text)
-        message = self.diagnostics_message  # an empty note takes no space
-        if bool(detail) != bool(message.winfo_manager()):
-            message.pack(fill="x", pady=(GAP // 2, 0)) if detail else message.pack_forget()
         colour = self.warning if data["state"] == "unavailable" else self.ink
         if self.diagnostics_message.cget("fg") != colour:
             self.diagnostics_message.config(fg=colour)

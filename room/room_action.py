@@ -85,7 +85,8 @@ def pdu_address():
 def run(command, timeout=20):
     """Run a shell command with a deadline; return (code, output)."""
     full = "timeout %d bash -c %s" % (timeout, quote(command))
-    process = subprocess.Popen(full, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    process = subprocess.Popen(full, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               close_fds=True)
     output = process.communicate()[0].decode("utf-8", "replace")
     return process.returncode, output
 
@@ -263,7 +264,9 @@ def begin(name):
     """Shared preflight: one restart at a time, a cooldown, and no Sun/Circ. Returns the
     held lock (keep it referenced) and the cooldown stamp, or None after refusing."""
     os.makedirs(STATE) if not os.path.isdir(STATE) else None
-    lock = open(os.path.join(STATE, "restart.lock"), "a")
+    # Programs started here (the room software's tmux) must not inherit the lock and hold it.
+    lock = open(os.path.join(STATE, "actions.lock"), "a")
+    fcntl.fcntl(lock, fcntl.F_SETFD, fcntl.fcntl(lock, fcntl.F_GETFD) | fcntl.FD_CLOEXEC)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except IOError:

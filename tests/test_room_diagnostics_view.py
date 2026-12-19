@@ -35,7 +35,7 @@ def test_restart_lights_dialog_requires_confirmation_and_rechecks_the_slot(view)
         assert dialog.title() == "Restart lights?"
         assert view.recovery.restart_pending is False and started == []
         assert any(isinstance(widget, panel.tk.Label) and widget.cget("text") ==
-                   "The room's light service restarts. If a light is not answering, the ceiling lights are also switched off and on, and the room is dark for about a minute. The panel then checks the lights."
+                   panel_recovery.RESTART_NOTES["restart-lights"]
                    for widget in widgets(dialog))
         return {widget.cget("text"): widget for widget in widgets(dialog) if isinstance(widget, panel.tk.Button)}
 
