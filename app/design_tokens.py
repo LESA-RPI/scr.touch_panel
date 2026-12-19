@@ -1,4 +1,5 @@
-"""Room signage: neutral controls and typography; colour for data and warnings."""
+"""Room signage: calm neutrals; one LESA blue marks where you are and the main action;
+green and amber only for status."""
 
 THEMES = {
     "light": {
@@ -8,9 +9,9 @@ THEMES = {
         "muted": "#596269",
         "control": "#e0e5e8",
         "border": "#c9ced2",
-        "accent": "#364047",
+        "accent": "#1f5f99",
         "selected_ink": "#ffffff",
-        "accent_pressed": "#444f57",
+        "accent_pressed": "#2a72b3",
         "pressed": "#d2d9dd",
         "icon_colour": "#515d65",
         "good": "#1d6f44",
@@ -25,9 +26,9 @@ THEMES = {
         "muted": "#bdbdbd",
         "control": "#303030",
         "border": "#4d4d4d",
-        "accent": "#d2d2d2",
-        "selected_ink": "#202020",
-        "accent_pressed": "#f2f2f2",
+        "accent": "#2e6eaa",
+        "selected_ink": "#ffffff",
+        "accent_pressed": "#255d94",
         "pressed": "#414141",
         "icon_colour": "#c7cbce",
         "good": "#89caa2",

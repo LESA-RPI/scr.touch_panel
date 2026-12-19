@@ -164,7 +164,7 @@ class PanelRecovery:
             stuck.pack(fill="x", pady=(GAP, 0))
             self.legacy_button = self.button(stuck, "Legacy", lambda: self.show("original"))
             self.legacy_button.pack(side="right")
-            self.wrap_label(self.label(stuck, "Still stuck? Open Legacy, the original app, or ask the room host.",
+            self.wrap_label(self.label(stuck, "Still stuck? Open Legacy, the original app, or ask at the CSCMS Suite (CII 7015).",
                                        "small", True)).pack(side="left", fill="x", expand=True, padx=(0, 2 * GAP))
         else:
             row = tk.Frame(card, bg=self.bg)
@@ -269,7 +269,7 @@ class PanelRecovery:
         if actions.running:
             return "The room status check is running. Try again when it finishes."
         if self.recovery.error or self.recovery.pending:
-            return "Wait for lighting recovery to finish saving or ask the room host."
+            return "Wait for lighting recovery to finish saving or ask at the CSCMS Suite (CII 7015)."
         if self.mode == "original" or self.legacy_alive() or getattr(self, "legacy_stopping_at", None) is not None:
             return "Close Legacy first."
         if getattr(self, "programme", None) in ("Sun", "Circ"):
@@ -312,7 +312,7 @@ class PanelRecovery:
             self.recovery.begin_restart()
         except RuntimeError:
             self.restore_after_restart = None
-            self.lighting_feedback("The restart checkpoint could not be saved. Ask the room host.")
+            self.lighting_feedback("The restart checkpoint could not be saved. Ask at the CSCMS Suite (CII 7015).")
             self.update_light_buttons()
             return
         self.light_state = "failed"
@@ -328,7 +328,7 @@ class PanelRecovery:
         self.restart_save_started = None
         if recovery.error or recovery.pending or self.closing:
             self.restore_after_restart = None
-            self.lighting_feedback("The restart checkpoint could not be saved in time. Press Check connection or ask the room host.")
+            self.lighting_feedback("The restart checkpoint could not be saved in time. Press Check connection or ask at the CSCMS Suite (CII 7015).")
         elif self.room_actions.start(self.restart_verb):
             self.emit("room_action", verb=self.restart_verb)
         else:
@@ -418,7 +418,7 @@ class PanelRecovery:
 
     def check_connection(self, ignore_touch=False, acknowledge_blinds=True):
         if not self.recovery_snapshot(ignore_touch=ignore_touch)["can_check"]:
-            raise RuntimeError("Wait for the current controller or ask the room host.")
+            raise RuntimeError("Wait for the current controller or ask at the CSCMS Suite (CII 7015).")
         self.cancel_intent()
         action = None
         if self.recovery.state["status"] != "normal":
@@ -576,7 +576,7 @@ class PanelRecovery:
         elif action == "acquire" and state == "ready":
             if response.get("fixtures") != 10:
                 self.recovery.mark_uncertain("Installed lights differ from the expected ten.")
-                self.fail_worker("Installed lights differ from the expected ten. Ask the room host.")
+                self.fail_worker("Installed lights differ from the expected ten. Ask at the CSCMS Suite (CII 7015).")
             else:
                 self.recovery.ready(stable=True)
                 if self.recovery.restart_pending:

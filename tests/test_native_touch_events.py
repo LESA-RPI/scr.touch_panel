@@ -57,10 +57,10 @@ def test_screensaver_remains_wakeable_when_a_handoff_blocks_home(view):
     view.show("visitor")
     view.root.update()
     view.release_target = "original"
-    touch(view, button_named(view, "Touch anywhere to open controls"))
+    touch(view, button_named(view, "Touch anywhere for the lights"))
     assert view.idle_active and view.mode == "visitor"
     view.release_target = None
-    touch(view, button_named(view, "Touch anywhere to open controls"))
+    touch(view, button_named(view, "Touch anywhere for the lights"))
     assert not view.idle_active and view.mode == "room"
 
 

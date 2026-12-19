@@ -173,6 +173,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.confirmed_at, self.light_message = None, "Lighting not connected"
         self.confirmed_power = None
         self.confirmed_scene = None
+        # Undo: the confirmed room lighting before the last change, offered for 30 s.
+        self.room_intent = self.undo_intent = None
+        self.undo_until, self.undoing = 0, False
         self.home_power_buttons = []
         self.light_buttons = []
         self.power = PowerActions(
@@ -224,7 +227,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             "PanelWake", "<ButtonPress-1>", lambda event: self.wake_idle(True)
         )
         self.root.bind_class(
-            "PanelWake", "<ButtonRelease-1>", lambda event: self.wake_idle(False)
+            "PanelWake", "<ButtonRelease-1>",
+            lambda event: self.wake_idle(False, getattr(event.widget, "_wake_to", None))
         )
         self.root.bind_class(
             "PanelWake",
@@ -422,10 +426,38 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                     message.pack_forget()
                 elif not routine and not message.winfo_manager():
                     message.pack(fill="x", before=card._detail)
+                offer = (getattr(self, "undo_intent", None) is not None and monotonic() < self.undo_until
+                         and self.light_state == "ready" and not self.pending and not self.queued_intent)
+                if offer != bool(card._undo.winfo_manager()):
+                    card._undo.pack(fill="both", expand=True) if offer else card._undo.pack_forget()
                 colour = self.warning if self.light_state == "failed" or recovery.get("needs_staff") else self.ink
                 if message.cget("fg") != colour:
                     message.config(fg=colour)
         self.update_power_highlights()
+
+    def remember_for_undo(self, action, arguments, response):
+        """Keep what the room was confirmed at, so one tap can put it back."""
+        state, before = response.get("state"), getattr(self, "room_intent", None)
+        if state == "completed" and action in ("cct", "channels", "gradient"):
+            self.room_intent = (action, arguments)
+            if before is not None and before != self.room_intent and not getattr(self, "undoing", False):
+                self.undo_intent, self.undo_until = before, monotonic() + 30
+            else:
+                self.undo_intent = None
+            self.undoing = False
+        elif state == "ready" or (state == "checked" and response.get("stable") is True):
+            words = response.get("words")
+            self.room_intent = (("gradient", {}) if self.confirmed_scene == "Gradient" else
+                                ("channels", {"values": [round(w * 100 / 65535) for w in words]})
+                                if words else None)
+        elif state == "failed":
+            self.room_intent = self.undo_intent = None
+
+    def undo_light_change(self):
+        intent, self.undo_intent = self.undo_intent, None
+        if intent is not None:
+            self.undoing = True
+            self.apply(intent[0], immediate=True, **intent[1])
 
     def feedback_card(self, parent, padding=8):
         """Keep dated readback inline; show another line for work or a problem."""
@@ -440,6 +472,12 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         )
         card.pack(fill="x", pady=(padding, 0))
         self.light_feedback_card = card
+        # Undo sits in a fixed slot on the right, so it appearing never moves anything.
+        slot = tk.Frame(card, bg=card.cget("bg"), width=150, height=TOUCH)
+        slot.pack(side="right", anchor="n")
+        slot.pack_propagate(False)
+        card._undo = self.button(slot, "Undo", self.undo_light_change)
+        card._undo.config(image=self.icon("return", self.ink, 20), compound="left")
         message = self.label(card, size=14)
         message.config(textvariable=self.feedback_message, font=(FONT, 19, "bold"))
         self.wrap_label(message).pack(fill="x")
@@ -472,8 +510,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         for button, power, label in getattr(self, "home_power_buttons", []):
             if button.winfo_exists():
                 selected = available and current == power
-                background = self.good if selected else self.control
-                foreground = self.bg if selected else self.ink
+                background = self.accent if selected else self.control
+                foreground = self.selected_ink if selected else self.ink
                 icon_colour = foreground if selected else self.icon_colour
                 style = (background, foreground, icon_colour, selected)
                 if getattr(button, "_power_style", None) == style:
@@ -540,19 +578,22 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
 
         visit(self.root)
 
-    def wake_idle(self, pressed):
+    def wake_idle(self, pressed, destination=None):
+        """Any touch on the idle screen opens Home; the Room tour button opens the tour."""
         if not self.idle_active:
             return None
         self.activity(pressed)
         if not pressed:
-            self.root.after_idle(self.return_from_idle)
+            self.root.after_idle(lambda: self.return_from_idle(destination))
         return "break"
 
-    def return_from_idle(self):
+    def return_from_idle(self, destination=None):
         if not self.idle_active:
             return
         self.activity(False)
         self.show("room")
+        if destination == "tour":
+            self.open_tour()
 
     def pressed_colour(self):
         return THEMES[getattr(self, "theme", None) or "light"]["pressed"]
@@ -586,6 +627,10 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             pady=10,  # with body text: TOUCH tall
             takefocus=True,
         )
+        if accent:  # the one main action: LESA blue
+            button.config(bg=self.accent, fg=self.selected_ink, activebackground=self.accent_pressed,
+                          activeforeground=self.selected_ink, highlightbackground=self.accent,
+                          highlightcolor=self.accent)
         button.bind("<ButtonPress-1>", lambda event: self.show_tip(text), add="+")
         button.bind("<FocusIn>", lambda event: button.config(
             highlightcolor=self.ink if getattr(self, "keyboard_navigation", False) else button.cget("bg")
@@ -1019,7 +1064,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             if button.winfo_exists() and getattr(button, "_nav_current", None) != current:
                 # Current page: filled dark, like the website; no edge strips.
                 button._nav_current = current
-                fg, bg = (self.bg, self.ink) if current else (self.ink, self.surface)
+                fg, bg = (self.selected_ink, self.accent) if current else (self.ink, self.surface)
                 button.config(font=(FONT, 16, "bold" if current else "normal"), fg=fg, bg=bg,
                               activeforeground=fg, highlightbackground=bg,
                               image=self.icon(icon, fg, 30))
@@ -1602,7 +1647,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         def tick():
             ticked.set(not ticked.get())
             box.config(image=self.tick_box(ticked.get()))
-            buttons[1].config(state="normal" if ticked.get() else "disabled")
+            self.main_action_ready(buttons[1], ticked.get())
 
         if check:
             box = self.button(content, "  " + check, tick)
@@ -1615,10 +1660,16 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         problem.config(fg=self.warning)
         problem.pack(fill="x", pady=(GAP, 0))
         if check:
-            buttons[1].config(state="disabled")
+            self.main_action_ready(buttons[1], False)
         dialog.protocol("WM_DELETE_WINDOW", close)
         dialog._buttons = buttons
         return dialog
+
+    def main_action_ready(self, button, ready):
+        """A main action waiting for a tick looks like an ordinary disabled button."""
+        colour = self.accent if ready else self.control
+        button.config(state="normal" if ready else "disabled", bg=colour,
+                      highlightbackground=colour, highlightcolor=colour)
 
     def confirm_power(self, operation):
         state = self.power_snapshot()
@@ -1635,8 +1686,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             except (ValueError, RuntimeError) as error:
                 say(str(error))
                 return
-            for button in dialog._buttons:
-                button.config(state="disabled")
+            dialog._buttons[0].config(state="disabled")
+            self.main_action_ready(dialog._buttons[1], False)
             say("Restarting this screen…" if restart else "Shutting down this screen…")
 
         dialog = self.confirmation_dialog(
@@ -2210,7 +2261,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             self.unsent_request = None
             if hasattr(self, "recovery"):
                 try:
-                    self.command_lost("Lighting recovery could not be confirmed. Ask the room host.")
+                    self.command_lost("Lighting recovery could not be confirmed. Ask at the CSCMS Suite (CII 7015).")
                 except (RuntimeError, ValueError):
                     pass
             self.status_text.set("Lighting stopped responding. No command will be repeated.")
@@ -2249,12 +2300,12 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         if recovery is not None:
             if self.release_target == "legacy_save" and recovery.pending and monotonic() - self.legacy_save_started > 10:
                 self.release_target = None
-                recovery.mark_uncertain("Legacy handoff could not be saved in time. Ask the room host.")
+                recovery.mark_uncertain("Legacy handoff could not be saved in time. Ask at the CSCMS Suite (CII 7015).")
                 self.fail_worker("Lighting handoff save did not finish. Legacy has not started. Press Check connection to try again.")
             if self.release_target == "legacy_save" and not recovery.pending:
                 self.release_target = None
                 if recovery.error:
-                    self.fail_worker("Lighting handoff could not be saved. Ask the room host.")
+                    self.fail_worker("Lighting handoff could not be saved. Ask at the CSCMS Suite (CII 7015).")
                 else:
                     self.show("original")
             unsent = getattr(self, "unsent_request", None)
@@ -2421,6 +2472,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                     self.confirmed_at = None
                     self.confirmed_power = None
                     self.confirmed_scene = None
+                self.remember_for_undo(action, completed_request["arguments"], response)
                 self.lighting_feedback(detail)
                 if hasattr(self, "recovery"):
                     self.recovery_result(completed_request, response)
@@ -2495,7 +2547,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             if saved != getattr(self, "recovery_displayed", None):
                 self.recovery_displayed = saved
                 if recovery.error:
-                    self.fail_worker("Lighting state could not be saved. Ask the room host.")
+                    self.fail_worker("Lighting state could not be saved. Ask at the CSCMS Suite (CII 7015).")
                 else:
                     self.update_light_buttons()
 

@@ -1566,9 +1566,9 @@
       "muted": "#596269",
       "control": "#e0e5e8",
       "border": "#c9ced2",
-      "accent": "#364047",
+      "accent": "#1f5f99",
       "selected_ink": "#ffffff",
-      "accent_pressed": "#444f57",
+      "accent_pressed": "#2a72b3",
       "pressed": "#d2d9dd",
       "icon_colour": "#515d65",
       "good": "#1d6f44",
@@ -1583,9 +1583,9 @@
       "muted": "#bdbdbd",
       "control": "#303030",
       "border": "#4d4d4d",
-      "accent": "#d2d2d2",
-      "selected_ink": "#202020",
-      "accent_pressed": "#f2f2f2",
+      "accent": "#2e6eaa",
+      "selected_ink": "#ffffff",
+      "accent_pressed": "#255d94",
       "pressed": "#414141",
       "icon_colour": "#c7cbce",
       "good": "#89caa2",
@@ -1865,7 +1865,7 @@
           "power-cycle-lights"
         ],
         [
-          "Still stuck? Open Legacy, the original app, or ask the room host.",
+          "Still stuck? Open Legacy, the original app, or ask at the CSCMS Suite (CII 7015).",
           "legacy"
         ]
       ]
@@ -1889,7 +1889,7 @@
           "system"
         ],
         [
-          "Nothing works? Ask the room host to unplug the panel for 10 seconds.",
+          "Nothing works? Ask at the CSCMS Suite (CII 7015) to unplug the panel for 10 seconds.",
           null
         ]
       ]

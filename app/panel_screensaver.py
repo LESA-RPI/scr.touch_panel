@@ -26,17 +26,15 @@ class PanelScreensaver:
                 side="left", anchor="n", padx=(0, 20)
             )
         self.label(top, "Smart Conference Room", 28).pack(side="left", anchor="s")
-        self.label(top, "SCREEN SAVER", 17, True).pack(side="right")
         bottom = tk.Frame(self.body, bg=self.bg)
         bottom.pack(side="bottom", fill="x", padx=100, pady=(0, 44))
-        self.row_buttons(
+        home, tour = self.row_buttons(
             bottom,
-            [("Touch anywhere to open controls", self.return_from_idle, True)],
-            height=72,
+            [("Touch anywhere for the lights", self.return_from_idle, True),
+             ("Room tour  ›", lambda: self.return_from_idle("tour"), False)],
         )
-        hint = self.label(bottom, "Home gives you Lights on and Lights off", 17, True)
-        hint.config(anchor="center")
-        hint.pack(fill="x", pady=(12, 0))
+        tour._wake_to = "tour"
+        tour.master.columnconfigure(2, weight=0, minsize=260, uniform="")  # the lights stay the big target
         row = tk.Frame(self.body, bg=self.bg)
         row.pack(fill="both", expand=True, padx=48, pady=(44, 24))
         row.columnconfigure(0, weight=46, uniform="idle")

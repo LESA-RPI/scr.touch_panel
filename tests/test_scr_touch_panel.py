@@ -792,7 +792,7 @@ def test_compact_feedback_keeps_progress_and_warning_beside_dated_readback(monke
         config=lambda **kwargs: options.update(kwargs),
     )
     card = state.light_feedback_card = SimpleNamespace(
-        winfo_exists=lambda: True, _message=message, _detail=object(),
+        winfo_exists=lambda: True, _message=message, _detail=object(), _undo=SimpleNamespace(winfo_manager=lambda: ""),
     )
     state.refresh_confirmation_age()
     assert not message.winfo_manager()
@@ -838,7 +838,7 @@ def test_home_power_highlight_uses_confirmed_readback_and_clears_during_changes(
         "border",
     )
     state.icon = lambda *args: None
-    state.good, state.bg = "confirmed", "page"
+    state.accent, state.selected_ink = "confirmed", "page"
     state.mode, state.worker_ready = "room", True
     state.worker = SimpleNamespace(poll=lambda: None, stdin=BytesIO())
     state.recovery = SimpleNamespace(state={"status": "normal"}, error=None, pending=False)

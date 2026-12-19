@@ -258,8 +258,8 @@ def test_home_highlight_tracks_trusted_confirmation_across_cached_navigation(vie
         for button, power, label in view.home_power_buttons:
             selected = power == confirmed
             assert button.cget("text") == label
-            assert button.cget("bg") == (view.good if selected else view.control)
-            assert button.cget("fg") == (view.bg if selected else view.ink)
+            assert button.cget("bg") == (view.accent if selected else view.control)
+            assert button.cget("fg") == (view.selected_ink if selected else view.ink)
             assert button.cget("highlightbackground") == button.cget("bg")
             assert button.winfo_height() >= 44
         view.pending = {"action": "channels"}
@@ -270,7 +270,7 @@ def test_home_highlight_tracks_trusted_confirmation_across_cached_navigation(vie
     view.open_home()
     view.root.update()
     assert view.body is home
-    assert [button.cget("bg") for button, _, _ in view.home_power_buttons] == [view.control, view.good]
+    assert [button.cget("bg") for button, _, _ in view.home_power_buttons] == [view.control, view.accent]
     view.recovery.mark_uncertain("A prior lighting result is unconfirmed")
     view.light_state = "failed"
     view.update_light_buttons()

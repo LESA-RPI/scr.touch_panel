@@ -21,7 +21,7 @@ const content = () => store.content || {};
 function status() {
   const s = S(), lights = L(), recovery = s.lighting_recovery || {};
   if (!store.reachable) return { key: 'off', label: 'Website offline', detail: 'Join the room Wi-Fi and wait for this page to reconnect.' };
-  if (!s.available) return { key: 'warn', label: 'Check needed', detail: 'Use the touch panel or ask the room host for help.' };
+  if (!s.available) return { key: 'warn', label: 'Check needed', detail: 'Use the touch panel or ask at the CSCMS Suite (CII 7015).' };
   if (s.mode === 'original') return { key: 'off', label: 'Legacy open', detail: 'Return the touch panel to Home to use the website controls again.' };
   if (recovery.status === 'restarting') return { key: 'busy', label: 'Restarting lights…', detail: 'Wait for the lights to finish restarting before using the controls.' };
   if (lights.state === 'connecting' || ['checking', 'returning'].includes(recovery.status)) {
@@ -31,7 +31,7 @@ function status() {
   if (s.can_control && !recovery.write_blocked && !['failed', 'disconnected'].includes(lights.state)) {
     return { key: 'ready', label: 'Ready', detail: 'Use Home or Lights to change the room lighting.' };
   }
-  const detail = recovery.can_check ? 'Press Check connection to check the current light settings.' : 'Ask the room host for help if the controls stay unavailable.';
+  const detail = recovery.can_check ? 'Press Check connection to check the current light settings.' : 'Ask at the CSCMS Suite (CII 7015) if the controls stay unavailable.';
   return { key: 'warn', label: 'Check needed', detail };
 }
 
@@ -298,7 +298,7 @@ export function guide(index, device, page = 'guide') {
   const welcome = page === 'tour'
     ? `<div class="stack"><h2>Welcome</h2><p>The Smart Conference Room is a working meeting room and a research lab of LESA, the Lighting Enabled Systems & Applications Center at Rensselaer. Pick a stop to see how it lights and senses the room.</p></div>`
     : `<div class="stack"><h2>Help</h2><p>Pick a task, or what is going wrong. Each topic is a short list of steps, gentlest first. Reading help never changes anything.</p>
-    <p class="muted">Room Wi-Fi: <b>${esc(S().network_name || content().network_name || 'SCR_AP')}</b>. Ask the room host if you need access.</p></div>`;
+    <p class="muted">Room Wi-Fi: <b>${esc(S().network_name || content().network_name || 'SCR_AP')}</b>. Ask at the CSCMS Suite (CII 7015) for access.</p></div>`;
   const detail = index == null ? welcome : `<article class="topic"><h2>${icon(topics()[index]?.icon || 'guide')}${esc(topics()[index]?.title || '')}</h2>${topicBody(index)}</article>`;
   if (device === 'phone') return index == null ? `<nav class="side list">${list}</nav>${welcome}` : detail;
   return `<div class="split"><nav class="side" aria-label="Topics">${list}</nav><div class="detail">${detail}</div></div>`;
@@ -340,8 +340,8 @@ export function settings(cat, device) {
     const headline = fine ? 'Everything is working' : st.key === 'ready' ? (attention ? `${attention} room check${attention > 1 ? 's' : ''} need${attention > 1 ? '' : 's'} attention` : 'Panel power needs a look') : st.label;
     const next = fine ? 'The available checks show the lights, room services and this panel are responding.'
       : st.key !== 'ready' ? st.detail
-      : attention ? 'Lighting still works. Room health below shows which check failed; tell the room host if it stays.'
-      : 'The touch panel reported low supply voltage since it last started. Lighting still works; tell the room host.';
+      : attention ? 'Lighting still works. Room health below shows which check failed; tell the CSCMS Suite (CII 7015) if it stays.'
+      : 'The touch panel reported low supply voltage since it last started. Lighting still works; tell the CSCMS Suite (CII 7015).';
     d = `<h2>System</h2>
       <section class="card stack summary ${fine ? '' : 'warn'}"><b class="headline">${esc(headline)}</b><p>${esc(next)}</p>
         <button class="btn quiet" data-sheet="status">What the status means</button></section>

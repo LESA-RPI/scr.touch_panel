@@ -64,7 +64,7 @@ DEMO = (
             ["Restart the light software. Lights stay on, 30 seconds.", "restart-lights"],
             ["Restart all room software. About 2 minutes.", "restart-services"],
             ["A light still missing? Switch them off and on. Dark for 1 minute.", "power-cycle-lights"],
-            ["Still stuck? Open Legacy, the original app, or ask the room host.", "legacy"],
+            ["Still stuck? Open Legacy, the original app, or ask at the CSCMS Suite (CII 7015).", "legacy"],
         ],
     },
     {
@@ -76,7 +76,7 @@ DEMO = (
             ["Black screen? It is resting. Touch and hold for 2 seconds.", None],
             ["Screen ignores touches? On a phone, open the room website and press Restart panel.", None],
             ["Here, the same button is in Settings → System.", "system"],
-            ["Nothing works? Ask the room host to unplug the panel for 10 seconds.", None],
+            ["Nothing works? Ask at the CSCMS Suite (CII 7015) to unplug the panel for 10 seconds.", None],
         ],
     },
     {

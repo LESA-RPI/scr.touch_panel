@@ -53,4 +53,4 @@ def test_native_network_card_shows_configured_key_or_host_help(view, monkeypatch
 
     text = list(labels(view.body))
     assert "1. Join Wi-Fi: SCR_AP" in text
-    assert ("Wi-Fi key: " + key if key else "Need the Wi-Fi key?\nAsk the room host.") in text
+    assert ("Wi-Fi key: " + key if key else "Need the Wi-Fi key?\nAsk at the CSCMS Suite (CII 7015).") in text

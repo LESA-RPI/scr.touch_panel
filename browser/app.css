@@ -1,8 +1,8 @@
 /* Room website, styled like the touch panel: plain background, flat grey square
    buttons with clear labels, colour only for data and status. Tokens come from
    browser/tokens.css (generated from app/design_tokens.py). */
-:root{--scrim:rgba(20,24,27,.4);--nav-current:#24292d;--nav-current-ink:#fff}
-[data-theme=dark]{--scrim:rgba(0,0,0,.6);--nav-current:var(--ink);--nav-current-ink:var(--bg)}
+:root{--scrim:rgba(20,24,27,.4);--nav-current:var(--accent);--nav-current-ink:var(--selected-ink)}
+[data-theme=dark]{--scrim:rgba(0,0,0,.6)}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg);color:var(--ink);font:var(--text)/1.45 Cantarell,system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 body{min-height:100vh;display:grid;grid-template-columns:200px minmax(0,1fr);touch-action:manipulation}
@@ -227,3 +227,8 @@ pre{background:var(--surface);padding:12px;overflow-x:auto;font:14px/1.5 ui-mono
 .steps li::before { content: counter(step); font-weight: 600; font-size: 1.25rem; min-width: 1.5em; }
 .steps li span { flex: 1; }
 .steps li .btn { flex: none; }
+
+/* The one main action: LESA blue, like the panel. */
+.btn.primary{background:var(--accent);color:var(--selected-ink)}
+.btn.primary:active{background:var(--accent-pressed)}
+.btn.primary:disabled{background:var(--control);color:var(--muted)}

@@ -142,7 +142,7 @@ class PanelViews:
             selected = page == destination
             if getattr(button, "_tool_current", None) != selected:
                 button._tool_current = selected
-                fg, bg = (self.bg, self.ink) if selected else (self.ink, self.control)
+                fg, bg = (self.selected_ink, self.accent) if selected else (self.ink, self.control)
                 button.config(
                     font=(self.font_family, 17, "bold" if selected else "normal"),
                     bg=bg,
@@ -256,7 +256,7 @@ class PanelViews:
         )
         for button, (label, key) in zip(tabs, LIGHTING_TABS):
             current = self.lighting_tab == key
-            fg, bg = (self.bg, self.ink) if current else (self.ink, self.control)
+            fg, bg = (self.selected_ink, self.accent) if current else (self.ink, self.control)
             button.config(font=(self.font_family, 17, "bold" if current else "normal"),
                           fg=fg, bg=bg, highlightbackground=bg, activeforeground=fg)
         if self.lighting_tab == "white":
@@ -545,7 +545,7 @@ class PanelViews:
         access = self.label(
             card,
             "Wi-Fi key: " + ROOM_NETWORK_PASSWORD if ROOM_NETWORK_PASSWORD
-            else "Need the Wi-Fi key?\nAsk the room host.",
+            else "Need the Wi-Fi key?\nAsk at the CSCMS Suite (CII 7015).",
             14,
             True,
         )
