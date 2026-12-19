@@ -11,7 +11,7 @@ from time import localtime, monotonic
 from lighting_recovery import LightingRecovery
 from preferences import sync_directory
 from room_actions import RESTARTS
-from panel_common import GAP
+from panel_common import GAP, WRITES
 from scr_touch_panel_lights import PRESETS
 
 
@@ -580,7 +580,7 @@ class PanelRecovery:
                 self.recovery.finish_write(request["request_id"])
             else:
                 self.recovery.mark_uncertain("Lighting control could not be returned. Press Check connection to try again.")
-        elif action in ("cct", "channels", "gradient", "programme", "blind"):
+        elif action in WRITES:
             # Confirmed or not, the panel still owns the lights. A failed result
             # ends the helper; a fresh one reads the lights before the next change.
             self.recovery.finish_write(request["request_id"])

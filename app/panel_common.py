@@ -156,6 +156,18 @@ def scheduled_theme(now, light_at, dark_at):
     return "light" if light else "dark"
 
 
+# Every request the panel sends its light helper, and the reply that confirms it.
+# Requests, replies, recovery and Undo all read these, so a new action is added once.
+HELPER_ACTIONS = {
+    "acquire": "ready", "return_legacy": "ready", "check": "checked", "release": "released",
+    "cct": "completed", "channels": "completed", "gradient": "completed",
+    "programme": "completed", "blind": "completed",
+}
+SETTINGS = ("cct", "channels", "gradient")  # one light setting: confirmed by readback, undoable
+LIGHT_WRITES = SETTINGS + ("programme",)  # change the lights
+WRITES = LIGHT_WRITES + ("blind",)  # change the room: blocked by the restart interlock, saved first
+
+
 def light_selection(action, arguments):
     """Describe requested controller inputs; never imply optical measurement."""
     if action == "gradient":

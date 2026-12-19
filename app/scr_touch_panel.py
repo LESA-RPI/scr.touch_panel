@@ -39,6 +39,10 @@ import tkinter as tk
 from tkinter.font import Font
 
 from panel_common import (
+    HELPER_ACTIONS,
+    LIGHT_WRITES,
+    SETTINGS,
+    WRITES,
     FONT,
     GAP,
     TEXT,
@@ -166,7 +170,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             getattr(args, "room_action_host", None),
             os.path.expanduser(getattr(args, "room_action_key", None) or "~/.ssh/scr_room_action"),
         )
-        self.light_command_revision = 0
         self.closed, self.closing = False, None
         self.keep_switcher = getattr(args, "keep_switcher", False)
         self.mode = getattr(args, "start_mode", "room") if self.keep_switcher else "room"
@@ -438,7 +441,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
     def remember_for_undo(self, action, arguments, response):
         """Keep what the room was confirmed at, so one tap can put it back."""
         state, before = response.get("state"), self.room_intent
-        if state == "completed" and action in ("cct", "channels", "gradient"):
+        if state == "completed" and action in SETTINGS:
             self.room_intent = (action, arguments)
             if before is not None and before != self.room_intent and not self.undoing:
                 self.undo_intent, self.undo_until = before, monotonic() + 30
@@ -2155,8 +2158,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             return False
         if self.legacy_active():
             return False
-        light_command = action in ("cct", "channels", "gradient", "programme")
-        if (light_command or action == "blind") and self.restart_interlock():
+        if action in WRITES and self.restart_interlock():
             return False
         self.request_seq += 1
         item = {
@@ -2167,7 +2169,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             "sent_monotonic_s": monotonic(),
         }
         self.emit("light_requested", request=item)
-        if light_command or action in ("blind", "return_legacy"):
+        if action in WRITES or action == "return_legacy":
             try:
                 recovery.begin_write(item["request_id"], returning=action == "return_legacy",
                                      blind=action == "blind")
@@ -2184,7 +2186,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             self.unsent_request_at = monotonic()
         elif not self.send_request(item):
             return False
-        if light_command:
+        if action in LIGHT_WRITES:
             self.light_command_revision = self.light_command_revision + 1
         return True
 
@@ -2401,9 +2403,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 or response.get("request_id") != self.pending["request_id"]
             ):
                 continue
-            expected = dict(acquire="ready", return_legacy="ready", check="checked", release="released",
-                            cct="completed", channels="completed", gradient="completed",
-                            programme="completed", blind="completed").get(self.pending["action"])
+            expected = HELPER_ACTIONS.get(self.pending["action"])
             if (expected is None or response.get("version") != 1
                     or response.get("state") not in (expected, "failed")):
                 self.fail_worker("Invalid lighting reply.")
@@ -2422,7 +2422,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.adapter_metadata(response)
         self.confirmed_intent = (
             (action, completed_request["arguments"])
-            if state == "completed" and action in ("cct", "channels", "gradient")
+            if state == "completed" and action in SETTINGS
             else None
         )
         self.light_state = {
@@ -2437,7 +2437,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             # Full exception text remains in the emitted result/receipt.
             # Keep the touch feedback bounded, even for verbose ROS errors.
             detail = (BLINDS_UNCONFIRMED if action == "blind" else
-                      "That change could not be confirmed." if action in ("cct", "channels", "gradient", "programme") else
+                      "That change could not be confirmed." if action in LIGHT_WRITES else
                       "Lighting could not be read.")
         if state == "completed" and action not in ("programme", "blind"):
             self.set_confirmed(light_selection(action, completed_request["arguments"]), response)
