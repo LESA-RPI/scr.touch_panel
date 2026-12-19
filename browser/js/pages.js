@@ -277,10 +277,10 @@ function twin(focus) {
   out += label(door[0] + .4, -.35, 0, 'Door', 'ink') + label(0, W / 2, -.3, 'Whiteboard', 'ink') + label(RL, W / 2, -.3, 'Windows', 'ink');
   const [, ty] = p(0, 0, -0.7), [, top_] = p(0, W, H + .3), [, rx] = [0, p(RL, W)[0]];
   const swatch = (fill, opacity = 1) => `<svg class="swatch-svg" viewBox="0 0 14 14" aria-hidden="true"><rect width="14" height="14" rx="3" fill="${fill}" fill-opacity="${opacity}"/></svg>`;
-  const legend = T.coverage[focus] ? `<p class="legend small">At seated head height, seen by ${[1, 2, 3].map((n) => `${swatch(colour, SHADE[n])}${n}${n === 3 ? '+' : ''}`).join(' ')} sensors</p>`
+  const legend = T.coverage[focus] ? `<p class="legend small"><span>At seated head height, seen by</span> ${[1, 2, 3].map((n) => `<span class="key">${swatch(colour, SHADE[n])}${n}${n === 3 ? '+' : ''}</span>`).join(' ')}</p>`
     : focus === 'air' ? `<p class="legend small">${swatch(colour)} Wall monitor: CO₂, temperature, humidity · ${swatch('var(--muted)')} Ceiling air vent</p>`
     : !focus ? `<p class="legend small muted">10 lights · 40 combo · 18 IRMA · ${T.colour.length} colour · 4 Kinect · 6 air monitors</p>` : '';
-  const status = live.live ? `<p class="legend small"><span class="dot good"></span>Live · ${esc(live.live)}</p>` : '';
+  const status = live.live ? `<p class="legend small"><span class="dot"></span><span>Live · ${esc(live.live)}</span></p>` : '';
   return `<figure class="twin">${status}<svg viewBox="-20 ${top_.toFixed(0)} ${(rx + 40).toFixed(0)} ${(ty - top_).toFixed(0)}" role="img" aria-label="The room in 3D">
     <defs><radialGradient id="glow"><stop offset="0" stop-color="${T.colours.colour}" stop-opacity=".8"/><stop offset="1" stop-color="${T.colours.colour}" stop-opacity="0"/></radialGradient></defs>${out}</svg>${legend}</figure>`;
 }
