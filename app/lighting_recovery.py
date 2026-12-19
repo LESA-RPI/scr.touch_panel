@@ -7,11 +7,10 @@ checkpoint because lighting readback cannot confirm them.
 import json
 import os
 import queue
-import tempfile
 import threading
 import time
 
-from preferences import sync_directory
+from preferences import write_json
 
 
 class LightingRecovery:
@@ -21,7 +20,7 @@ class LightingRecovery:
 
     def __init__(self, path=None, clock=time.time, background=False):
         self.path, self.clock, self.error = os.fspath(path) if path else None, clock, None
-        self.saves = None
+        self.saves, self.request_id, self.returning = None, None, False
         self.settled = threading.Event()
         self.settled.set()
         self.state = {"version": 1, "status": "normal", "revision": 0, "restart_pending": False,
@@ -124,25 +123,7 @@ class LightingRecovery:
             raise RuntimeError("Lighting recovery state could not be saved") from error
 
     def _persist(self, value):
-        temporary = None
-        try:
-            directory = os.path.dirname(os.path.abspath(self.path))
-            os.makedirs(directory, mode=0o700, exist_ok=True)
-            descriptor, temporary = tempfile.mkstemp(prefix=".lighting-", dir=directory)
-            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                json.dump(value, stream, sort_keys=True)
-                stream.write("\n")
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, self.path)
-            temporary = None
-            sync_directory(directory)
-        finally:
-            if temporary:
-                try:
-                    os.unlink(temporary)
-                except OSError:
-                    pass
+        write_json(self.path, value, ".lighting-")
 
     @staticmethod
     def _text(value, limit, name):
@@ -155,7 +136,7 @@ class LightingRecovery:
             raise RuntimeError("Lighting recovery storage needs staff attention")
         if (self.state["status"] != "normal" or self.restart_pending) and not returning:
             raise RuntimeError("Lighting ownership or an earlier command is unresolved")
-        if getattr(self, "request_id", None):
+        if self.request_id:
             raise RuntimeError("A lighting command is already pending")
         if blind and self.state["blinds_blocked"]:
             raise RuntimeError("Blind movement must be checked first")
@@ -168,7 +149,7 @@ class LightingRecovery:
         self.request_id = request_id
 
     def finish_write(self, request_id):
-        if request_id != getattr(self, "request_id", None):
+        if request_id != self.request_id:
             raise ValueError("Lighting command result does not match")
         if self.returning:
             self._save(status="normal", reason="", restart_pending=False)
@@ -184,7 +165,7 @@ class LightingRecovery:
 
     def enter_legacy(self):
         if (self.restart_pending or self.state["status"] not in ("normal", "uncertain")
-                or getattr(self, "request_id", None)):
+                or self.request_id):
             raise RuntimeError("Lighting ownership must be resolved before opening Legacy")
         self._save(status="legacy")
 
@@ -202,7 +183,7 @@ class LightingRecovery:
         status = "uncertain" if self.error or self.restart_pending else self.state["status"]
         if self.pending and not self.error:
             status = "writing"
-        elif getattr(self, "request_id", None):
+        elif self.request_id:
             status = "returning" if self.returning else "writing"
         titles = {"normal": "Lighting ready", "writing": "Changing lighting",
                   "uncertain": "Lighting needs a check", "returning": "Checking lighting connection",

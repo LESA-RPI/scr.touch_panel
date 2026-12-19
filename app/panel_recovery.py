@@ -74,7 +74,7 @@ class PanelRecovery:
         if self.legacy_returning:
             self.legacy_returning = False
             recovery.mark_uncertain(reason)
-        elif getattr(recovery, "request_id", None):
+        elif recovery.request_id:
             recovery.finish_write(recovery.request_id)
             self.reconnect_after_exit = True
 

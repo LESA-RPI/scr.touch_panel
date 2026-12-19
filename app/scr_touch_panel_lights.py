@@ -170,6 +170,14 @@ class ReceiptJournal(object):
         self.stream.close()
 
 
+def fixture_words(state):
+    return [[list(xy), list(values)] for xy, values in sorted(state.items())]
+
+
+def power(state):
+    return "on" if any(any(values) for values in state.values()) else "off"
+
+
 def preset_name(snapshot):
     """The named scene every light shows exactly, or None."""
     for name, values in PRESETS.items():
@@ -251,7 +259,7 @@ class Lights(object):
         result = {
             "state": "ready",
             "baseline": preset_name(state),
-            "power": "on" if any(any(values) for values in state.values()) else "off",
+            "power": power(state),
             "fixtures": 10,
         }
         result.update(self.capabilities())
@@ -299,9 +307,9 @@ class Lights(object):
             "state": "failed" if blocked else "checked",
             "stable": stable,
             "fixtures": 10,
-            "fixture_words": [[list(xy), list(values)] for xy, values in sorted(state.items())],
+            "fixture_words": fixture_words(state),
             "baseline": preset_name(state),
-            "power": "on" if any(any(values) for values in state.values()) else "off",
+            "power": power(state),
             "ownership_verified": False,
             "outcome_unknown": self.failed,
             "detail": (FLAPPING if flapping else
@@ -335,8 +343,7 @@ class Lights(object):
             if result.get("manual_blocked") is not False:
                 raise ValueError("Legacy programmes stopped but light settings are still changing")
             result["detail"] = "Legacy programmes stopped; current settings confirmed on 10 lights"
-            result["fixture_words"] = [[list(xy), list(values)]
-                                       for xy, values in sorted(self.current.items())]
+            result["fixture_words"] = fixture_words(self.current)
             return result
         except Exception:
             self.failed = True
@@ -425,7 +432,7 @@ class Lights(object):
             result = {
                 "state": "completed", "scene": "Gradient", "power": "on", "fixtures": 10,
                 "detail": "Gradient drive settings confirmed on 10 lights",
-                "fixture_words": [[list(xy), list(values)] for xy, values in sorted(actual.items())],
+                "fixture_words": fixture_words(actual),
             }
             result.update(self.capabilities())
             return result
@@ -699,9 +706,7 @@ def main():
     def record(event, **values):
         values.update(event=event, epoch_s=time.time(), pid=os.getpid())
         if lights.baseline is not None:
-            values["baseline"] = [
-                [list(xy), list(state)] for xy, state in sorted(lights.baseline.items())
-            ]
+            values["baseline"] = fixture_words(lights.baseline)
         journal.append(values)
 
     def respond(request_id, result):

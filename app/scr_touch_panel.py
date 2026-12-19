@@ -180,10 +180,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.queued_intent, self.intent_timer, self.slider_drag = None, None, None
         self.view_generation = 0
         self.light_state, self.release_target = "disconnected", None
-        self.confirmed_light = "Not checked"
-        self.confirmed_at, self.light_message = None, "Lighting not connected"
-        self.confirmed_power = None
-        self.confirmed_scene = None
+        self.confirmed_light, self.light_message = "Not checked", "Lighting not connected"
         # Undo: the confirmed room lighting before the last change, offered for 30 s.
         self.room_intent = self.undo_intent = None
         self.undo_until, self.undoing = 0, False
@@ -2137,15 +2134,21 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             self.lighting_feedback("Lighting unavailable; helper could not start.")
             return
         self.light_state = "connecting"
-        self.confirmed_light = "Not checked"
-        self.confirmed_at = None
-        self.confirmed_power = None
-        self.confirmed_scene = None
+        self.set_confirmed("Not checked")
         self.lighting_feedback("Checking the current light settings…")
         self.worker_buffer = ""
         self.worker_ready = False
         self.light_capabilities = {}
         self.blinds_connected = False
+
+    def set_confirmed(self, text, response=None):
+        """Record what the lights confirmed; without a reply nothing is confirmed now."""
+        self.confirmed_light = text
+        self.confirmed_at = monotonic() if response else None
+        self.confirmed_power = confirmed_power(response) if response else None
+        self.confirmed_scene = confirmed_scene(response) if response else None
+        if response:
+            self.confirmed_fixture_words = response.get("fixture_words")
 
     def request(self, action, arguments=None):
         recovery = self.recovery
@@ -2380,18 +2383,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                     or response.get("request_id") != self.pending["request_id"]
                 ):
                     continue
-                expected = {
-                    "acquire": ("ready", "failed"),
-                    "return_legacy": ("ready", "failed"),
-                    "check": ("checked", "failed"),
-                    "release": ("released", "failed"),
-                    "cct": ("completed", "failed"),
-                    "channels": ("completed", "failed"),
-                    "gradient": ("completed", "failed"),
-                    "programme": ("completed", "failed"),
-                    "blind": ("completed", "failed"),
-                }.get(self.pending["action"], ())
-                if response.get("version") != 1 or response.get("state") not in expected:
+                expected = dict(acquire="ready", return_legacy="ready", check="checked",
+                                release="released").get(self.pending["action"], "completed")
+                if response.get("version") != 1 or response.get("state") not in (expected, "failed"):
                     self.fail_worker("Invalid lighting reply.")
                     continue
                 completed_request, self.pending = self.pending, None
@@ -2422,28 +2416,16 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                               "That change could not be confirmed." if action in ("cct", "channels", "gradient", "programme") else
                               "Lighting could not be read.")
                 if state == "completed" and action not in ("programme", "blind"):
-                    self.confirmed_fixture_words = response.get("fixture_words")
-                    self.confirmed_light = light_selection(
-                        action, completed_request["arguments"]
-                    )
-                    self.confirmed_at = monotonic()
-                    self.confirmed_power = confirmed_power(response)
-                    self.confirmed_scene = confirmed_scene(response)
+                    self.set_confirmed(light_selection(action, completed_request["arguments"]), response)
                     detail = "Light settings confirmed."
                 elif state == "completed" and action == "programme":
-                    self.confirmed_light = "Programme request accepted; live state unavailable"
-                    self.confirmed_at = self.confirmed_power = self.confirmed_scene = None
+                    self.set_confirmed("Programme request accepted; live state unavailable")
                 elif state == "ready" or (state == "checked" and response.get("stable") is True):
                     if state == "ready":
                         detail = "Lighting ready."
                     baseline = response.get("baseline")
-                    self.confirmed_light = (
-                        baseline + " scene" if baseline in PRESETS else "Current room settings"
-                    )
-                    self.confirmed_at = monotonic()
-                    self.confirmed_power = confirmed_power(response)
-                    self.confirmed_scene = confirmed_scene(response)
-                    self.confirmed_fixture_words = response.get("fixture_words")
+                    self.set_confirmed(baseline + " scene" if baseline in PRESETS else "Current room settings",
+                                       response)
                     if self.confirmed_scene == "Gradient":
                         self.confirmed_light = "Gradient scene"
                     values = response.get("words")
@@ -2451,10 +2433,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                         for variable, value in zip(self.channel_values, values):
                             variable.set(round(value * 100 / 65535))
                 elif state == "released":
-                    self.confirmed_light = "Session ended"
-                    self.confirmed_at = None
-                    self.confirmed_power = None
-                    self.confirmed_scene = None
+                    self.set_confirmed("Session ended")
                 self.remember_for_undo(action, completed_request["arguments"], response)
                 self.lighting_feedback(detail)
                 if self.recovery is not None:

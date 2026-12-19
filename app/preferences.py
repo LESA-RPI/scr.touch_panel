@@ -17,6 +17,27 @@ def sync_directory(directory):
         os.close(descriptor)
 
 
+def write_json(path, value, prefix):
+    """Replace path with value; a power cut leaves either the old or the new file."""
+    directory = os.path.dirname(os.path.abspath(path))
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=prefix, dir=directory)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump(value, stream, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+    sync_directory(directory)
+
+
 def validated(value):
     if not isinstance(value, dict):
         raise ValueError("Expected an appearance settings object")
@@ -120,34 +141,12 @@ class Preferences(object):
                         return
                     value, self.pending = self.pending, None
                     self.writing = True
-                temporary = None
                 try:
-                    directory = os.path.dirname(os.path.abspath(self.path))
-                    if not os.path.isdir(directory):
-                        os.makedirs(directory)
-                    descriptor, temporary = tempfile.mkstemp(
-                        prefix=".appearance-", dir=directory
-                    )
-                    with os.fdopen(descriptor, "w") as stream:
-                        json.dump(value, stream, sort_keys=True)
-                        stream.write("\n")
-                        stream.flush()
-                        os.fsync(stream.fileno())
-                    getattr(os, "replace", os.rename)(temporary, self.path)
-                    temporary = None
-                    sync_directory(directory)
+                    write_json(self.path, value, ".appearance-")
                     self.error = None
-                except (IOError, OSError, ValueError) as error:
+                except (OSError, ValueError) as error:
                     self.error = str(error) or "Appearance settings write failed"
                 finally:
-                    if temporary:
-                        try:
-                            os.unlink(temporary)
-                        except OSError as error:
-                            self.error = (
-                                self.error or str(error)
-                                or "Appearance temporary file cleanup failed"
-                            )
                     with self.condition:
                         self.writing = False
                         if self.pending is None:
