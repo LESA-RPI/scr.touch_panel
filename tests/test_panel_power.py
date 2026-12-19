@@ -156,7 +156,7 @@ def owner():
     panel.power = PowerActions()
     panel.power.commands = {"reboot": ["fake-reboot"], "shutdown": ["fake-poweroff"]}
     panel.power.phase = "ready"
-    panel.power_text, panel.status_text = Value(), Value()
+    panel.status_text = Value()
     panel.power_buttons = []
     panel.requests, panel.events, panel.os_calls = [], [], []
     panel.request = lambda action: (panel.requests.append(action) or True)

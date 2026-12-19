@@ -251,7 +251,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.status_text = tk.StringVar(
             value=""
         )
-        self.connection_text = tk.StringVar()
         self.visitor_time, self.visitor_date = tk.StringVar(), tk.StringVar()
         self.idle_digits, self.idle_period = tk.StringVar(), tk.StringVar()
         self.visitor_time.trace_add("write", self.sync_idle_clock)
@@ -259,7 +258,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.weather_text = tk.StringVar(value="Not configured. A location is needed.")
         self.weather_temperature = tk.StringVar(value="—")
         self.weather_condition = tk.StringVar(value="Weather unavailable")
-        self.power_text = tk.StringVar(value=self.power.message)
         self.artwork = None
         if args.logo:
             from PIL import Image
@@ -268,8 +266,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             # Viewport of the supplied 900-square logo. Keep its original pixels and colours.
             if artwork.size == (900, 900):
                 artwork = artwork.crop((55, 160, 780, 578))
-            resampling = getattr(Image, "Resampling", Image)
-            artwork.thumbnail((116, 66), resampling.LANCZOS)
+            artwork.thumbnail((116, 66), Image.Resampling.LANCZOS)
             buffer = BytesIO()
             artwork.save(buffer, format="PNG")
             self.artwork = tk.PhotoImage(
@@ -975,8 +972,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 "restarting": ("Restarting", "clock", "warning"),
                 "legacy": ("Legacy", "original", "neutral"),
             }.get(status, (text, kind, colour))
-        if hasattr(self, "connection_text"):
-            set_changed(self.connection_text, text)
         colours = {
             "good": THEMES[self.theme]["good"],
             "waiting": self.icon_colour,
@@ -1735,7 +1730,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 preferences is None or preferences.settled.is_set()
             ):
                 power.execute()
-        set_changed(self.power_text, self.power_snapshot()["message"])
         state = self.power_snapshot()
         if power.busy or power.phase == "failed":
             set_changed(self.status_text, state["message"])

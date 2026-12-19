@@ -145,6 +145,15 @@ def readings():
     return passes
 
 
+def settled_readings():
+    """Retry readings() for up to 45 s: a new light service first connects to every light."""
+    deadline, passes = time.time() + 45, None
+    while time.time() < deadline and not passes:
+        time.sleep(3)
+        passes = readings()
+    return passes
+
+
 def memory():
     info = dict(line.split(":", 1) for line in open("/proc/meminfo"))
     kb = lambda key: int(info[key].split()[0])
@@ -339,10 +348,7 @@ def restart_lights(power=False):
         start_light_service(pane, pid)
         phase = "reading the lights"
         say(step="checking", detail="Reading all lights twice.")
-        deadline, passes = time.time() + 45, None  # a new service first connects to every light
-        while time.time() < deadline and not passes:
-            time.sleep(3)
-            passes = readings()
+        passes = settled_readings()
     except Exception:
         try:
             pdu.switch(LIGHTS_OUTLET, True)
@@ -374,10 +380,6 @@ def restart_lights(power=False):
                    detail="Lights restarted; all 10 answer.")
     return say(result="partial", lights_answering=len(up), power_cycled=bool(missing or power),
                detail="Light service restarted; %d of 10 lights answer." % len(up))
-
-
-def power_cycle_lights():
-    restart_lights(power=True)
 
 
 def restart_services():
@@ -422,10 +424,7 @@ def restart_services():
     while time.time() < deadline and not port_open(5000):
         time.sleep(2)
     say(step="checking", detail="Reading all lights twice.")
-    deadline, passes = time.time() + 45, None
-    while time.time() < deadline and not passes:
-        time.sleep(3)
-        passes = readings()
+    passes = settled_readings()
     up = {"ROS": port_open(11311), "light service": server_pid() not in (None, -1),
           "Sun/Circ and TV display": port_open(5000)}
     down = [name for name, ok in sorted(up.items()) if not ok]
@@ -435,7 +434,8 @@ def restart_services():
     return say(result="done", memory=memory(), detail="Room services restarted; all lights answer.")
 
 
-VERBS = {"status": status, "restart-lights": restart_lights, "power-cycle-lights": power_cycle_lights,
+VERBS = {"status": status, "restart-lights": restart_lights,
+         "power-cycle-lights": lambda: restart_lights(power=True),
          "restart-services": restart_services}
 
 

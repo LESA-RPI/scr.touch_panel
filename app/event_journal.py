@@ -1,17 +1,12 @@
 """Bounded, ordered panel logging without storage I/O on the Tk thread."""
 
-from __future__ import print_function
 import os
+import queue
 import threading
 from preferences import sync_directory
 
-try:
-    import Queue as queue
-except ImportError:
-    import queue
 
-
-class EventJournal(object):
+class EventJournal:
     def __init__(self, path, output, capacity=128):
         self.path, self.output = path, output
         self.pending = queue.Queue(maxsize=capacity)

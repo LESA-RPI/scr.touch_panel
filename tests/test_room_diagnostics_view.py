@@ -67,7 +67,7 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
 
     view.room_actions.running = "restart-lights"
     view.update_light_buttons()
-    assert view.connection_text.get() == "Restarting"
+    assert view.connection_badge.cget("text") == "Restarting"
     chip = view.connection_badge
     assert chip.cget("text") == "Restarting" and chip.cget("fg") == panel.THEMES[theme]["warning"]
     assert view.restart_button.cget("text") == "Restarting…" and view.restart_button.cget("state") == "disabled"
@@ -79,7 +79,7 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
     view.recovery.begin_restart()
     view.update_light_buttons()
     view.root.update_idletasks()
-    assert view.connection_text.get() == "Check needed"
+    assert view.connection_badge.cget("text") == "Check needed"
     blinds = view.system_blind_status_label
     assert blinds.winfo_ismapped() and blinds.winfo_reqwidth() <= blinds.winfo_width()
     for legacy in (view.legacy_button,):

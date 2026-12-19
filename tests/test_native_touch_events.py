@@ -85,7 +85,7 @@ def test_delayed_connection_check_stays_visible_and_navigation_responds(view, ou
     assert "Checking" in button.cget("text")
     assert position == (button.winfo_rootx(), button.winfo_rooty(), button.winfo_height())
     assert "Checking" in view.recovery_label.cget("text")
-    assert view.connection_text.get() == "Checking"
+    assert view.connection_badge.cget("text") == "Checking"
     touch(view, view.home_button)
     assert view.mode == "room" and view.body.winfo_ismapped()
     if outcome == "failed":
@@ -159,7 +159,7 @@ def test_pending_check_clears_uncertain_handoff_only_after_bounded_success(view)
     view.light_state = "ready"
     view.update_light_buttons()
     view.root.update()
-    assert view.connection_text.get() == "Ready"
+    assert view.connection_badge.cget("text") == "Ready"
     assert view.recovery.state["status"] == "normal" and not view.ownership_blocked()
     assert requests == ["return_legacy"]
     view.worker = None
@@ -200,7 +200,7 @@ def test_real_check_shows_checking_during_slow_helper_startup(view):
     assert button.winfo_ismapped() and button.cget("state") == "disabled"
     assert button.cget("text") == "Checking…"
     assert "Checking" in view.recovery_label.cget("text")
-    assert view.connection_text.get() == "Checking"
+    assert view.connection_badge.cget("text") == "Checking"
     touch(view, view.home_button)
     assert view.mode == "room" and view.body.winfo_ismapped()
     assert not worker.stdin.getvalue()

@@ -1,19 +1,14 @@
 # -*- coding: utf-8 -*-
 """Optional Open-Meteo model weather. Called as a bounded background helper."""
 
-from __future__ import print_function
 import argparse
 import datetime
 import json
 import math
 import logging
 
-try:
-    from urllib.request import urlopen
-    from urllib.parse import urlencode
-except ImportError:
-    from urllib2 import urlopen
-    from urllib import urlencode
+from urllib.request import urlopen
+from urllib.parse import urlencode
 
 
 def summary(data):
@@ -69,9 +64,8 @@ def validate(value):
     temperature = float(value["temperature_f"])
     if math.isnan(temperature) or math.isinf(temperature):
         raise ValueError("Invalid weather temperature")
-    text_types = (str,) if str is type("") else (basestring,)
     for key in ("condition", "sunrise", "sunset", "model_time"):
-        if not isinstance(value[key], text_types) or not 1 <= len(value[key]) <= 100:
+        if not isinstance(value[key], str) or not 1 <= len(value[key]) <= 100:
             raise ValueError("Invalid weather text")
     for key in ("sunrise", "sunset", "model_time"):
         local_time(value[key])
