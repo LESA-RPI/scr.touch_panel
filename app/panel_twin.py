@@ -151,24 +151,24 @@ class PanelTwin:
             for item in TWIN["furniture"]:
                 (x0, x1), (y0, y1), (z0, z1) = item["box"]
                 whiteboard = item["kind"] == "whiteboard"
-                fill = blend(wall, self.ink, 0.30) if whiteboard else blend(wall, "#7fb2e0", 0.15)
+                fill = blend(wall, self.ink, 0.30) if whiteboard else ""  # windows: a light frame only
                 if x1 - x0 < .2:
                     x = 0 if x0 < 1 else L
-                    poly([(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)], fill=fill, outline=edge)
+                    poly([(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)], fill=fill,
+                         outline=edge if whiteboard else "#7fb2e0")
                 else:
-                    poly([(x0, W, z0), (x1, W, z0), (x1, W, z1), (x0, W, z1)], fill=fill, outline=edge)
-            text(0, W / 2, -0.25, "Whiteboard")
-            text(L, W / 2, -0.25, "Windows")
+                    poly([(x0, W, z0), (x1, W, z0), (x1, W, z1), (x0, W, z1)], fill=fill,
+                         outline=edge if whiteboard else "#7fb2e0")
             # Coverage: floor shaded by how many sensors see it (overlap gets stronger).
             colour = LAYER_COLOURS.get(focus)
-            shades = {n: blend(floor, colour, t) for n, t in ((1, 0.22), (2, 0.45), (3, 0.75))} if colour else {}
+            shades = {n: blend(floor, colour, t) for n, t in ((1, 0.16), (2, 0.42), (3, 0.80))} if colour else {}
             for (i, j), n in cells.items():
                 x, y = i * STEP, j * STEP
                 poly([(x, y), (x + STEP, y), (x + STEP, y + STEP), (x, y + STEP)], outline="", fill=shades[min(n, 3)])
             # Colour sensors see a soft, narrow patch of light: shown as glows, not hard edges.
             if focus == "colour":
                 for x, y in TWIN["colour"]:
-                    for r, t in ((0.7, 0.12), (0.45, 0.25), (0.22, 0.45)):
+                    for r, t in ((0.42, 0.22), (0.26, 0.45), (0.12, 0.85)):
                         canvas.create_oval(*p(x - r, y - r), *p(x + r, y + r), outline="",
                                            fill=blend(floor, colour, t))
             # The meeting table: a light top on legs; an outline over coverage so the map reads through.
@@ -214,7 +214,7 @@ class PanelTwin:
             if focus == "air":
                 for x, y, z in TWIN["air"]:
                     cx, cy = p(x, y, z)
-                    canvas.create_rectangle(cx - 6, cy - 6, cx + 6, cy + 6, fill=colour, outline="")
+                    canvas.create_rectangle(cx - 8, cy - 8, cx + 8, cy + 8, fill=colour, outline=self.ink)
                 x = width - 16
                 canvas.create_text(x, 15, text="Wall monitor: CO₂, temperature, humidity", anchor="e",
                                    fill=self.ink, font=(self.font_family, 12))
@@ -228,6 +228,14 @@ class PanelTwin:
                     x -= 22
                 canvas.create_text(x, 15, text="Floor seen by", anchor="e", fill=self.muted,
                                    font=(self.font_family, 12))
+
+            # Labels last, so nothing covers them.
+            text(0, W / 2, -0.25, "Whiteboard", self.ink)
+            text(L, W / 2, -0.25, "Windows", self.ink)
+            if focus is None:
+                canvas.create_text(width - 16, 15, anchor="e", fill=self.muted, font=(self.font_family, 12),
+                                   text="10 lights · 40 combo · 18 IRMA · %d colour · 4 Kinect · 6 air"
+                                   % len(TWIN["colour"]))
 
         canvas.bind("<Configure>", draw)
         canvas._draw, canvas._colours = draw, None
