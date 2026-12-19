@@ -132,7 +132,7 @@ def test_broken_diagnostics_cannot_interrupt_completed_shutdown(monkeypatch, dia
     assert state.closed and destroyed == [True]
 
 
-@pytest.mark.parametrize("reason", ["exit", "timeout", "escape", "window_close"])
+@pytest.mark.parametrize("reason", ["exit", "escape", "window_close"])
 def test_persistent_close_shortcuts_use_the_guarded_original_legacy_path(reason):
     from scr_touch_panel import Panel
     view = Panel.__new__(Panel)

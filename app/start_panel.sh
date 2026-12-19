@@ -81,7 +81,7 @@ if test -n "${SCR_ROOM_ACTION_HOST:-}"; then
 fi
 export SCR_ROOM_NETWORK_NAME SCR_ROOM_NETWORK_PASSWORD SCR_PANEL_POWER_WARNINGS
 exec "$panel_python" -B "$app_dir/scr_touch_panel.py" \
-    --keep-switcher --start-mode "$start_mode" --live-lights --theme auto --duration 0 \
+    --keep-switcher --start-mode "$start_mode" --live-lights --theme auto \
     --adapter-python "$adapter_python" \
     --classic-python "$classic_python" --classic-dir "$SCR_CLASSIC_DIR" \
     --journal "$run_dir/events.jsonl" "$@" >>"$cache/switcher.log" 2>&1

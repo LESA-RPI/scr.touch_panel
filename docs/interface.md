@@ -102,30 +102,29 @@ pairs) from the ROS graph, with no fixture reads.
 
 | Action | Arguments and result |
 |---|---|
-| `acquire` | `{}` → `ready`. Two matching scans establish baseline and power. Persistent acquisition can report `ready` with `manual_blocked` if readings change. Bounded trials require an exactly restorable preset. |
-| `check` | `{}` → `checked` for matching scans. Persistent checks adopt stable settings. During requested Sun/Circ the helper can check identities only (`stable: false`), leaving the earlier confirmed state and age. |
-| `return_legacy` | `{}` → `ready`. Fresh persistent helper with configured Status only. Stop Sun/Circ, then acquire stable current settings. |
+| `acquire` | `{}` → `ready`. Two matching scans establish baseline and power. Acquisition can report `ready` with `manual_blocked` if readings change. |
+| `check` | `{}` → `checked` for matching scans. Checks adopt stable settings. During requested Sun/Circ the helper can check identities only (`stable: false`), leaving the earlier confirmed state and age. |
+| `return_legacy` | `{}` → `ready`. Fresh helper with configured Status only. Stop Sun/Circ, then acquire stable current settings. |
 | `cct`, `channels`, `gradient` | Same arguments as above → `completed` after drive-word readback. Gradient applies the fixed spatial pattern. |
 | `programme` | `name` = `Sun`, `Circ`, `Stop` → `completed` on accepted fixed Status requests with a stable drive check after Stop. Start acknowledgement does not measure running status. |
-| `blind` (alias `blinds`) | `name` = `lift` (lift 100), `open` (tilt 50), `close` (tilt 100, then lift 0 after two seconds) → `completed` with `blind`. Requires a persistent helper and matched service acknowledgement. Physical position is unmeasured. |
-| `release` | `{}` → `released`. Persistent release gives `preserved: true, restored: false`. Bounded release gives `restored: true` after exact cleanup or if no change was needed. |
+| `blind` (alias `blinds`) | `name` = `lift` (lift 100), `open` (tilt 50), `close` (tilt 100, then lift 0 after two seconds) → `completed` with `blind`. Requires matched service acknowledgement. Physical position is unmeasured. |
+| `release` | `{}` → `released` with `preserved: true`; current settings are kept. |
 | `heartbeat` | No request ID or response. Renews the parent lease. |
 
 Replies echo `version` and `request_id`. Result fields vary by action and include
 `fixtures`, `baseline` (null for a custom mix), `power`, `scene`, `words` (uniform) and
 `fixture_words` (pairs of `[x,y]` and drive-word arrays). Checks can report `ownership_verified: false`.
 Capability fields are `capabilities`, `programme`, `programme_confirmed`, `blinds_connected`, `manual_blocked`,
-`observation_only`, `silent`. Failures use `state: "failed"` with `detail` and
+`silent`. Failures use `state: "failed"` with `detail` and
 `outcome_unknown`, and may include `stable`, `status_offline` or `fixture`.
 
-Persistent reads expect ten fixture identities. Up to two empty drive replies are treated
+Reads expect ten fixture identities. Up to two empty drive replies are treated
 as silent and listed in `silent` as `[x,y]` pairs. Gradient skips them. Timeouts, malformed
 replies, changing membership or unstable readback block confirmation. With Status configured,
 the helper attempts to stop Sun/Circ before a manual setter, then requires stable reads.
 Connection refusal can allow those stable reads to qualify manual control or Legacy return.
 An undelivered Sun/Circ start gives `status_offline: true, outcome_unknown: false`. Other
-delivery errors can leave the outcome uncertain. Bounded trials refuse to overwrite external
-changes. Read-only mode refuses acquire and setters. A version or lease mismatch is refused.
+delivery errors can leave the outcome uncertain. A version or lease mismatch is refused.
 
 ## Room actions
 

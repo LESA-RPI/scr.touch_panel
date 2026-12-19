@@ -23,7 +23,7 @@ import panel_remote
 def recoverable(tmp_path, monkeypatch):
     """Real owner logic with a fake event loop; no Tk/native windows or processes."""
     view = panel.Panel.__new__(panel.Panel)
-    view.args = SimpleNamespace(live_lights=True, timezone="America/New_York", light_at=420, dark_at=1140, duration=0)
+    view.args = SimpleNamespace(live_lights=True, timezone="America/New_York", light_at=420, dark_at=1140)
     view.recovery = LightingRecovery(tmp_path / "lighting.json")
     view.closed, view.closing, view.keep_switcher = False, None, True
     view.mode, view.light_state = "room", "disconnected"

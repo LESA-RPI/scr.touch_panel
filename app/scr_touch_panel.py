@@ -10,7 +10,6 @@ import argparse
 import base64
 import datetime
 import json
-import math
 import os
 import select
 import signal
@@ -155,11 +154,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.keep_switcher = getattr(args, "keep_switcher", False)
         self.mode = getattr(args, "start_mode", "room") if self.keep_switcher else "room"
         self.blank_return = "room"
-        self.trial_deadline = (
-            self.started + args.duration
-            if args.duration and self.mode != "original"
-            else None
-        )
         self.hold = self.hold_origin = None
         self.theme_choice, self.theme = args.theme, None
         self.health_at, self.health_cache = -10, {}
@@ -275,11 +269,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.startup_lighting()
         self.repeat(self.tick, 1000)
         self.root.after(100, self.poll_worker)
-        self.emit(
-            "panel_opened",
-            duration_s=args.duration,
-            author="Diyanko Bhowmik",
-        )
+        self.emit("panel_opened", author="Diyanko Bhowmik")
         self.control_bridge = None
         if getattr(args, "control_socket", None):
             from panel_control import Bridge
@@ -1003,8 +993,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             return
         self.idle_active = mode == "visitor"
         self.cancel_intent()
-        if mode == "original":
-            self.trial_deadline = None
         if mode == "original" and self.worker:
             self.release_target = "original"
             self.status_text.set("Finishing lighting control before opening Original fallback...")
@@ -1026,10 +1014,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 return
             if not self.start_legacy():
                 return
-        if self.mode == "original" and mode != "original" and self.keep_switcher:
-            self.trial_deadline = (
-                monotonic() + self.args.duration if self.args.duration else None
-            )
         if mode == "black":
             self.blank_return = (
                 self.mode if self.mode not in ("black", "original") else "room"
@@ -2110,8 +2094,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             "--expected-master",
             self.args.expected_master,
         ]
-        if self.keep_switcher:
-            command.append("--keep-settings")
         if getattr(self.args, "status_url", None):
             command.extend(["--status-url", self.args.status_url])
         self.release_confirmed = self.light_changes_requested = False
@@ -2478,11 +2460,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                     self.recovery_result(completed_request, response)
                 self.status_text.set("" if state in ("ready", "completed", "checked") or status_offline else detail)
                 if action == "release":
-                    self.release_confirmed = state == "released" and (
-                        response.get("preserved") is True
-                        if self.keep_switcher
-                        else response.get("restored") is True
-                    )
+                    self.release_confirmed = state == "released" and response.get("preserved") is True
                     if getattr(self, "power", None) and self.power.phase == "restoring":
                         if self.release_confirmed:
                             self.power_cleanup_confirmed = True
@@ -2579,15 +2557,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
     def tick(self):
         if self.closed:
             return False
-        remaining = (
-            self.trial_deadline - monotonic()
-            if self.trial_deadline is not None
-            else None
-        )
-        if remaining is not None and remaining <= 0 and not self.closing:
-            self.close("timeout")
-        if self.closed:
-            return False
         self.set_theme()
         set_changed(
             self.visitor_time,
@@ -2617,12 +2586,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
     def close(self, reason):
         if self.closed or self.closing:
             return
-        if self.keep_switcher and reason in (
-            "exit",
-            "timeout",
-            "escape",
-            "window_close",
-        ):
+        if self.keep_switcher and reason in ("exit", "escape", "window_close"):
             self.show("original")
             return
         if self.power_busy() and self.power.phase != "executing":
@@ -2638,11 +2602,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.cancel_intent()
         if self.worker and self.light_state in ("ready", "applying", "connecting"):
             self.release_target = "close"
-            self.status_text.set(
-                "Closing panel. Keeping current light settings..."
-                if self.keep_switcher
-                else "Ending trial. Restoring starting light settings..."
-            )
+            self.status_text.set("Closing panel. Keeping current light settings...")
             if not self.pending:
                 self.request("release")
         elif self.worker:
@@ -2714,12 +2674,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--duration",
-        type=float,
-        default=600,
-        help="Trial lifetime: 1..1800 s; 0 requires --keep-switcher",
-    )
     parser.add_argument(
         "--keep-switcher",
         action="store_true",
@@ -2854,14 +2808,6 @@ def main(argv=None):
         parser.error("Weather needs both valid latitude and longitude")
     global FONT
     FONT = args.font
-    if (
-        math.isnan(args.duration)
-        or math.isinf(args.duration)
-        or not (1 <= args.duration <= 1800 or args.keep_switcher and args.duration == 0)
-    ):
-        parser.error(
-            "Duration must be finite in 1..1800 seconds, or 0 with --keep-switcher"
-        )
     if args.light_at == args.dark_at:
         parser.error("Light and dark start times must differ")
     if args.live_lights and (not args.journal or not sys.platform.startswith("linux")):

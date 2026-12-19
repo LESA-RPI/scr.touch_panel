@@ -75,7 +75,6 @@ TIPS = {
     "Blank screen": "Shows black pixels. Hold still for 2 seconds to return; the backlight remains on.",
     "Settings": "Appearance, date/time and screen options. Appearance choices can be saved on this device.",
     "About panel": "Panel credits and source repository. No room settings change.",
-    "End trial and restore": "Restores confirmed trial changes and returns to the original program.",
 }
 
 

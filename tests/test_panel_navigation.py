@@ -42,7 +42,6 @@ def view(monkeypatch):
     args = argparse.Namespace(
         preferences=None,
         journal=None,
-        duration=0,
         keep_switcher=True,
         start_mode="room",
         theme="light",

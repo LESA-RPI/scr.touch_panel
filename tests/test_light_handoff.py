@@ -21,19 +21,19 @@ def gradient_room():
 def test_gradient_can_be_acquired_and_released_repeatedly_without_any_setter():
     room = gradient_room()
     original = dict(room.state)
-    lights = adapter.Lights(room.call, keep_settings=True)
+    lights = adapter.Lights(room.call)
     for unused in range(5):
         acquired = lights.acquire()
         assert acquired["state"] == "ready" and acquired["baseline"] is None
         assert acquired["power"] == "on"
         released = lights.release()
-        assert released["preserved"] and not released["restored"]
+        assert released["preserved"]
         assert room.state == original and room.writes == []
 
 
 def test_explicit_selection_survives_release_and_next_interface_acquisition():
     room = gradient_room()
-    lights = adapter.Lights(room.call, keep_settings=True)
+    lights = adapter.Lights(room.call)
     lights.acquire()
     lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})
     selected = dict(room.state)
@@ -47,7 +47,7 @@ def test_explicit_selection_survives_release_and_next_interface_acquisition():
 
 def test_release_does_not_overwrite_new_external_settings():
     room = Room()
-    lights = adapter.Lights(room.call, keep_settings=True)
+    lights = adapter.Lights(room.call)
     lights.acquire()
     lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})
     room.state = gradient_room().state
@@ -69,7 +69,7 @@ def test_changing_baseline_cannot_be_acquired_or_written():
                 room.state[xy] = (0,) * 8
         return room.call(name, *args)
 
-    lights = adapter.Lights(changing_call, keep_settings=True)
+    lights = adapter.Lights(changing_call)
     result = lights.acquire()
     assert result["state"] == "ready" and result["manual_blocked"]
     assert lights.baseline is None
@@ -92,7 +92,7 @@ def test_unknown_write_cannot_be_released_or_retried_even_if_readback_later_matc
             room.state[min(room.state)] = (0,) * 8
         return result
 
-    lights = adapter.Lights(call, keep_settings=True)
+    lights = adapter.Lights(call)
     lights.acquire()
     with pytest.raises((TimeoutError, ValueError)):
         lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})
@@ -106,26 +106,12 @@ def test_unknown_write_cannot_be_released_or_retried_even_if_readback_later_matc
 
 def test_explicit_selection_replaces_an_external_change():
     room = Room()
-    lights = adapter.Lights(room.call, keep_settings=True)
+    lights = adapter.Lights(room.call)
     lights.acquire()
     room.state = gradient_room().state
     assert lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})["state"] == "completed"
     assert lights.release()["preserved"]
     assert room.writes == [adapter.PRESETS["Sat"]]
-
-
-def test_bounded_trials_still_reject_gradient_and_restore_qualified_presets():
-    gradient = gradient_room()
-    with pytest.raises(ValueError, match="restorable"):
-        adapter.Lights(gradient.call).acquire()
-    assert gradient.writes == []
-    room = Room()
-    initial = dict(room.state)
-    trial = adapter.Lights(room.call)
-    trial.acquire()
-    trial.apply("channels", {"values": list(adapter.PRESETS["Sat"])})
-    assert trial.release()["restored"]
-    assert room.state == initial and len(room.writes) == 2
 
 
 @pytest.fixture
@@ -163,7 +149,7 @@ def controller(monkeypatch):
 
 def test_real_gradient_acquisition_response_keeps_poller_running(controller):
     room = gradient_room()
-    response = adapter.Lights(room.call, keep_settings=True).acquire()
+    response = adapter.Lights(room.call).acquire()
     controller.worker_buffer = json.dumps(
         dict(response, version=1, request_id="test:1")
     ) + "\n"
@@ -181,7 +167,7 @@ def test_stable_check_adopts_changed_drive_values_and_time_but_identity_check_do
     controller.confirmed_at = 1
     room = Room()
     room.state = dict.fromkeys(room.state, (0,) * 8)
-    response = adapter.Lights(room.call, keep_settings=True, sleep=lambda seconds: None).check()
+    response = adapter.Lights(room.call, sleep=lambda seconds: None).check()
     controller.pending = {"request_id": "check:1", "action": "check", "arguments": {}}
     controller.worker_buffer = json.dumps(dict(response, version=1, request_id="check:1")) + "\n"
     controller.poll_worker()
@@ -301,11 +287,7 @@ def test_failed_relaunch_after_confirmed_old_session_keeps_legacy_available(
     assert controller.mode == "original" and controller.shown == ["original"]
 
 
-@pytest.mark.parametrize("persistent", [False, True])
-def test_helper_mode_argument_matches_persistent_or_bounded_trial(
-    controller, monkeypatch, persistent
-):
-    controller.keep_switcher = persistent
+def test_helper_starts_without_any_hardware_change(controller, monkeypatch):
     controller.args = SimpleNamespace(journal="unused", expected_master="http://unused", live_lights=False)
     commands = []
     worker = controller.worker
@@ -317,25 +299,14 @@ def test_helper_mode_argument_matches_persistent_or_bounded_trial(
 
     monkeypatch.setattr(panel.subprocess, "Popen", launch)
     controller.start_worker()
-    assert ("--keep-settings" in commands[0]) is persistent
+    assert "--receipt" in commands[0] and "--parent-pid" in commands[0]
     assert controller.light_state == "connecting"
     assert not controller.light_changes_requested and not controller.release_confirmed
 
 
-@pytest.mark.parametrize(
-    "persistent, acknowledgement, accepted",
-    [
-        (True, "preserved", True),
-        (True, "restored", False),
-        (False, "restored", True),
-        (False, "preserved", False),
-    ],
-)
-def test_power_requires_release_acknowledgement_for_the_current_mode(
-    controller, persistent, acknowledgement, accepted
-):
+@pytest.mark.parametrize("acknowledgement, accepted", [("preserved", True), ("restored", False)])
+def test_power_requires_release_acknowledgement(controller, acknowledgement, accepted):
     failures = []
-    controller.keep_switcher = persistent
     controller.power = SimpleNamespace(phase="restoring", fail=failures.append)
     controller.power_cleanup_confirmed = False
     controller.pending["action"] = "release"
@@ -373,7 +344,6 @@ def test_confirmed_release_still_waits_for_exact_helper_to_exit(controller):
             "request_id": "test:1",
             "state": "released",
             "preserved": True,
-            "restored": False,
         }
     ) + "\n"
     controller.poll_worker()

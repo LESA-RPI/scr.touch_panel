@@ -40,7 +40,7 @@ class Programmes:
 
 
 def owner(room, **kwargs):
-    return adapter.Lights(room.call, keep_settings=True, sleep=lambda seconds: None, **kwargs)
+    return adapter.Lights(room.call, sleep=lambda seconds: None, **kwargs)
 
 
 def test_gradient_reproduces_original_ten_fixture_pattern_and_release_does_nothing():
@@ -70,15 +70,6 @@ def test_partial_gradient_failure_blocks_retry_and_release():
     with pytest.raises(ValueError, match="unknown"):
         lights.release()
     assert len(room.actions) == 3
-
-
-def test_gradient_still_restores_starting_scene_in_bounded_trial():
-    room = Devices()
-    initial = dict(room.state)
-    lights = adapter.Lights(room.call)
-    lights.acquire()
-    lights.apply_gradient()
-    assert lights.release()["restored"] and room.state == initial
 
 
 @pytest.mark.parametrize("name", ["Sun", "Circ"])
@@ -166,7 +157,7 @@ def test_moving_readback_after_stop_blocks_manual_write_and_automatic_retry():
             room.state[min(room.state)] = (len(count),) * 8
         return room.call(name, *args)
 
-    lights = adapter.Lights(changing, keep_settings=True, programmes=programmes,
+    lights = adapter.Lights(changing, programmes=programmes,
                             sleep=lambda seconds: None)
     with pytest.raises(ValueError, match="still changing"):
         lights.run_programme("Stop")
@@ -183,7 +174,7 @@ def test_moving_readback_after_stop_blocks_manual_write_and_automatic_retry():
 def test_blinds_match_original_actions_without_changing_lights_or_programmes(name, expected):
     room, programmes = Devices(), Programmes()
     sleeps = []
-    lights = adapter.Lights(room.call, keep_settings=True, programmes=programmes,
+    lights = adapter.Lights(room.call, programmes=programmes,
                             sleep=sleeps.append, blinds_connected=True)
     result = lights.move_blinds(name)
     assert room.actions == expected and room.writes == programmes.requests == []
@@ -198,7 +189,7 @@ def test_partial_blind_movement_blocks_blind_retries_but_allows_lighting():
         if room.actions:
             raise ValueError("lease ended")
 
-    lights = adapter.Lights(room.call, can_write=lost_lease, keep_settings=True,
+    lights = adapter.Lights(room.call, can_write=lost_lease,
                             sleep=lambda seconds: None, blinds_connected=True)
     lights.acquire()
     with pytest.raises(ValueError, match="lease ended"):

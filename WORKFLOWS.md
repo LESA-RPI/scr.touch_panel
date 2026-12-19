@@ -18,17 +18,16 @@
 1. Check panel power, memory, storage, the native fixture server and its ten connections.
 2. Confirm global ownership with room users. Check for recordings, demos and other controllers.
    Local locks and stable reads cannot establish exclusivity. Leave old demos and extra fixture servers stopped.
-3. Source the installed ROS workspace and set the approved remote master. With authorization, run a
-   bounded trial with an unused private journal path.
+3. Source the installed ROS workspace and set the approved remote master. With authorization, start
+   connected control with an unused private journal path.
 
    ```sh
-   python -B app/scr_touch_panel.py --duration 600 --live-lights \
+   python -B app/scr_touch_panel.py --live-lights \
      --journal /tmp/scr-panel-connected-unique.jsonl
    ```
 
-   Require two matching scans and an exactly restorable Fid, Sat, Dul or Off preset. Integer-percent setters
-   cannot restore arbitrary words. External changes or uncertainty block trial writes and restoration.
-   Process kill or power loss can prevent cleanup. Persistent control preserves settings on release.
+   Control starts after two matching scans. Uncertainty blocks further writes until checked.
+   Release keeps the current settings.
 
 ## Deploy and rollback
 
@@ -223,7 +222,7 @@ cd scr.touch_panel
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r app/requirements.txt
-python -B app/scr_touch_panel.py --windowed --duration 600 --theme light
+python -B app/scr_touch_panel.py --windowed --theme light
 ```
 
 Supply Tk and venv packages on Linux as needed. On Windows, use `python` and `.venv\Scripts\Activate.ps1`.

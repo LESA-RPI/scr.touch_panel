@@ -71,26 +71,8 @@ def test_previous_on_preserves_former_white_light_setting():
     assert selected == {"cct": 3500, "intensity": 1000}
 
 
-def test_exact_restore_after_confirmed_write_and_float32_readback():
+def test_invalid_requests_do_not_write():
     room = Room()
-    lights = adapter.Lights(room.call)
-    baseline = dict(room.state)
-    assert lights.acquire()["state"] == "ready"
-    assert (
-        lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})["state"]
-        == "completed"
-    )
-    assert lights.release()["restored"]
-    assert room.state == baseline
-
-
-def test_unknown_baseline_and_invalid_requests_do_not_write():
-    room = Room()
-    xy = next(iter(room.state))
-    room.state[xy] = (1,) * 8
-    with pytest.raises(ValueError, match="restorable"):
-        adapter.Lights(room.call).acquire()
-    room.state[xy] = adapter.setter_words(adapter.PRESETS["Fid"])
     lights = adapter.Lights(room.call)
     lights.acquire()
     for action, arguments in [
@@ -117,50 +99,16 @@ def test_lost_response_and_external_changes_block_retries_and_restore():
     assert len(room.writes) == 1
 
 
-def test_external_change_before_first_write_never_reports_successful_release():
-    room = Room()
-    lights = adapter.Lights(room.call)
-    lights.acquire()
-    room.state = dict.fromkeys(room.state, adapter.setter_words(adapter.PRESETS["Dul"]))
-    with pytest.raises(ValueError, match="ownership lost"):
-        lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})
-    for unused in range(2):
-        with pytest.raises(ValueError, match="unknown"):
-            lights.release()
-        with pytest.raises(ValueError, match="unavailable"):
-            lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})
-    assert not room.writes and lights.failed and lights.baseline is not None
-
-
-def test_restore_read_timeout_latches_failure_and_expired_lease_prevents_write():
-    room = Room()
-    lights = adapter.Lights(room.call)
-    lights.acquire()
-    lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})
-
+def test_expired_lease_prevents_write():
     def timed_out():
-        raise TimeoutError("Pre-restore read did not complete")
+        raise TimeoutError("Panel lease ended")
 
-    lights.read = timed_out
-    with pytest.raises(TimeoutError):
-        lights.release()
-    with pytest.raises(ValueError, match="unknown"):
-        lights.release()
-    assert len(room.writes) == 1
     room = Room()
     lights = adapter.Lights(room.call, can_write=timed_out)
     lights.acquire()
     with pytest.raises(TimeoutError):
         lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})
     assert not room.writes
-    room = Room()
-    lights = adapter.Lights(room.call)
-    lights.acquire()
-    lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})
-    room.state = dict.fromkeys(room.state, (0,) * 8)
-    with pytest.raises(ValueError, match="External"):
-        lights.release()
-    assert len(room.writes) == 1
 
 
 def test_scheduled_theme_handles_midnight():
@@ -362,13 +310,13 @@ def test_latest_touch_intent_is_copied_serialized_and_cancelled_before_release(
     # actuator controls until that exact child has exited.
     state.keep_switcher, state.closed, state.closing = True, False, None
     state.mode, state.release_target = "room", None
-    state.trial_deadline = 1
+
     pipe = SimpleNamespace(closed=False)
     pipe.close = lambda: setattr(pipe, "closed", True)
     state.worker = SimpleNamespace(stdin=pipe, poll=lambda: None)
     state.show("original")
     assert state.mode == "room" and state.release_target == "original" and pipe.closed
-    assert state.trial_deadline is None
+
 
 
 def test_button_intents_dispatch_without_slider_delay_but_stay_serialized():
@@ -483,7 +431,7 @@ def test_slow_adapter_initialization_sends_fresh_request_once_and_honors_exit(
         state.run_id, state.request_seq, state.last_heartbeat = "trial", 0, 100.0
         state.pending = state.release_target = state.closing = None
         state.closed, state.keep_switcher, state.mode = False, False, "room"
-        state.status_worker, state.trial_deadline = None, 1.0
+        state.status_worker = None
         state.status_text = SimpleNamespace(set=lambda value: None)
         state.emit = lambda *args, **kwargs: None
         state.cancel_intent = state.poll_status = state.update_light_buttons = (

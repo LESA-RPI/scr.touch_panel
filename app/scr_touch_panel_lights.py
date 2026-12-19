@@ -1,8 +1,7 @@
 #!/usr/bin/env python
 """Optional SCR light adapter. Author: Diyanko Bhowmik, with Codex assistance.
 
-Uses the existing ROS owner. Persistent room control keeps settings on release;
-bounded trials restore only exactly reproducible, uniform starting presets.
+Uses the existing ROS owner. Releasing control keeps the current light settings.
 """
 
 from __future__ import print_function
@@ -171,25 +170,20 @@ class ReceiptJournal(object):
         self.stream.close()
 
 
-def restore_preset(snapshot):
+def preset_name(snapshot):
+    """The named scene every light shows exactly, or None."""
     for name, values in PRESETS.items():
         if all(state == setter_words(values) for state in snapshot.values()):
             return name
-    raise ValueError(
-        "Baseline is not an exactly restorable preset; live controls stay off"
-    )
+    return None
 
 
 class Lights(object):
-    def __init__(self, call, can_write=lambda: None, keep_settings=False,
-                 programmes=None, sleep=time.sleep, blinds_connected=False,
-                 gradient_connected=True, observe_only=False):
+    def __init__(self, call, can_write=lambda: None, programmes=None, sleep=time.sleep,
+                 blinds_connected=False, gradient_connected=True):
         self.call, self.can_write = call, can_write
-        self.keep_settings = keep_settings
-        self.observe_only = observe_only
         self.baseline = self.current = None
-        self.baseline_name = None
-        self.changed = self.failed = self.status_offline = False
+        self.failed = self.status_offline = False
         self.programmes, self.sleep = programmes, sleep
         self.programme = None
         # Sun/Circ may be running only when this helper started one or before its
@@ -203,16 +197,13 @@ class Lights(object):
 
     def capabilities(self):
         return {
-            "capabilities": {"gradient": self.gradient_connected and not self.observe_only,
-                             "programmes": bool(self.programmes and self.keep_settings
-                                                and not self.observe_only)},
+            "capabilities": {"gradient": self.gradient_connected,
+                             "programmes": bool(self.programmes)},
             "programme": self.programme,
             "programme_confirmed": False,
-            "blinds_connected": (self.keep_settings and self.blinds_connected
-                                 and not self.blinds_failed and not self.observe_only),
-            "manual_blocked": (self.observe_only or self.failed
-                               or self.programme is not None or self.baseline is None),
-            "observation_only": self.observe_only,
+            "blinds_connected": self.blinds_connected and not self.blinds_failed,
+            "manual_blocked": (self.failed or self.programme is not None
+                               or self.baseline is None),
             "silent": [list(xy) for xy in self.silent],
         }
 
@@ -246,30 +237,20 @@ class Lights(object):
         return state
 
     def acquire(self):
-        if self.observe_only:
-            raise ValueError("Read-only connection checks cannot acquire lighting control")
         if self.baseline is not None:
-            raise ValueError("Lighting trial already acquired")
+            raise ValueError("Lighting control already acquired")
         state = self.read()
-        try:
-            name = restore_preset(state)
-        except ValueError:
-            if not self.keep_settings:
-                raise
-            name = None
         again = self.read()
         if again != state:
-            if self.keep_settings:
-                result = {"state": "ready", "baseline": None, "fixtures": 10,
-                          "detail": (FLAPPING if set(again) != set(state) else
-                                     "Lights are changing. Stop the programme before manual control.")}
-                result.update(self.capabilities())
-                return result
-            raise ValueError("Light settings are changing; live controls stay off")
-        self.baseline, self.current, self.baseline_name = state, state, name
+            result = {"state": "ready", "baseline": None, "fixtures": 10,
+                      "detail": (FLAPPING if set(again) != set(state) else
+                                 "Lights are changing. Stop the programme before manual control.")}
+            result.update(self.capabilities())
+            return result
+        self.baseline = self.current = state
         result = {
             "state": "ready",
-            "baseline": name,
+            "baseline": preset_name(state),
             "power": "on" if any(any(values) for values in state.values()) else "off",
             "fixtures": 10,
         }
@@ -278,8 +259,7 @@ class Lights(object):
 
     def check(self):
         """Check identities during requested programmes; otherwise read drives twice."""
-        if (not self.observe_only and self.programme in ("Sun", "Circ")
-                and self.current is None):
+        if self.programme in ("Sun", "Circ") and self.current is None:
             try:
                 coords = self.coordinates()
             except Exception:
@@ -303,40 +283,30 @@ class Lights(object):
             self.sleep(0.25)
             state = self.read()
         except Exception:
-            if not self.observe_only:
-                self.failed = True
+            self.failed = True
             raise
         stable = first == state
         flapping = set(first) != set(state)
-        # Bounded trials must keep their own state so they can restore it.
-        # Room control simply adopts what the lights show now.
-        external_change = (not self.observe_only and not self.keep_settings
-                           and self.current is not None and state != self.current)
-        if not self.observe_only and (not stable or external_change):
+        # Room control adopts what the lights show now.
+        if not stable:
             self.failed = True
-        if self.keep_settings and stable and not self.failed and self.programme is None:
+        if stable and not self.failed and self.programme is None:
             self.current = state
             if self.baseline is None:
                 self.baseline = state
-        try:
-            name = restore_preset(state)
-        except ValueError:
-            name = None
         blocked = not stable or self.failed
         result = {
             "state": "failed" if blocked else "checked",
             "stable": stable,
             "fixtures": 10,
             "fixture_words": [[list(xy), list(values)] for xy, values in sorted(state.items())],
-            "baseline": name,
+            "baseline": preset_name(state),
             "power": "on" if any(any(values) for values in state.values()) else "off",
             "ownership_verified": False,
             "outcome_unknown": self.failed,
             "detail": (FLAPPING if flapping else
                        "Light settings are changing; connection is not confirmed."
                        if not stable else
-                       "Another controller changed the lights; control remains blocked."
-                       if external_change else
                        "Current settings read; the earlier uncertain result remains blocked."
                        if blocked else
                        "Current settings read twice on 10 lights."),
@@ -356,8 +326,7 @@ class Lights(object):
         A failed return ends this helper; retry requires a fresh helper.
         """
         try:
-            if (self.observe_only or not self.keep_settings or not self.programmes
-                    or self.failed or self.baseline is not None):
+            if not self.programmes or self.failed or self.baseline is not None:
                 raise ValueError("Legacy return requires a fresh persistent controller and Status programmes")
             self.can_write()
             self.request_stop()
@@ -387,8 +356,6 @@ class Lights(object):
 
     def stop_programmes(self):
         """Qualify quiescent drive after stop acceptance, without claiming job health."""
-        if self.observe_only:
-            raise ValueError("Connection checks are read-only")
         self.can_write()
         self.status_offline = not self.request_stop()
         self.sleep(0.25)
@@ -402,13 +369,12 @@ class Lights(object):
         self.programmes_quiet = True
         if self.baseline is None:
             self.baseline = state
-            self.baseline_name = None
         self.current = state
 
     def run_programme(self, name):
         if name not in ("Sun", "Circ", "Stop"):
             raise ValueError("Unknown original programme")
-        if self.observe_only or not self.keep_settings or not self.programmes or self.failed:
+        if not self.programmes or self.failed:
             raise ValueError("Original programmes are unavailable")
         try:
             self.stop_programmes()
@@ -416,7 +382,6 @@ class Lights(object):
                 if self.status_offline:
                     raise StatusOffline(STATUS_OFFLINE + " Lights unchanged.")
                 self.can_write()
-                self.changed = True
                 self.current = None
                 self.programmes_quiet = False
                 self.programmes.start(name)
@@ -439,16 +404,12 @@ class Lights(object):
             raise
 
     def apply_gradient(self):
-        if self.observe_only:
-            raise ValueError("Connection checks are read-only")
         if not self.gradient_connected:
             raise ValueError("Gradient service is unavailable")
-        if self.failed or (self.baseline is None and not (self.programmes and self.keep_settings)):
-            raise ValueError("Lighting trial is unavailable")
+        self.require_control()
         try:
             self.prepare_manual()
             self.can_write()
-            self.changed = True
             self.current = None
             # A silent light can block a per-light write, so leave it out.
             targets = dict((xy, values) for xy, values in GRADIENT.items()
@@ -472,20 +433,19 @@ class Lights(object):
             self.failed = True
             raise
 
+    def require_control(self):
+        if self.failed or (self.baseline is None and not self.programmes):
+            raise ValueError("Lighting control is unavailable")
+
     def prepare_manual(self):
-        if self.observe_only:
-            raise ValueError("Connection checks are read-only")
         # A helper restart cannot know whether Sun/Circ is still running.
         if self.programmes and not self.programmes_quiet:
             self.stop_programmes()
-        elif not self.keep_settings and self.read() != self.current:
-            raise ValueError("Another controller changed the lights; trial ownership lost")
 
     def move_blinds(self, name):
         if name not in ("lift", "open", "close"):
             raise ValueError("Unknown blind action")
-        if (self.observe_only or not self.keep_settings or not self.blinds_connected
-                or self.blinds_failed):
+        if not self.blinds_connected or self.blinds_failed:
             raise ValueError("Blind controller is unavailable")
         try:
             actions = {"lift": [("lift_all", 100)], "open": [("tilt_all", 50)],
@@ -506,10 +466,7 @@ class Lights(object):
             raise
 
     def apply(self, action, arguments):
-        if self.observe_only:
-            raise ValueError("Connection checks are read-only")
-        if self.failed or (self.baseline is None and not (self.programmes and self.keep_settings)):
-            raise ValueError("Lighting trial is unavailable")
+        self.require_control()
         if action == "channels":
             values = arguments["values"]
             if len(values) != 8 or any(
@@ -535,7 +492,6 @@ class Lights(object):
         try:
             self.prepare_manual()
             self.can_write()
-            self.changed = True
             # Until a matching readback arrives, the result is uncertain.
             self.current = None
             reply = self.call(name, *args)
@@ -560,54 +516,16 @@ class Lights(object):
             raise
 
     def release(self):
-        if self.observe_only:
-            return {
-                "state": "released", "restored": False, "preserved": True,
-                "detail": "Read-only connection check closed; current settings unchanged",
-            }
         if self.failed:
             raise ValueError(
                 "Outcome unknown; no automatic restore or retry. Inspect the retained receipt"
             )
-        if self.keep_settings:
-            self.baseline = self.current = None
-            self.changed = False
-            return {
-                "state": "released",
-                "restored": False,
-                "preserved": True,
-                "detail": "Lighting ownership released; current settings unchanged",
-            }
-        if self.baseline is None or not self.changed:
-            self.baseline = self.current = None
-            return {
-                "state": "released",
-                "restored": True,
-                "detail": "No light settings changed",
-            }
-        if self.failed or self.current is None:
-            raise ValueError(
-                "Outcome unknown; no automatic restore or retry. Inspect the retained receipt"
-            )
-        try:
-            if self.read() != self.current:
-                raise ValueError(
-                    "External light change detected; refuse to overwrite it"
-                )
-            self.current = None
-            self.call("sources_all", *PRESETS[self.baseline_name])
-            if self.read() != self.baseline:
-                raise ValueError("Starting drive settings were not restored exactly")
-            self.baseline = self.current = None
-            self.changed = False
-            return {
-                "state": "released",
-                "restored": True,
-                "detail": "Starting light settings restored",
-            }
-        except Exception:
-            self.failed = True
-            raise
+        self.baseline = self.current = None
+        return {
+            "state": "released",
+            "preserved": True,
+            "detail": "Lighting ownership released; current settings unchanged",
+        }
 
 
 def main():
@@ -625,15 +543,6 @@ def main():
         "--status-only",
         action="store_true",
         help="Read advertised services only; no ROS node or fixture queries",
-    )
-    parser.add_argument(
-        "--keep-settings",
-        action="store_true",
-        help="Release ownership without restoring lights (persistent room control)",
-    )
-    parser.add_argument(
-        "--observe-only", action="store_true",
-        help="Read current fixtures only; never acquire control, stop programmes or restore",
     )
     parser.add_argument("--status-url", default=os.environ.get("SCR_STATUS_URL"),
                         help="Approved existing Status HTTP service for Sun/Circ")
@@ -721,8 +630,6 @@ def main():
     deadline = [clock() + 30]
 
     def call(name, *values):
-        if args.observe_only and name not in ("get_lights", "get_sources"):
-            raise ValueError("Connection checks are read-only")
         remaining = deadline[0] - clock()
         if remaining <= 0:
             raise RuntimeError("Whole lighting operation exceeded 30 seconds")
@@ -784,12 +691,10 @@ def main():
     finally:
         socket.setdefaulttimeout(10)
     programmes = (StatusProgrammes(args.status_url, can_write, lambda: deadline[0])
-                  if args.status_url and not args.observe_only else None)
-    lights = Lights(call, can_write, keep_settings=args.keep_settings,
-                    programmes=programmes,
+                  if args.status_url else None)
+    lights = Lights(call, can_write, programmes=programmes,
                     blinds_connected={"/lift_all", "/tilt_all"} <= services,
-                    gradient_connected="/sources" in services,
-                    observe_only=args.observe_only)
+                    gradient_connected="/sources" in services)
 
     def record(event, **values):
         values.update(event=event, epoch_s=time.time(), pid=os.getpid())
