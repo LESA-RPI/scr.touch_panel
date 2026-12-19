@@ -11,7 +11,8 @@ import os
 import subprocess
 from time import monotonic
 
-VERBS = {"status": 30, "restart-lights": 330}  # verb: timeout in seconds
+VERBS = {"status": 30, "restart-lights": 330, "restart-services": 480}  # verb: timeout in seconds
+RESTARTS = ("restart-lights", "restart-services")
 STATUS_EVERY_S = 300
 
 
@@ -122,7 +123,7 @@ class RoomActions:
             ("Sun/Circ and TV display", "Running" if status.get("status_service") else "Offline",
              bool(status.get("status_service"))),
             ("Room computer memory",
-             "%.1f GB free" % (free / 1024.0) + (" · restart room services soon" if low else "")
+             "%.1f GB free" % (free / 1024.0) + (" · press Restart room services" if low else "")
              if isinstance(free, int) else "Unknown", not low),
         ]
         power = status.get("power")

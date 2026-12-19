@@ -345,7 +345,7 @@ export function settings(cat, device) {
           const missing = state === 'missing';
           return `<dt>${esc(name)}</dt><dd class="${missing ? 'warn-text' : ''}">${esc(text ?? (missing ? 'Needs attention' : state === 'listed' ? 'OK' : '–'))}</dd>`;
         }).join('')}</dl>` : ''}
-        <p class="muted small">To restart the room's light service, use Restart lights on the touch panel (Settings → System).</p></section>
+        <p class="muted small">To restart the lights or the room services, use the touch panel: Settings → System.</p></section>
       <section class="stack"><h3>This panel</h3><dl class="facts2">
         <dt>Power supply</dt><dd class="${powerWarn() ? 'warn-text' : ''}">${esc(h.power || '–')}</dd>
         <dt>Processor</dt><dd>${h.temperature == null ? '–' : Math.round(h.temperature) + ' °C'}</dd>

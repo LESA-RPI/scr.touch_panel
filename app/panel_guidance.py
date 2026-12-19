@@ -6,6 +6,7 @@ from panel_guides import CEILING_MAP
 from panel_common import CHANNELS, CHANNEL_COLOURS
 from command_reference import command_tokens
 from help_reference import reference
+from room_actions import RESTARTS
 import sys
 import tkinter as tk
 
@@ -232,9 +233,9 @@ class PanelGuidance:
         data = self.room_diagnostics()
         detail = "Checking now." if data["checking"] else "" if data["state"] != "unavailable" else data["detail"]
         actions = self.room_actions
-        if actions.running == "restart-lights":
-            detail = "Restarting lights: " + (actions.progress or "working on the room computer.")
-        elif actions.result and actions.result.get("verb") == "restart-lights":
+        if actions.running in RESTARTS:
+            detail = "Restarting: " + (actions.progress or "working on the room computer.")
+        elif actions.result and actions.result.get("verb") in RESTARTS:
             detail = "Last restart: " + actions.result.get("detail", actions.result.get("result", ""))
         age = data["age_s"]
         # Short enough to sit beside "Room health" and Check now without clipping.

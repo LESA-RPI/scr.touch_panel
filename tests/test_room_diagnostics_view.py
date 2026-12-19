@@ -4,7 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
+
 from test_panel_navigation import panel, view, shared_worker
+import panel_recovery  # noqa: E402  (app/ is on the path after the import above)
 
 
 def widgets(parent):
@@ -239,3 +241,28 @@ def test_help_topic_opens_on_its_own_and_returns_to_system(view):
     button(view, "‹  Back to System").invoke()
     view.root.update()
     assert not view.support_open and view.diagnostics_rows.winfo_ismapped()
+
+
+def test_restart_room_services_is_on_system_and_runs_weekly_only_when_quiet(view, monkeypatch):
+    shared_worker(view)
+    started = []
+    view.room_actions = SimpleNamespace(configured=True, running=None, result=None, rows=list,
+                                        status={"services_age_days": 8}, progress="",
+                                        start=lambda verb: started.append(verb) or True)
+    view.recovery.path = None
+    view.open_advanced("system")
+    view.root.update()
+    assert view.services_button.winfo_ismapped() and view.services_button.cget("state") == "normal"
+
+    quiet = SimpleNamespace(tm_hour=panel_recovery.AUTO_RESTART_HOUR, tm_yday=100)
+    monkeypatch.setattr(panel_recovery, "localtime", lambda: quiet)
+    view.last_touch = panel_recovery.monotonic() - panel_recovery.AUTO_RESTART_IDLE_S - 1
+    assert view.auto_restart_due()
+    view.last_touch = panel_recovery.monotonic()  # someone is using the panel
+    assert not view.auto_restart_due()
+    view.last_touch -= panel_recovery.AUTO_RESTART_IDLE_S + 1
+    view.room_actions.status = {"services_age_days": 2}
+    assert not view.auto_restart_due()
+    view.room_actions.status = {"services_age_days": 8}
+    view.auto_restart_day = 100  # already tried tonight
+    assert not view.auto_restart_due()

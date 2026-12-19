@@ -41,6 +41,7 @@ PAGE_REFERENCES = (
     "recovery_label",
     "recovery_button",
     "restart_button",
+    "services_button",
     "home_blind_row",
     "weather_symbol",
     "weather_symbol_size",

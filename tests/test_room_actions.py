@@ -74,7 +74,7 @@ def test_status_becomes_plain_language_rows(key):
     assert rows["Ceiling lights"]["text"] == "9 of 10 answering" and rows["Ceiling lights"]["state"] == "missing"
     assert rows["Light service"]["state"] == "listed"
     assert rows["Sun/Circ and TV display"]["text"] == "Offline"
-    assert "restart room services soon" in rows["Room computer memory"]["text"]
+    assert "press Restart room services" in rows["Room computer memory"]["text"]
     assert rows["Power strip"]["text"] == "Off: TOF sensors"
     assert actions.status_observation[0] == actions.status_at
     assert not actions.due()
@@ -246,3 +246,25 @@ def test_unreachable_room_computer_backs_off_and_says_so(key):
     assert not actions.due(), "no ssh retry on every tick"
     assert actions.rows() == [{"name": "Room computer", "state": "missing",
                                "text": "Not reachable · lighting may still work"}]
+
+
+@pytest.mark.parametrize("sessions, nodes", [
+    ("ROS 0\nStatus 0\nwork 0", "/rosout"),         # someone's own terminal session
+    ("ROS 1\nStatus 0", "/rosout"),                 # someone is attached
+    ("ROS 0\nStatus 0", "/rosout\n/recorder"),      # other software on ROS
+])
+def test_restart_services_refuses_before_stopping_anything(room_script, tmp_path, sessions, nodes, capsys):
+    room_script.STATE = str(tmp_path)
+    room_script.programme_running = lambda: False
+    commands = []
+
+    def run(command, timeout=20):
+        commands.append(command)
+        return 0, sessions if command.startswith("tmux list-sessions") else nodes
+
+    room_script.run = run
+    room_script.restart_services()
+    reply = json.loads(capsys.readouterr().out)
+    assert reply["result"] == "refused" and "Ask the room host" in reply["detail"]
+    assert not any("kill-server" in c for c in commands)
+    assert not (tmp_path / "restart-services.last").exists()

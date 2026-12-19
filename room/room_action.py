@@ -8,6 +8,8 @@ SSH_ORIGINAL_COMMAND (or argv for a manual run). Nothing free-form is accepted.
   status          read-only facts: lights, light service, ROS, Status, memory, power
   restart-lights  restart the light service; power-cycle the lights outlet first
                   only when a light is off the network
+  restart-services  restart every room service (ROS and Status) to free the memory
+                  their tmux server leaks; refused if anything else is in use
 
 Every line printed is one JSON object; the last one has "result". Python 2.7
 (the room computer's ROS Indigo) and Python 3 compatible. Credentials are read
@@ -42,6 +44,12 @@ COOLDOWN_S = 300
 SERVER = "python.*[S]CR_OctaLight_server.py"
 WINDOW = "ROS:octa_light"
 START = "rosrun scr_control SCR_OctaLight_server.py"
+SESSIONS = {"ROS", "Status"}
+# ROS nodes of the room services and the panel's helper; anything else is someone's work.
+NODES = {"/COS_server", "/HVAC_server", "/OctaLight_server", "/blind_server", "/rosout",
+         "/time_of_flight_server"}
+START_ROS = "cd ~/catkin_ws/src/scr_control && bash -ic 'python startROS.py'"
+START_STATUS = "cd ~/scr.status_display && DISPLAY=:0 bash -ic 'python startStatus.py'"
 ROS = ("source /opt/ros/indigo/setup.bash; source %s/catkin_ws/devel/setup.bash; "
        "export ROS_MASTER_URI=http://localhost:11311; " % HOME)
 
@@ -209,6 +217,7 @@ def status():
         "status_service": port_open(5000),
         "programme_running": programme_running(),
         "memory": memory(),
+        "services_age_days": services_age_days(),
         "uptime_days": int(float(open("/proc/uptime").read().split()[0]) // 86400),
     }
     try:
@@ -219,6 +228,12 @@ def status():
     except Exception:
         result["power"] = None
     say(result="status", **result)
+
+
+def services_age_days():
+    code, output = run("ps -C tmux -o etimes=", 5)
+    ages = [int(v) for v in output.split() if v.isdigit()]
+    return max(ages) // 86400 if ages else None
 
 
 def start_light_service(pane, previous_pid):
@@ -243,18 +258,28 @@ def start_light_service(pane, previous_pid):
     raise RuntimeError("The light service did not start")
 
 
-def restart_lights():
+def begin(name):
+    """Shared preflight: one restart at a time, a cooldown, and no Sun/Circ. Returns the
+    held lock (keep it referenced) and the cooldown stamp, or None after refusing."""
     os.makedirs(STATE) if not os.path.isdir(STATE) else None
-    lock = open(os.path.join(STATE, "restart-lights.lock"), "a")
+    lock = open(os.path.join(STATE, "restart.lock"), "a")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except IOError:
-        return say(result="refused", detail="A light restart is already running.")
-    stamp = os.path.join(STATE, "restart-lights.last")
+        return say(result="refused", detail="A restart is already running.")
+    stamp = os.path.join(STATE, name + ".last")
     if os.path.exists(stamp) and time.time() - os.path.getmtime(stamp) < COOLDOWN_S:
-        return say(result="refused", detail="Lights were restarted in the last 5 minutes. Wait, then try again.")
+        return say(result="refused", detail="This was restarted in the last 5 minutes. Wait, then try again.")
     if programme_running():
         return say(result="refused", detail="Sun or Circ is running. Press Stop first.")
+    return lock, stamp
+
+
+def restart_lights():
+    held = begin("restart-lights")
+    if not held:
+        return
+    lock, stamp = held
     pid = server_pid()
     if pid == -1:
         return say(result="failed", detail="More than one light service is running. Ask the room host.")
@@ -347,7 +372,57 @@ def restart_lights():
                detail="Light service restarted; %d of 10 lights answer." % len(up))
 
 
-VERBS = {"status": status, "restart-lights": restart_lights}
+def restart_services():
+    held = begin("restart-services")
+    if not held:
+        return
+    lock, stamp = held
+    # Everything is checked before stopping anything: nobody may be there to fix a failed start.
+    code, output = run("tmux list-sessions -F '#{session_name} #{session_attached}'", 5)
+    sessions = dict(line.split() for line in output.splitlines() if len(line.split()) == 2)
+    if code == 0 and (set(sessions) - SESSIONS or any(v != "0" for v in sessions.values())):
+        return say(result="refused", detail="Someone else is using the room computer's terminals. Ask the room host.")
+    code, output = run(ROS + "rosnode list", 15)
+    if code == 0:
+        others = [n for n in output.split() if n not in NODES and not n.startswith("/scr_panel_lights")]
+        if others:
+            return say(result="refused", detail="Other room software is connected (%s). Ask the room host." % ", ".join(others[:3]))
+    if run("bash -ic 'python -c \"import libtmux\"'", 20)[0] != 0:
+        return say(result="failed", detail="The room start scripts cannot run. Nothing was stopped. Ask the room host.")
+    open(stamp, "a").close()
+    os.utime(stamp, None)
+
+    say(step="stopping", detail="Stopping the room services. Lights stay as they are.")
+    run("tmux kill-server", 10)
+    deadline = time.time() + 20
+    while time.time() < deadline and (port_open(11311) or server_pid() is not None):
+        time.sleep(1)
+    say(step="starting", detail="Starting the light, blind and sensor services.")
+    run(START_ROS, 120)
+    deadline = time.time() + 60
+    while time.time() < deadline and server_pid() in (None, -1):
+        time.sleep(2)
+    time.sleep(5)  # the start script ends before every node has registered
+    say(step="starting", detail="Starting Sun/Circ and the TV display.")
+    run(START_STATUS, 120)
+    deadline = time.time() + 60
+    while time.time() < deadline and not port_open(5000):
+        time.sleep(2)
+    say(step="checking", detail="Reading all lights twice.")
+    deadline, passes = time.time() + 45, None
+    while time.time() < deadline and not passes:
+        time.sleep(3)
+        passes = readings()
+    up = {"ROS": port_open(11311), "light service": server_pid() not in (None, -1),
+          "Sun/Circ and TV display": port_open(5000)}
+    down = [name for name, ok in sorted(up.items()) if not ok]
+    if down or not (passes and passes[0] == passes[1]):
+        return say(result="partial", detail="Room services restarted, but %s did not come back. Ask the room host." %
+                   (", ".join(down) if down else "the lights could not be read"))
+    return say(result="done", memory=memory(), detail="Room services restarted; all lights answer.")
+
+
+VERBS = {"status": status, "restart-lights": restart_lights, "restart-services": restart_services}
 
 
 def main():

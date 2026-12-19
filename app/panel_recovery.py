@@ -6,17 +6,27 @@ import signal
 import subprocess
 import time
 import tkinter as tk
-from time import monotonic
+from time import localtime, monotonic
 
 from lighting_recovery import LightingRecovery
 from preferences import sync_directory
+from room_actions import RESTARTS
 from scr_touch_panel_lights import PRESETS
 
 
 BLINDS_UNCONFIRMED = "Blinds may not have finished moving. Check them, then press Check connection."
+# Room services leak memory; restart them weekly in the quiet hour when nobody is using the panel.
+AUTO_RESTART_DAYS, AUTO_RESTART_HOUR, AUTO_RESTART_IDLE_S = 7, 4, 2 * 3600
+RESTART_NAMES = {"restart-lights": "Restart lights", "restart-services": "Restart room services"}
+RESTART_NOTES = {
+    "restart-lights": "The room's light service restarts. If a light is not answering, the ceiling lights are also switched off and on, and the room is dark for about a minute. The panel then checks the lights.",
+    "restart-services": "Use this when the room feels slow or Room health asks for it. The lights, blinds, sensors, Sun/Circ and TV display restart. Lights stay as they are; controls pause for about two minutes.",
+}
 
 
 class PanelRecovery:
+    restart_verb = "restart-lights"  # the room action of the current or last restart
+
     def init_recovery(self):
         path = getattr(self.args, "lighting_state", None)
         room_actions = getattr(self, "room_actions", None)
@@ -63,11 +73,11 @@ class PanelRecovery:
 
     def restart_in_progress(self):
         return (getattr(self, "restart_save_started", None) is not None
-                or getattr(getattr(self, "room_actions", None), "running", None) == "restart-lights")
+                or getattr(getattr(self, "room_actions", None), "running", None) in RESTARTS)
 
     def restart_interlock(self):
         if self.restart_in_progress():
-            return "Wait for Restart lights to finish."
+            return "Wait for the restart to finish."
         if getattr(getattr(self, "recovery", None), "restart_pending", False):
             return "Run Check connection before continuing."
         return None
@@ -103,8 +113,9 @@ class PanelRecovery:
             result.update(status="checking", title="Checking lighting", detail="Reading settings safely.", can_check=False)
         actions = getattr(self, "room_actions", None)
         if self.restart_in_progress():
-            result.update(status="restarting", title="Restarting lights",
-                          detail=(actions.progress if actions.running == "restart-lights" else
+            title = "Restarting room services" if self.restart_verb == "restart-services" else "Restarting lights"
+            result.update(status="restarting", title=title,
+                          detail=(actions.progress if actions.running in RESTARTS else
                                   "Saving the lighting recovery checkpoint.") or "Working on the room computer.",
                           can_check=False, write_blocked=True)
         problem = getattr(self, "light_problem", "")
@@ -134,6 +145,11 @@ class PanelRecovery:
         self.recovery_button.pack(side="left")
         self.restart_button = self.button(buttons, "Restart lights", self.restart_lights_pressed)
         self.restart_button.config(font=(self.font_family, 18), pady=14, padx=18)
+        services = tk.Frame(card, bg=self.bg)  # own row: three buttons do not fit one line
+        services.pack(anchor="w", pady=(0, 8), before=self.recovery_label)
+        self.services_button = self.button(services, "Restart room services",
+                                           lambda: self.restart_lights_pressed("restart-services"))
+        self.services_button.config(font=(self.font_family, 18), pady=14, padx=18)
         self.update_recovery_view()
 
     def update_recovery_view(self):
@@ -189,15 +205,18 @@ class PanelRecovery:
         elif button.winfo_manager():
             button.pack_forget()
 
-        if show_restart:
-            text = "Restarting…" if status == "restarting" else "Restart lights"
-            style = "disabled" if blocker else "normal"
-            if restart.cget("text") != text or restart.cget("state") != style:
-                restart.config(text=text, state=style)
-            if not restart.winfo_manager():
-                restart.pack(side="left", padx=(10, 0))
-        elif restart.winfo_manager():
-            restart.pack_forget()
+        for verb, widget, shown in (("restart-lights", restart, show_restart),
+                                    ("restart-services", self.services_button, show_restart and card._system)):
+            if shown:
+                busy = status == "restarting" and self.restart_verb == verb
+                text = "Restarting…" if busy else RESTART_NAMES[verb]
+                style = "disabled" if blocker else "normal"
+                if widget.cget("text") != text or widget.cget("state") != style:
+                    widget.config(text=text, state=style)
+                if not widget.winfo_manager():
+                    widget.pack(side="left", padx=(10, 0))
+            elif widget.winfo_manager():
+                widget.pack_forget()
 
     # ---------- Restart lights (room computer action) ----------
 
@@ -229,7 +248,7 @@ class PanelRecovery:
             return "Wait for the lighting connection check to finish."
         return None
 
-    def restart_lights_pressed(self):
+    def restart_lights_pressed(self, verb="restart-lights"):
         blocker = self.restart_lights_blocker()
         if blocker:
             self.lighting_feedback(blocker)
@@ -237,9 +256,10 @@ class PanelRecovery:
             return
         if self.root.grab_current() is not None:
             return
-        dialog, content = self.confirmation_dialog("Restart lights?", height=320)
-        self.label(content, "Restart lights?", 27).pack(anchor="w", pady=(0, 16))
-        note = self.label(content, "The room's light service restarts. If a light is not answering, the ceiling lights are also switched off and on, and the room is dark for about a minute. The panel then checks the lights.", 20)
+        name = RESTART_NAMES[verb]
+        dialog, content = self.confirmation_dialog(name + "?", height=320)
+        self.label(content, name + "?", 27).pack(anchor="w", pady=(0, 16))
+        note = self.label(content, RESTART_NOTES[verb], 20)
         self.wrap_label(note).pack(fill="x")
 
         def cancel():
@@ -248,12 +268,12 @@ class PanelRecovery:
 
         def confirm():
             cancel()
-            self.confirm_restart_lights()
+            self.confirm_restart_lights(verb)
 
-        self.row_buttons(content, [("Cancel", cancel, False), ("Restart lights", confirm, True)], height=60)
+        self.row_buttons(content, [("Cancel", cancel, False), (name, confirm, True)], height=60)
         dialog.protocol("WM_DELETE_WINDOW", cancel)
 
-    def confirm_restart_lights(self):
+    def confirm_restart_lights(self, verb="restart-lights"):
         blocker = self.restart_lights_blocker()
         if blocker:
             self.lighting_feedback(blocker)
@@ -267,6 +287,7 @@ class PanelRecovery:
             elif getattr(self, "confirmed_intent", None):
                 self.restore_after_restart = ("apply", self.confirmed_intent)
         self.restart_light_revision = getattr(self, "light_command_revision", 0)
+        self.restart_verb = verb
         self.cancel_intent()
         try:
             self.recovery.begin_restart()
@@ -289,8 +310,8 @@ class PanelRecovery:
         if recovery.error or recovery.pending or self.closing:
             self.restore_after_restart = None
             self.lighting_feedback("The restart checkpoint could not be saved in time. Press Check connection or ask the room host.")
-        elif self.room_actions.start("restart-lights"):
-            self.emit("room_action", verb="restart-lights")
+        elif self.room_actions.start(self.restart_verb):
+            self.emit("room_action", verb=self.restart_verb)
         else:
             self.restore_after_restart = None
             self.lighting_feedback("The room computer could not be reached. Press Check connection.")
@@ -303,6 +324,10 @@ class PanelRecovery:
         status_started = False
         if getattr(self, "restart_save_started", None) is not None:
             self.start_saved_restart()
+        elif self.auto_restart_due():
+            self.auto_restart_day = localtime().tm_yday  # one try a night, whatever the outcome
+            self.emit("auto_restart", age_days=actions.status.get("services_age_days"))
+            self.confirm_restart_lights("restart-services")
         elif actions.due() and self.mode != "original":
             status_started = actions.start("status")
         before = actions.progress
@@ -311,7 +336,7 @@ class PanelRecovery:
             if status_started or actions.progress != before or self.mode == "health":
                 self.refresh_room_views()
             return
-        if result["verb"] == "restart-lights":
+        if result["verb"] in RESTARTS:
             self.emit("room_action_result", result=result)
             outcome = result.get("result")
             if outcome in ("done", "partial", "refused"):
@@ -333,6 +358,14 @@ class PanelRecovery:
                 self.lighting_feedback(detail + " Press Check connection before using room controls.")
             self.update_light_buttons()
         self.refresh_room_views()
+
+    def auto_restart_due(self):
+        age = (self.room_actions.status or {}).get("services_age_days")
+        return (isinstance(age, int) and age >= AUTO_RESTART_DAYS
+                and localtime().tm_hour == AUTO_RESTART_HOUR
+                and getattr(self, "auto_restart_day", None) != localtime().tm_yday
+                and monotonic() - self.last_touch >= AUTO_RESTART_IDLE_S
+                and not self.restart_lights_blocker())
 
     def refresh_room_views(self):
         self.update_recovery_view()
