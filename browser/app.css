@@ -219,3 +219,11 @@ pre{background:var(--surface);padding:12px;overflow-x:auto;font:14px/1.5 ui-mono
 .rail a:not(.brand):not([aria-current]):hover,.split .side a:not([aria-current]):hover{background:var(--surface)}
 .slider-pair{display:grid;gap:var(--space)}
 @media (min-width:1101px){.slider-pair{grid-template-columns:1fr 1fr}}
+
+/* Help steps: one numbered card per step, the button that does it on the right. */
+.steps { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; gap: var(--s2, 8px); }
+.steps li { counter-increment: step; display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+  background: var(--surface); border: 1px solid var(--border); }
+.steps li::before { content: counter(step); font-weight: 600; font-size: 1.25rem; min-width: 1.5em; }
+.steps li span { flex: 1; }
+.steps li .btn { flex: none; }

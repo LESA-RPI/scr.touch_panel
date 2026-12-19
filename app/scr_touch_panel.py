@@ -122,7 +122,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.weather_refresh_failed = False
         self.advanced_page, self.last_advanced_page = None, "lighting"
         self.lighting_tab = "white"
-        self.guide_page, self.support_page = -1, 0
+        self.guide_page, self.support_page, self.guide_family = -1, 0, "help"
         self.guide_section = "room"
         self.support_commands_visible = False
         self.support_step = 0
@@ -792,7 +792,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.render()
 
     RAIL = (("Home", "home", "home"), ("Lights", "lighting", "lights"),
-            ("Guide", "guide", "guide"), ("Settings", "advanced", "settings"))
+            ("Help", "help", "help"), ("Tour", "tour", "tour"), ("Settings", "advanced", "settings"))
 
     def build_rail(self):
         """One left rail on every page: Home, Lights, Guide at the top, Settings at the bottom."""
@@ -811,7 +811,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         targets = {
             "home": self.open_home,
             "lights": lambda: self.open_advanced("lighting"),
-            "guide": self.open_guide,
+            "help": self.open_guide,
+            "tour": self.open_tour,
             "settings": self.open_settings,
         }
         for text, icon, key in self.RAIL:
@@ -825,7 +826,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                 button.pack(fill="x", padx=12, pady=(0, 10), ipady=4)
             self.rail_buttons.append(button)
             self.navigation_buttons.append(button)
-        self.home_button, self.lights_button, self.guide_button, self.settings_button = self.rail_buttons
+        self.home_button, self.lights_button, self.guide_button, self.tour_button, self.settings_button = self.rail_buttons
 
     def open_settings(self):
         self.open_advanced(getattr(self, "last_settings_page", None) or "screen")
@@ -833,7 +834,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
     def current_destination(self):
         page = getattr(self, "advanced_page", None)
         if self.mode == "guide" or self.mode == "support":
-            return "guide"
+            return self.guide_family
         if page == "lighting":
             return "lights"
         if page:
@@ -890,7 +891,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         row.pack(fill="x", padx=24, pady=(0, 6))
         row.pack_propagate(False)
         for title, kind, action, gap in [
-            ("Demo & guide", "guide", self.open_guide, 0),
+            ("Help", "help", self.open_guide, 0),
             ("Room tools", "advanced", lambda: self.show("advanced"), 12),
         ]:
             slot = tk.Frame(row, bg=self.bg, width=224, height=48)
@@ -1024,7 +1025,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                               image=self.icon(icon, fg, 30))
         title = getattr(self, "page_title", None)
         if title is not None and title.winfo_exists():
-            set_changed_label(title, {"lights": "Lights", "guide": "Guide", "settings": "Settings"}.get(
+            set_changed_label(title, {"lights": "Lights", "help": "Help", "tour": "Room tour", "settings": "Settings"}.get(
                 destination, "Smart Conference Room"))
 
     def render(self):

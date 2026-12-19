@@ -13,7 +13,7 @@ let lastHtml = '';
 
 function route() {
   const [page = 'home', ...rest] = location.hash.replace(/^#/, '').split('/');
-  return { page: ['home', 'lights', 'guide', 'settings'].includes(page) ? page : 'home', rest: rest.join('/') };
+  return { page: ['home', 'lights', 'guide', 'tour', 'settings'].includes(page) ? page : 'home', rest: rest.join('/') };
 }
 const device = () => (phone.matches ? 'phone' : innerWidth > 1100 ? 'desktop' : 'tablet'); // matches app.css
 
@@ -23,11 +23,11 @@ function render(force = false) {
   if (interacting && !force) return;
   const { page, rest } = route();
   const layout = device(), isPhone = layout === 'phone';
-  const titles = { home: isPhone ? 'Conference Room' : 'Smart Conference Room', lights: 'Lights', guide: 'Guide', settings: 'Settings' };
+  const titles = { home: isPhone ? 'Conference Room' : 'Smart Conference Room', lights: 'Lights', guide: 'Help', tour: 'Room tour', settings: 'Settings' };
   let body;
   if (!store.content && !store.state) body = '<p class="muted">Connecting to the touch panel…</p>';
   else if (page === 'lights') body = pages.lights(rest || 'white');
-  else if (page === 'guide') body = pages.guide(rest === '' ? null : Number(rest), layout);
+  else if (page === 'guide' || page === 'tour') body = pages.guide(rest === '' ? null : Number(rest), layout, page);
   else if (page === 'settings') body = pages.settings(rest || (isPhone ? '' : 'screen'), layout);
   else body = pages.home(layout);
   const legacy = store.state?.mode === 'original' && store.reachable

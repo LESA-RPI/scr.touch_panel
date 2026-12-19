@@ -7,7 +7,7 @@ from panel_common import CHANNELS, CHANNEL_COLOURS
 from command_reference import command_tokens
 from help_reference import reference
 from room_actions import RESTARTS
-from panel_common import GAP
+from panel_common import GAP, TEXT
 import sys
 import tkinter as tk
 
@@ -213,26 +213,65 @@ class PanelGuidance:
         for row, _, _ in self.diagnostics_entries[len(entries):]:
             row.pack_forget()
 
-    def open_guide(self):
-        if self.mode == "guide":
+    FAMILIES = {"help": ("use", "help"), "tour": ("room",)}
+
+    def open_guide(self, family="help"):
+        if self.mode == "guide" and self.guide_family == family:
             self.choose_guide(-1)
         else:
+            if self.guide_family != family:  # each family remembers nothing of the other
+                self.guide_family, self.guide_page = family, -1
             self.show("guide")
+
+    def open_tour(self):
+        self.open_guide("tour")
 
     def choose_guide(self, index):
         self.guide_page = index
         if index >= 0:
             self.guide_section = DEMO[index]["section"]
+            self.guide_family = "tour" if self.guide_section == "room" else "help"
         self.show("guide")
 
+    def step_action(self, name):
+        """The button beside a help step: a page, or the same fixed action System offers."""
+        pages = {"home": ("Go to Home", self.open_home), "lights": ("Go to Lights", self.open_lighting),
+                 "system": ("Open System", lambda: self.open_advanced("system")),
+                 "screen": ("Open Screen", lambda: self.open_advanced("screen")),
+                 "about": ("Open About", lambda: self.open_advanced("about")),
+                 "check": ("Check connection", self.check_connection_after_release),
+                 "restart-lights": ("Restart lights", self.restart_lights_pressed),
+                 "restart-services": ("Restart services", lambda: self.restart_lights_pressed("restart-services")),
+                 "power-cycle-lights": ("Power-cycle", lambda: self.restart_lights_pressed("power-cycle-lights")),
+                 "legacy": ("Open Legacy", lambda: self.show("original"))}
+        return pages[name]
+
     def guide_view(self):
+        sections = [(title, key) for title, key in GUIDE_SECTIONS if key in self.FAMILIES[self.guide_family]]
+        if self.guide_page < 0 and self.guide_family == "tour":
+            # Story cards fill the page: big icon, title, one line.
+            grid = tk.Frame(self.body, bg=self.bg)
+            grid.pack(fill="both", expand=True, pady=(0, 2 * GAP))
+            stories = [i for i, topic in enumerate(DEMO) if topic["section"] == "room"]
+            for n, index in enumerate(stories):
+                topic = DEMO[index]
+                grid.columnconfigure(n % 2, weight=1, uniform="tour")
+                grid.rowconfigure(n // 2, weight=1, uniform="tour")
+                card = self.button(grid, "%s\n%s" % (topic["title"], topic["caption"]),
+                                   lambda index=index: self.choose_guide(index))
+                card.config(image=self.icon(topic["icon"], self.ink, 56), compound="top",
+                            font=(self.font_family, TEXT["heading"]), justify="center", pady=3 * GAP)
+                card.grid(row=n // 2, column=n % 2, sticky="nsew",
+                          padx=(0 if n % 2 == 0 else GAP, GAP if n % 2 == 0 else 0),
+                          pady=(0 if n < 2 else GAP, GAP if n < 2 else 0))
+            return
         if self.guide_page < 0:
             hub = tk.Frame(self.body, bg=self.bg)
             hub.pack(fill="x")
-            for column, (title, section) in enumerate(GUIDE_SECTIONS):
+            for column, (title, section) in enumerate(sections):
                 hub.columnconfigure(column, weight=1, uniform="guide")
                 group = tk.Frame(hub, bg=self.bg)
-                group.grid(row=0, column=column, sticky="new", padx=(0 if column == 0 else 2 * GAP, 0))
+                group.grid(row=0, column=column, sticky="new", padx=(0 if column == 0 else 3 * GAP, 0))
                 group = self.section(group, title)
                 for index, topic in enumerate(DEMO):
                     if topic["section"] == section:
@@ -249,6 +288,29 @@ class PanelGuidance:
             side="left", padx=(0, 2 * GAP))
         self.label(heading, topic["title"], "title").pack(side="left")
         self.label(heading, "%s · %d of %d" % (section, position + 1, len(indices)), "small", True).pack(side="right")
+        if topic.get("steps"):
+            # One card per step: number, what to do, and a button that does it.
+            for number, (text, action) in enumerate(topic["steps"], 1):
+                card = tk.Frame(self.body, bg=self.surface, highlightthickness=1, highlightbackground=self.border)
+                card.pack(fill="x", pady=(0, GAP))
+                badge = self.label(card, str(number), "heading")
+                badge.config(bg=self.surface, width=2)
+                badge.pack(side="left", padx=(2 * GAP, GAP), pady=GAP)
+                if action:
+                    text_, command = self.step_action(action)
+                    button = self.button(card, text_, command)
+                    button.config(width=16)
+                    button.pack(side="right", padx=GAP, pady=GAP)
+                    if action == "legacy":
+                        self.legacy_button = button
+                words = self.wrap_label(self.label(card, text))
+                words.config(bg=self.surface)
+                words.pack(side="left", fill="x", expand=True, pady=GAP + 4)
+            if topic["section"] == "help" and "check" in [a for _, a in topic["steps"]]:
+                self.recovery_label = self.wrap_label(self.label(self.body, "", "small", True))
+                self.recovery_label.pack(fill="x")
+            self.guide_footer(indices, position)
+            return
         flexible = bool(topic.get("map"))
         background = self.surface if flexible else self.bg
         card = tk.Frame(self.body, bg=background, highlightbackground=self.border,
@@ -265,68 +327,38 @@ class PanelGuidance:
             for paragraph in topic["text"].split("\n\n"):
                 self.wrap_label(self.label(content, paragraph)).pack(fill="x", pady=(0, 2 * GAP))
         if topic.get("actions"):
-            self.note(content, "These buttons change the room lights. Wait for the confirmation line.")
+            self.note(content, "Try it: these buttons change the room lights.")
             actions = self.row_buttons(
                 content,
                 [("Lights on (Fid)", self.lights_on, False),
-                 ("Apply Gradient", lambda: self.apply("gradient", immediate=True), False),
-                 ("Open Lighting", lambda: self.open_advanced("lighting"), False)],
+                 ("Show Gradient", lambda: self.apply("gradient", immediate=True), False),
+                 ("Go to Lights  ›", lambda: self.open_advanced("lighting"), False)],
             )
-            self.style_guide_link(actions[2])
             actions[1]._gradient = True
             self.light_buttons.extend(actions[:2])
             self.feedback_card(content, padding=8)
             if topic.get("visual"):
                 self.light_feedback_card.pack_configure(side="bottom", before=visual)
             self.update_light_buttons()
-        elif topic["links"]:
-            links = self.row_buttons(
-                content,
-                [
-                    (
-                        link["label"],
-                        lambda page=link["page"]: (
-                            self.open_home() if page == "home" else self.open_advanced(page)
-                        ),
-                        False,
-                    )
-                    for link in topic["links"]
-                ],
-            )
-            for button in links:
-                self.style_guide_link(button)
+        self.guide_footer(indices, position)
+
+    def guide_footer(self, indices, position):
+        everything = "All help topics" if self.guide_family == "help" else "All tour stops"
         buttons = self.row_buttons(
             self.footer,
-            [
-                ("Back to topics", lambda: self.choose_guide(-1), False),
-                ("Previous", lambda: self.change_guide(-1), False),
-                ("Next", lambda: self.change_guide(1), False),
-            ],
+            [(everything, lambda: self.choose_guide(-1), False),
+             ("Previous", lambda: self.change_guide(-1), False),
+             ("Next", lambda: self.change_guide(1), False)],
         )
         self.footer_status.pack_forget()
         navigation = buttons[0].master
         self.guide_footer_navigation = navigation
         navigation.pack_configure(pady=GAP)
         buttons[1].config(state="normal" if position else "disabled")
-        buttons[2].config(
-            state="normal" if position < len(indices) - 1 else "disabled"
-        )
+        buttons[2].config(state="normal" if position < len(indices) - 1 else "disabled")
         for button, kind in zip(buttons, ("chevron-left", "chevron-left", "chevron-right")):
-            button.config(
-                image=self.icon(
-                    kind,
-                    self.muted if button.cget("state") == "disabled" else self.ink,
-                    24,
-                )
-            )
-
-    def style_guide_link(self, button):
-        background = button.master.cget("bg")
-        button.config(
-            bg=background, highlightbackground=background, highlightcolor=background,
-            image=self.icon("chevron-right", self.ink, 20), compound="right",
-            font=(self.font_family, 17), pady=8,
-        )
+            colour = self.muted if button.cget("state") == "disabled" else self.ink
+            button.config(image=self.icon(kind, colour, 24), compound="left")
 
     def change_guide(self, delta):
         indices = [i for i, topic in enumerate(DEMO) if topic["section"] == self.guide_section]

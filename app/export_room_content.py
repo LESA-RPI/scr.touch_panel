@@ -39,6 +39,8 @@ def content():
         "system": "activity",
         "about": "info",
         "guide": "book-open",
+        "help": "circle-question-mark",
+        "tour": "book-open",
         "legacy": "external-link",
     }
     names.update(

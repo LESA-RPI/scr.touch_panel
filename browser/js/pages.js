@@ -5,7 +5,8 @@ import { esc, icon, ago, num, roomTime, weatherIcon } from './ui.js';
 export const NAV = [
   ['home', 'home', 'Home'],
   ['lights', 'lighting', 'Lights'],
-  ['guide', 'guide', 'Guide'],
+  ['guide', 'help', 'Help'],
+  ['tour', 'tour', 'Tour'],
   ['settings', 'tools', 'Settings'],
 ];
 const LIGHT_TABS = [['white', 'White light'], ['scenes', 'Scenes'], ['programmes', 'Programmes'], ['channels', 'Channels']];
@@ -64,7 +65,7 @@ export function phoneHead(page, rest) {
     const item = SETTINGS.find(([id]) => id === rest);
     return item ? { back: '#settings', title: item[2] } : null;
   }
-  if (page === 'guide' && rest !== '' && topics()[Number(rest)]) return { back: '#guide', title: topics()[Number(rest)].title };
+  if ((page === 'guide' || page === 'tour') && rest !== '' && topics()[Number(rest)]) return { back: '#' + page, title: topics()[Number(rest)].title };
   return null;
 }
 export function chip() {
@@ -221,6 +222,7 @@ export function lights(tab) {
 
 // ---------- Guide ----------
 const topics = () => content().guide || [];
+const STEP_ROUTES = { home: ['#home', 'Go to Home'], lights: ['#lights/white', 'Go to Lights'], system: ['#settings/system', 'Open System'], screen: ['#settings/screen', 'Open Screen'], about: ['#settings/about', 'Open About'], check: ['#settings/system', 'Open System'], 'restart-lights': ['#settings/system', 'Open System'], 'restart-services': ['#settings/system', 'Open System'], 'power-cycle-lights': ['#settings/system', 'Open System'] };
 const PAGE_ROUTES = { lighting: '#lights/white', home: '#home', screen: '#settings/screen', system: '#settings/system', clock: '#settings/weather', about: '#settings/about' };
 function ceilingMap(family) {
   const map = content().ceiling_map;
@@ -277,6 +279,7 @@ function topicBody(index) {
   const t = topics()[index];
   if (!t) return '<p class="muted">Topic not found.</p>';
   if (t.title === 'Ceiling map') return ceilingMap(mapFamily);
+  if (t.steps) return `<ol class="steps">${t.steps.map(([text, action]) => `<li><span>${esc(text)}</span>${STEP_ROUTES[action] ? `<a class="btn" href="${STEP_ROUTES[action][0]}">${STEP_ROUTES[action][1]}</a>` : ''}</li>`).join('')}</ol>`;
   const paragraphs = String(t.text || '').split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join('');
   let visual = '';
   if (t.visual === 'channels') visual = `<div class="chanbar">${(content().channels || []).map((ch) => `<div><i data-bg="${ch.colour}"></i>${esc(ch.label)}</div>`).join('')}</div>
@@ -286,16 +289,19 @@ function topicBody(index) {
   const links = (t.links || []).filter((l) => PAGE_ROUTES[l.page]).map((l) => `<a href="${PAGE_ROUTES[l.page]}"><span class="t">Open ${esc(l.page === 'lighting' ? 'Lights' : l.label.replace(/^Open /, ''))}</span>${icon('chevron-right', 'chev')}</a>`).join('');
   return `${paragraphs}${visual}${links ? `<nav class="list">${links}</nav>` : ''}`;
 }
-export function guide(index, device) {
-  const sections = content().guide_sections || [];
+export function guide(index, device, page = 'guide') {
+  const ids = page === 'tour' ? ['room'] : ['use', 'help'];
+  const sections = (content().guide_sections || []).filter(([, id]) => ids.includes(id));
   const list = sections.map(([title, id]) => `<span class="side-head">${esc(title)}</span>${topics()
-    .map((t, i) => (t.section === id ? `<a href="#guide/${i}" ${index === i ? 'aria-current="page"' : ''}>${icon(t.icon || 'guide')}<span>${esc(t.title)}</span></a>` : ''))
+    .map((t, i) => (t.section === id ? `<a href="#${page}/${i}" ${index === i ? 'aria-current="page"' : ''}>${icon(t.icon || 'guide')}<span>${esc(t.title)}</span></a>` : ''))
     .join('')}`).join('');
-  const welcome = `<div class="stack"><h2>Welcome</h2><p>The Smart Conference Room is a research space for lighting and sensing. Pick a topic: how to use the room, what to do when something is wrong, or what the room is for. Reading the guide never changes anything.</p>
+  const welcome = page === 'tour'
+    ? `<div class="stack"><h2>Welcome</h2><p>The Smart Conference Room is a working meeting room and a research lab of LESA, the Lighting Enabled Systems & Applications Center at Rensselaer. Pick a stop to see how it lights and senses the room.</p></div>`
+    : `<div class="stack"><h2>Help</h2><p>Pick a task, or what is going wrong. Each topic is a short list of steps, gentlest first. Reading help never changes anything.</p>
     <p class="muted">Room Wi-Fi: <b>${esc(S().network_name || content().network_name || 'SCR_AP')}</b>. Ask the room host if you need access.</p></div>`;
   const detail = index == null ? welcome : `<article class="topic"><h2>${icon(topics()[index]?.icon || 'guide')}${esc(topics()[index]?.title || '')}</h2>${topicBody(index)}</article>`;
   if (device === 'phone') return index == null ? `<nav class="side list">${list}</nav>${welcome}` : detail;
-  return `<div class="split"><nav class="side" aria-label="Guide topics">${list}</nav><div class="detail">${detail}</div></div>`;
+  return `<div class="split"><nav class="side" aria-label="Topics">${list}</nav><div class="detail">${detail}</div></div>`;
 }
 
 // ---------- Settings ----------

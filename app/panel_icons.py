@@ -23,6 +23,8 @@ KINDS = {
     "scenes": "layers",
     "home": "house",
     "guide": "book-open",
+    "help": "circle-question-mark",
+    "tour": "book-open",
     "about": "info",
     "appearance": "sun-moon",
     "screen": "monitor",

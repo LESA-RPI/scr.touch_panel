@@ -13,24 +13,27 @@ def widgets(parent):
         yield from widgets(child)
 
 
-@pytest.mark.parametrize("index", [0, len(DEMO) - 1])
-def test_guide_links_open_pages_and_return_to_same_topic(view, index):
-    view.choose_guide(index)
-    view.root.update()
-    for destination in DEMO[index]["links"]:
+PAGES = {"home": ("room", None), "lights": ("room", "lighting"), "system": ("health", "system"),
+         "screen": ("settings", "screen"), "about": ("about", "about")}
+
+
+@pytest.mark.parametrize("index", [i for i, topic in enumerate(DEMO) if topic.get("steps")])
+def test_help_step_buttons_open_pages_and_return_to_same_topic(view, index):
+    for text, action in DEMO[index]["steps"]:
+        if action not in PAGES:
+            continue
         view.choose_guide(index)
         view.root.update()
-        button, = [w for w in widgets(view.body)
-                   if w.winfo_class() == "Button" and w.cget("text") == destination["label"]]
+        label = view.step_action(action)[0]
+        button = [w for w in widgets(view.body) if w.winfo_class() == "Button" and w.cget("text") == label][0]
         button.invoke()
         view.root.update()
-        if destination["page"] == "home":
-            assert view.mode == "room"
-        else:
-            assert view.advanced_page == destination["page"]
+        mode, page = PAGES[action]
+        assert view.mode == mode and getattr(view, "advanced_page", None) == page
         view.open_guide()
         view.root.update()
         assert view.mode == "guide" and view.guide_page == index
+    view.choose_guide(index)
     view.open_home()
     view.guide_button.invoke()
     view.root.update()
@@ -41,10 +44,21 @@ def test_guide_links_open_pages_and_return_to_same_topic(view, index):
     view.choose_guide(index)
     view.root.update()
     all_topics, = [w for w in widgets(view.footer)
-                   if w.winfo_class() == "Button" and w.cget("text") == "Back to topics"]
+                   if w.winfo_class() == "Button" and w.cget("text") == "All help topics"]
     all_topics.invoke()
     view.root.update()
     assert view.guide_page == -1
+
+
+def test_tour_is_its_own_rail_item(view):
+    view.tour_button.invoke()
+    view.root.update()
+    assert view.mode == "guide" and view.guide_family == "tour" and view.page_title.cget("text") == "Room tour"
+    stop = next(i for i, topic in enumerate(DEMO) if topic["section"] == "room")
+    view.choose_guide(stop)
+    view.guide_button.invoke()
+    view.root.update()
+    assert view.guide_family == "help" and view.guide_page == -1
 
 
 def test_guide_light_actions_keep_shared_requests_and_one_feedback_card(view):
@@ -69,7 +83,7 @@ def test_guide_light_actions_keep_shared_requests_and_one_feedback_card(view):
         button.invoke()
     assert requests == [("channels", {"values": list(PRESETS["Fid"])}), ("gradient", {})]
     lighting, = [w for w in widgets(view.body)
-                 if w.winfo_class() == "Button" and w.cget("text") == "Open Lighting"]
+                 if w.winfo_class() == "Button" and w.cget("text") == "Go to Lights  ›"]
     assert lighting not in view.light_buttons and lighting.winfo_height() >= 44
     lighting.invoke()
     view.root.update()

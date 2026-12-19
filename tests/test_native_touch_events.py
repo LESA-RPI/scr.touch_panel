@@ -45,9 +45,9 @@ def test_rebuilt_buttons_finish_the_real_touch_release(view, destination):
         text = "Home"
     else:
         view.choose_guide(1 if destination == "previous" else 0)
-        text = {"next": "Next", "previous": "Previous", "back": "Back to topics",
+        text = {"next": "Next", "previous": "Previous", "back": "All help topics",
                 "rail-home": "Home", "rail-settings": "Settings",
-                "rail-guide": "Guide"}[destination]
+                "rail-guide": "Help"}[destination]
     view.root.update()
     touch(view, button_named(view, text))
     assert view.body.winfo_ismapped()
