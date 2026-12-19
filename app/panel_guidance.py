@@ -299,7 +299,7 @@ class PanelGuidance:
         if self.guide_page not in stops:
             self.guide_page, self.guide_section = stops[0], "room"
         topic = DEMO[self.guide_page]
-        self.twin_view(self.body, topic["twin"], 320)  # same on every stop: nothing moves
+        self.twin_view(self.body, topic["twin"], 380)  # same on every stop: nothing moves
         chips = self.row_buttons(self.body, [(DEMO[i]["chip"], lambda i=i: self.choose_guide(i), False)
                                              for i in stops])
         chips[0].master.pack_configure(pady=(GAP, 2 * GAP))

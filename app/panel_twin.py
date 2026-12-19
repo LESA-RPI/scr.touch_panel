@@ -105,7 +105,7 @@ class PanelTwin:
             parts.append("Room power %d W" % watts)
         return "  ·  ".join(parts)
 
-    def twin_view(self, parent, focus, height=320):
+    def twin_view(self, parent, focus, height=380):
         """Draw the room; `focus` is the stop's layer (None or "lights": just the room and lights)."""
         canvas = tk.Canvas(parent, height=height, bg=self.bg, highlightthickness=0, bd=0)
         canvas.pack(fill="x")
@@ -156,8 +156,8 @@ class PanelTwin:
                     poly([(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)], fill=fill, outline=edge)
                 else:
                     poly([(x0, W, z0), (x1, W, z0), (x1, W, z1), (x0, W, z1)], fill=fill, outline=edge)
-            text(0, W / 2, 2.5, "Whiteboard")
-            text(L, W / 2, H + 0.2, "Windows")
+            text(0, W / 2, -0.25, "Whiteboard")
+            text(L, W / 2, -0.25, "Windows")
             # Coverage: floor shaded by how many sensors see it (overlap gets stronger).
             colour = LAYER_COLOURS.get(focus)
             if cells:

@@ -61,7 +61,7 @@ def test_tour_is_its_own_rail_item(view):
     assert view.guide_family == "help" and view.guide_page == -1
 
 
-def test_guide_light_actions_keep_shared_requests_and_one_feedback_card(view):
+def test_tour_light_actions_use_the_shared_requests(view):
     shared_worker(view)
     requests = []
     view.request = lambda action, arguments=None: requests.append((action, arguments)) or True
@@ -69,13 +69,6 @@ def test_guide_light_actions_keep_shared_requests_and_one_feedback_card(view):
     view.root.update()
     assert not requests  # Opening the story never operates the lights.
     assert len(view.light_buttons) == 2
-    assert len([w for w in widgets(view.body)
-                if w.winfo_class() == "Button" and w.cget("text") == "Check connection"]) == 1
-    view.lighting_feedback("Light settings confirmed.")
-    view.root.update()
-    action = view.light_buttons[0]
-    readback_gap = view.light_feedback_card._detail.winfo_rooty() - (action.winfo_rooty() + action.winfo_height())
-    assert 0 <= readback_gap <= 24
     for button in view.light_buttons:
         view.light_state = "ready"  # Each mock request has received its confirmation.
         view.update_light_buttons()

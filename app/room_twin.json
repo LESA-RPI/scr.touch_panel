@@ -622,24 +622,6 @@
    ]
   },
   {
-   "name": "north_window",
-   "kind": "window",
-   "box": [
-    [
-     0.45,
-     2.75
-    ],
-    [
-     5.0,
-     5.07
-    ],
-    [
-     1.05,
-     2.35
-    ]
-   ]
-  },
-  {
    "name": "east_window",
    "kind": "window",
    "box": [

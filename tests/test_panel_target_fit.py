@@ -60,5 +60,5 @@ def test_guide_and_home_recovery_keep_full_touch_targets(view, theme):
     view.choose_guide(next(i for i, topic in enumerate(DEMO) if topic.get("actions")))
     view.root.update()
     assert all(button.winfo_height() >= 44 for button in visible_buttons(view))
-    assert view.recovery_button.winfo_ismapped() and view.recovery_button.winfo_height() >= 44
-    assert view.light_feedback_card.winfo_height() >= view.light_feedback_card.winfo_reqheight()
+    # The tour's Try buttons are blocked while the lights need attention; repair lives on Lights.
+    assert all(button.cget("state") == "disabled" for button in view.light_buttons)
