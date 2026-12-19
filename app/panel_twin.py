@@ -192,8 +192,7 @@ class PanelTwin:
                 x, y = i * STEP, j * STEP
                 poly([(x, y, PLANE), (x + STEP, y, PLANE), (x + STEP, y + STEP, PLANE), (x, y + STEP, PLANE)],
                      outline="", fill=shades[min(n, 3)])
-            if cells:
-                text(0.2, 0.15, PLANE, "At seated head height", self.ink, 11, anchor="sw")
+
             # Colour sensors see a soft, narrow patch of light: shown as glows, not hard edges.
             if focus == "colour":
                 for x, y in TWIN["colour"]:
@@ -242,7 +241,7 @@ class PanelTwin:
                         reach = (z - PLANE) / -rz if rz < 0 else 6
                         corners.append((min(L, max(0, x + rx * reach)), min(W, max(0, y + ry * reach)), PLANE))
                     for corner in corners:
-                        canvas.create_line(*p(x, y, z), *p(*corner), fill=blend(self.bg, colour, 0.6))
+                        canvas.create_line(*p(x, y, z), *p(*corner), fill=blend(self.bg, colour, 0.3))
                     poly(corners, fill="", outline=colour, width=2)
                     cx, cy = p(x, y, z)
                     canvas.create_rectangle(cx - 8, cy - 5, cx + 8, cy + 5, fill=colour, outline=self.ink)
@@ -263,7 +262,7 @@ class PanelTwin:
                     x -= 22
                     canvas.create_rectangle(x - 14, 8, x, 22, fill=shades[n], outline="")
                     x -= 22
-                canvas.create_text(x, 15, text="Floor seen by", anchor="e", fill=self.muted,
+                canvas.create_text(x, 15, text="At head height, seen by", anchor="e", fill=self.muted,
                                    font=(self.font_family, 12))
 
             # Labels last, so nothing covers them.

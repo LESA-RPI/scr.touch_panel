@@ -157,7 +157,8 @@ DEMO = (
         "icon": "health",
         "caption": "CO₂, temperature, humidity",
         "twin": "air",
-        "text": "Six wall monitors, beside the whiteboard, by the door, the coat hooks and the window, read CO₂, temperature and humidity. "
+        "text": "Six wall monitors, beside the whiteboard, either side of the back window and on each long wall, "
+        "read CO₂, temperature and humidity, while vents in the ceiling bring in fresh air. "
         "Motion sensors, door sensors and the power supply complete the picture."
     },
     {
