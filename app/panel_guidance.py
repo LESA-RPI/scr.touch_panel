@@ -306,9 +306,6 @@ class PanelGuidance:
                 words = self.wrap_label(self.label(card, text))
                 words.config(bg=self.surface)
                 words.pack(side="left", fill="x", expand=True, pady=GAP + 4)
-            if topic["section"] == "help" and "check" in [a for _, a in topic["steps"]]:
-                self.recovery_label = self.wrap_label(self.label(self.body, "", "small", True))
-                self.recovery_label.pack(fill="x")
             self.guide_footer(indices, position)
             return
         flexible = bool(topic.get("map"))

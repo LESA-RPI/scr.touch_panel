@@ -119,3 +119,13 @@ def test_guide_light_actions_retain_control_and_capability_guards(view, guard):
             button.invoke()
     assert not requests
     view.worker = None
+
+
+def test_every_help_topic_survives_a_recovery_update(view):
+    """Opening any topic must not break the lighting status updates behind it."""
+    for index, topic in enumerate(DEMO):
+        view.choose_guide(index)
+        view.root.update()
+        view.update_recovery_view()
+        view.update_light_buttons()
+        view.refresh_confirmation_age()
