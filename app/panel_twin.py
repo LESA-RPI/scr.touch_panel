@@ -196,12 +196,12 @@ class PanelTwin:
             if canvas.winfo_exists():
                 state["pulse"] += 0.6
                 draw()
-                state["job"] = canvas.after(250, animate)
+                state["job"] = self.root.after(250, animate)
 
         canvas.bind("<Configure>", draw)
-        canvas.bind("<Destroy>", lambda event: state["job"] and canvas.after_cancel(state["job"]))
+        canvas.bind("<Destroy>", lambda event: state["job"] and self.root.after_cancel(state["job"]))
         if focus not in (None, "lights"):
-            state["job"] = canvas.after(250, animate)
+            state["job"] = self.root.after(250, animate)
         canvas._draw, canvas._colours = draw, None
         self.twin_canvas = canvas
         return canvas

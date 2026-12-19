@@ -2704,9 +2704,13 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             if self.worker:
                 self.worker.stdin.close()
             if hasattr(self.root, "tk"):
+                # Cancel only: widgets delete their own callbacks when destroyed (doing both raises).
                 for timer in self.root.tk.call("after", "info"):
-                    self.root.after_cancel(timer)
-            self.root.destroy()
+                    self.root.tk.call("after", "cancel", timer)
+            try:
+                self.root.destroy()
+            except tk.TclError:
+                self.root.quit()  # never stay half-destroyed on screen
 
 
 def main(argv=None):
