@@ -231,25 +231,25 @@ function twin(focus) {
   const T = content().twin;
   if (!T) return '';
   const SHADE = T.shades;
-  const { length: L, width: W, height: H, table, door } = T.room, S = 100, DX = 0.5, DY = 0.42, DZ = 0.72;
-  const p = (x, y, z = 0) => [S * (x + y * DX), -S * (y * DY + z * DZ)];
+  const { length: RL, width: W, height: H, table, door } = T.room, K = 100, DX = 0.5, DY = 0.42, DZ = 0.72;
+  const p = (x, y, z = 0) => [K * (x + y * DX), -K * (y * DY + z * DZ)];
   const pts = (list) => list.map((q) => p(...q).map((v) => v.toFixed(1)).join(',')).join(' ');
   const poly = (list, cls, extra = '') => `<polygon class="${cls}" points="${pts(list)}" ${extra}/>`;
   const label = (x, y, z, t, cls = '', anchor = 'middle') => { const [u, v] = p(x, y, z); return `<text class="${cls}" x="${u.toFixed(0)}" y="${v.toFixed(0)}" text-anchor="${anchor}">${esc(t)}</text>`; };
   const colour = T.colours[focus] || '';
   const live = S().twin || {}, colours = live.lights || [];
-  let out = poly([[0, 0], [L, 0], [L, W], [0, W]], 'floor') + poly([[0, W, 0], [L, W, 0], [L, W, H], [0, W, H]], 'wall')
-    + poly([[0, 0, 0], [0, W, 0], [0, W, H], [0, 0, H]], 'wall') + poly([[0, 0, H], [L, 0, H], [L, W, H], [0, W, H]], 'ghost');
+  let out = poly([[0, 0], [RL, 0], [RL, W], [0, W]], 'floor') + poly([[0, W, 0], [RL, W, 0], [RL, W, H], [0, W, H]], 'wall')
+    + poly([[0, 0, 0], [0, W, 0], [0, W, H], [0, 0, H]], 'wall') + poly([[0, 0, H], [RL, 0, H], [RL, W, H], [0, W, H]], 'ghost');
   for (const f of T.furniture) {
     const [[x0, x1], [y0, y1], [z0, z1]] = f.box, cls = f.kind === 'whiteboard' ? 'board' : 'window';
-    out += x1 - x0 < 0.2 ? poly([[x0 < 1 ? 0 : L, y0, z0], [x0 < 1 ? 0 : L, y1, z0], [x0 < 1 ? 0 : L, y1, z1], [x0 < 1 ? 0 : L, y0, z1]], cls)
+    out += x1 - x0 < 0.2 ? poly([[x0 < 1 ? 0 : RL, y0, z0], [x0 < 1 ? 0 : RL, y1, z0], [x0 < 1 ? 0 : RL, y1, z1], [x0 < 1 ? 0 : RL, y0, z1]], cls)
       : poly([[x0, W, z0], [x1, W, z0], [x1, W, z1], [x0, W, z1]], cls);
   }
   const [x0, x1] = table.x, [y0, y1] = table.y, top = table.top;
   for (const [x, y] of [[x0 + .15, y0 + .1], [x1 - .15, y0 + .1], [x1 - .15, y1 - .1]]) out += `<polyline class="leg" points="${pts([[x, y, 0], [x, y, top]])}"/>`;
   const seen = ['combo', 'irma', 'kinects', 'colour'].includes(focus);
   out += poly([[x0, y0, top], [x1, y0, top], [x1, y1, top], [x0, y1, top]], seen ? 'table outline' : 'table');
-  if (focus === 'colour') for (const [x, y] of T.colour) { const [u, v] = p(x, y); out += `<ellipse cx="${u.toFixed(0)}" cy="${v.toFixed(0)}" rx="${S * .7}" ry="${S * .3}" fill="url(#glow)"/>`; }
+  if (focus === 'colour') for (const [x, y] of T.colour) { const [u, v] = p(x, y); out += `<ellipse cx="${u.toFixed(0)}" cy="${v.toFixed(0)}" rx="${K * .7}" ry="${K * .3}" fill="url(#glow)"/>`; }
   (T.coverage[focus] || []).forEach((row, j) => [...row].forEach((digit, i) => {
     const n = Number(digit), x = i * T.step, y = j * T.step, z = T.plane, d = T.step;
     if (n) out += poly([[x, y, z], [x + d, y, z], [x + d, y + d, z], [x, y + d, z]], 'cell', `fill="${colour}" fill-opacity="${SHADE[n]}"`);
@@ -274,8 +274,8 @@ function twin(focus) {
     for (const [x, y] of T.vents) out += poly([[x - .25, y - .25, H], [x + .25, y - .25, H], [x + .25, y + .25, H], [x - .25, y + .25, H]], 'vent');
     for (const q of T.air) { const [u, v] = p(...q); out += `<rect x="${u - 10}" y="${v - 10}" width="20" height="20" fill="${colour}" class="device"/>`; }
   }
-  out += label(door[0] + .4, -.35, 0, 'Door', 'ink') + label(0, W / 2, -.3, 'Whiteboard', 'ink') + label(L, W / 2, -.3, 'Windows', 'ink');
-  const [, ty] = p(0, 0, -0.7), [, top_] = p(0, W, H + .3), [, rx] = [0, p(L, W)[0]];
+  out += label(door[0] + .4, -.35, 0, 'Door', 'ink') + label(0, W / 2, -.3, 'Whiteboard', 'ink') + label(RL, W / 2, -.3, 'Windows', 'ink');
+  const [, ty] = p(0, 0, -0.7), [, top_] = p(0, W, H + .3), [, rx] = [0, p(RL, W)[0]];
   const swatch = (fill, opacity = 1) => `<svg class="swatch-svg" viewBox="0 0 14 14" aria-hidden="true"><rect width="14" height="14" rx="3" fill="${fill}" fill-opacity="${opacity}"/></svg>`;
   const legend = T.coverage[focus] ? `<p class="legend small">At seated head height, seen by ${[1, 2, 3].map((n) => `${swatch(colour, SHADE[n])}${n}${n === 3 ? '+' : ''}`).join(' ')} sensors</p>`
     : focus === 'air' ? `<p class="legend small">${swatch(colour)} Wall monitor: CO₂, temperature, humidity · ${swatch('var(--muted)')} Ceiling air vent</p>`

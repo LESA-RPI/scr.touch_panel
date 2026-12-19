@@ -83,3 +83,20 @@ test('restart requires the same acknowledgement as the panel', () => {
   assert.match(sheet('reboot'), /disabled data-cmd="power"/);
   assert.doesNotMatch(sheet('reboot', true), /disabled data-cmd="power"/);
 });
+
+test('every help topic and tour stop renders on phone and desktop, tour stops with the live room', async () => {
+  const { guide } = await import('../browser/js/pages.js');
+  store.content = JSON.parse(await readFile(new URL('../browser/room-content.json', import.meta.url), 'utf8'));
+  const lights = store.content.twin.fixtures.map(() => '#ffdca8');
+  store.state = { available: true, lights: { state: 'ready' }, twin: { lights, live: 'Lights on · Fid' } };
+  store.content.guide.forEach((topic, index) => {
+    for (const device of ['phone', 'desktop']) {
+      const page = topic.section === 'room' ? 'tour' : 'guide';
+      const html = guide(index, device, page);
+      assert.ok(!html.includes('Topic not found'), topic.title);
+      if (topic.section === 'room') {
+        assert.ok(html.includes('<svg') && html.includes('#ffdca8') && html.includes('Live'), topic.title);
+      }
+    }
+  });
+});
