@@ -247,7 +247,7 @@ class PanelViews:
 
     def programme_cards(self):
         self.programme_buttons = []
-        cards = self.card_grid(self.body, len(PROGRAMMES))
+        cards = self.card_grid(self.body, len(PROGRAMMES), columns=len(PROGRAMMES))  # one row
         cards[0].master.pack_configure(pady=(4, 8))
         for card, programme in zip(cards, PROGRAMMES):
             self.label(card, programme["label"], 20).pack(anchor="w", padx=16, pady=(10, 4))

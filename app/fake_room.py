@@ -137,6 +137,9 @@ def pictures(Panel, folder):
                       for page in ("screen", "appearance", "clock", "about")]
             pages += [("system", lambda: self.open_advanced("system")),
                       ("system-topic", lambda: self.choose_support(0)),
+                      ("system-commands", lambda: (self.choose_support(2), self.toggle_support_commands())),
+                      ("system-commands-step", lambda: self.change_support_step(1)),
+                      ("system-commands-one", lambda: (self.choose_support(1), self.toggle_support_commands())),
                       ("system-back", self.close_support),
                       ("clock", lambda: self.show("visitor")), ("home-again", self.open_home),
                       ("confirm", lambda: self.restart_lights_pressed("restart-lights")),
