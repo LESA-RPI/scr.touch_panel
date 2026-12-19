@@ -13,7 +13,6 @@ DEMO = (
         "section": "use",
         "title": "Turn the lights on or off",
         "icon": "on",
-        "caption": "Everyday lighting",
         "steps": [
             ["Go to Home.", "home"],
             ["Tap Lights on for everyday lighting, or Lights off.", None],
@@ -24,7 +23,6 @@ DEMO = (
         "section": "use",
         "title": "Change colour or brightness",
         "icon": "scenes",
-        "caption": "White light, scenes, programmes",
         "steps": [
             ["Go to Lights.", "lights"],
             ["White light: drag warmth and brightness. The lights change when you let go.", None],
@@ -36,7 +34,6 @@ DEMO = (
         "section": "use",
         "title": "Move the blinds",
         "icon": "blinds",
-        "caption": "Lift, open or close",
         "steps": [
             ["Go to Home and use the blind buttons.", "home"],
             ["The panel cannot see the blinds. Look at them before pressing again.", None],
@@ -47,7 +44,6 @@ DEMO = (
         "section": "use",
         "title": "Use your phone",
         "icon": "about",
-        "caption": "The room website",
         "steps": [
             ["Join the room Wi-Fi. Its name and key are in Settings → About.", "about"],
             ["Scan the code there. The website controls the same lights.", None],
@@ -57,7 +53,6 @@ DEMO = (
         "section": "help",
         "title": "Lights don't respond",
         "icon": "health",
-        "caption": "Gentlest fix first",
         "steps": [
             ["Top right says Checking or Sending? Wait a few seconds.", None],
             ["Read the lights again. This changes nothing.", "check"],
@@ -71,7 +66,6 @@ DEMO = (
         "section": "help",
         "title": "Screen black or stuck",
         "icon": "screen",
-        "caption": "Wake or restart this panel",
         "steps": [
             ["Black screen? It is resting. Touch and hold for 2 seconds.", None],
             ["Screen ignores touches? On a phone, open the room website and press Restart panel.", None],
@@ -83,7 +77,6 @@ DEMO = (
         "section": "help",
         "title": "Website not working",
         "icon": "link-off",
-        "caption": "Phone and Wi-Fi",
         "steps": [
             ["Check your phone is on the room Wi-Fi.", "about"],
             ["Website says Offline? The panel may be restarting. Wait a minute and reload.", None],
@@ -95,7 +88,6 @@ DEMO = (
         "title": "A room that senses itself",
         "chip": "Overview",
         "icon": "home",
-        "caption": "One room, one living picture",
         "twin": None,
         "text": "A working meeting room at LESA, the Lighting Enabled Systems & Applications Center at Rensselaer. "
         "Its lights, sensors and cameras come together in one living picture of the room.",
@@ -105,7 +97,6 @@ DEMO = (
         "title": "Light you can tune",
         "chip": "Lights",
         "icon": "on",
-        "caption": "Ten lights, eight colour channels",
         "twin": "lights",
         "actions": True,
         "text": "Ten ceiling lights mix eight colours into any white or colour, shown here as they are now.",
@@ -115,7 +106,6 @@ DEMO = (
         "title": "Combo sensors",
         "chip": "Combo",
         "icon": "sensors",
-        "caption": "Distance and colour from the ceiling",
         "twin": "combo",
         "text": "Forty small boards in the ceiling time pulses of invisible light to measure distance across an 8 × 8 grid, "
         "and read the light's colour. Their views overlap, so each seat is seen several times. Shapes, never faces.",
@@ -125,7 +115,6 @@ DEMO = (
         "title": "IRMA depth sensors",
         "chip": "IRMA",
         "icon": "sensors",
-        "caption": "A sharper depth view",
         "twin": "irma",
         "text": "Eighteen IRMA depth sensors give a finer, wider view of where people sit and stand. "
         "Together with the combo boards they let researchers compare cheap and better sensors in the same room.",
@@ -135,7 +124,6 @@ DEMO = (
         "title": "The colour of light",
         "chip": "Colour",
         "icon": "scenes",
-        "caption": "One colour sensor per ceiling tile",
         "twin": "colour",
         "text": "A colour sensor above almost every ceiling tile follows the room's light through the day. "
         "Since 2015 they have shown how daylight and the lights mix, and helped cut lighting energy by about half."
@@ -145,7 +133,6 @@ DEMO = (
         "title": "Kinect cameras as teachers",
         "chip": "Kinect",
         "icon": "screen",
-        "caption": "Depth cameras in the corners",
         "twin": "kinects",
         "text": "Four Azure Kinect depth cameras high in the corners see the room from different angles. "
         "They track people precisely, as teachers for the simpler ceiling sensors."
@@ -155,7 +142,6 @@ DEMO = (
         "title": "Air and comfort",
         "chip": "Air",
         "icon": "health",
-        "caption": "CO₂, temperature, humidity",
         "twin": "air",
         "text": "Six wall monitors, beside the whiteboard, either side of the back window and on each long wall, "
         "read CO₂, temperature and humidity, while vents in the ceiling bring in fresh air. "
@@ -166,7 +152,6 @@ DEMO = (
         "title": "The big question",
         "chip": "Why",
         "icon": "about",
-        "caption": "What the room is for",
         "twin": None,
         "text": "Can small, low-cost sensors in the ceiling understand how a room is used, and light it better, "
         "while respecting the people in it? Everything here helps answer that.",
