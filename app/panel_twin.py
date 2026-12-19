@@ -1,8 +1,8 @@
 """Room tour: a live 3D picture of the room on one Tk canvas.
 
 A light schematic: the long side runs left to right, depth recedes up and to the right.
-Lights show their confirmed colour. Each sensor stop shades the floor by how many sensors
-of that kind see it, so coverage and overlap read at a glance. Positions are a Project-X
+Lights show their confirmed colour. Each sensor stop shades a plane at seated head height by
+how many sensors of that kind see it, so coverage and overlap read at a glance. Positions are a Project-X
 snapshot (room_twin.json); fields of view are nominal datasheet angles.
 """
 
@@ -17,36 +17,62 @@ from panel_common import CHANNEL_COLOURS
 TWIN = json.loads(Path(__file__).with_name("room_twin.json").read_text(encoding="utf-8"))
 LAYER_COLOURS = {"combo": "#f08a3c", "irma": "#b779e0", "colour": "#39c0b0", "kinects": "#5aa2ea", "air": "#8fd14f"}
 H = TWIN["room"]["height"]
-# Half-width of each ceiling sensor's view on the floor (m), from its field of view.
-REACH = {"combo": (H * math.tan(math.radians(24.3)),) * 2,          # 65° diagonal, square 8 × 8
-         "irma": (H * math.tan(math.radians(26)), H * math.tan(math.radians(20))),  # 52° × 40°
-         "colour": (H * math.tan(math.radians(9)),) * 2}              # narrow colour sensor
-STEP = 0.25  # floor cell for the coverage map (m)
+PLANE = 1.1   # seated head height (m): where the sensors need to see people
+STEP = 0.2    # cell of the coverage map (m)
+# Half-width of each ceiling sensor's view at the plane (m), from its field of view.
+REACH = {"combo": ((H - PLANE) * math.tan(math.radians(24.3)),) * 2,   # 65° diagonal, square 8 × 8
+         "irma": ((H - PLANE) * math.tan(math.radians(26)), (H - PLANE) * math.tan(math.radians(20)))}  # 52° × 40°
+KINECT_HALF = (math.radians(37.5), math.radians(32.5))  # depth view, about 75° × 65°
+
+
+def kinect_rays(kinect):
+    """The four corner directions of a Kinect's view, from its position and look direction."""
+    look = kinect["look"]
+    right = (look[1], -look[0], 0.0)
+    norm = math.hypot(*right[:2]) or 1
+    right = tuple(c / norm for c in right)
+    up = (right[1] * look[2] - right[2] * look[1], right[2] * look[0] - right[0] * look[2],
+          right[0] * look[1] - right[1] * look[0])
+    th, tv = (math.tan(a) for a in KINECT_HALF)
+    return [tuple(l + sx * th * r + sy * tv * u for l, r, u in zip(look, right, up))
+            for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+
+
+def sees(kinect, x, y, z):
+    """Whether a point is inside a Kinect's view pyramid."""
+    look = kinect["look"]
+    d = [a - b for a, b in zip((x, y, z), kinect["at"])]
+    ahead = sum(a * b for a, b in zip(d, look))
+    if ahead <= 0:
+        return False
+    rays = kinect_rays(kinect)
+    right = [(r1 - r0) / 2 for r0, r1 in zip(rays[0], rays[1])]
+    up = [(r3 - r0) / 2 for r0, r3 in zip(rays[0], rays[3])]
+    ok = True
+    for axis in (right, up):
+        size = math.sqrt(sum(c * c for c in axis))
+        ok &= abs(sum(a * b for a, b in zip(d, axis)) / size) <= ahead * size
+    return ok
 
 
 @functools.lru_cache(maxsize=None)
 def coverage(focus):
-    """How many sensors of the stop's kind see each floor cell."""
+    """How many sensors of the stop's kind see each cell of the head-height plane."""
     L, W = TWIN["room"]["length"], TWIN["room"]["width"]
     cells = {}
-    layers = (focus,) if focus in ("combo", "irma") else ()
     for i in range(int(L / STEP)):
         for j in range(int(W / STEP)):
             x, y = (i + .5) * STEP, (j + .5) * STEP
-            n = sum(1 for layer in layers for sx, sy in TWIN[layer]
-                    if abs(x - sx) <= REACH[layer][0] and abs(y - sy) <= REACH[layer][1])
-            if focus == "kinects":
-                for k in TWIN["kinects"]:
-                    (kx, ky, kz), look = k["at"], k["look"]
-                    d = (x - kx, y - ky, -kz)
-                    cos = sum(a * b for a, b in zip(d, look)) / math.sqrt(sum(a * a for a in d))
-                    n += cos > math.cos(math.radians(37))  # about 75° × 65° depth view
+            if focus in ("combo", "irma"):
+                rx, ry = REACH[focus]
+                n = sum(1 for sx, sy in TWIN[focus] if abs(x - sx) <= rx and abs(y - sy) <= ry)
+            elif focus == "kinects":
+                n = sum(sees(k, x, y, PLANE) for k in TWIN["kinects"])
+            else:
+                return {}
             if n:
                 cells[i, j] = n
     return cells
-
-
-
 
 
 def rgb(colour):
@@ -164,11 +190,14 @@ class PanelTwin:
             shades = {n: blend(floor, colour, t) for n, t in ((1, 0.16), (2, 0.42), (3, 0.80))} if colour else {}
             for (i, j), n in cells.items():
                 x, y = i * STEP, j * STEP
-                poly([(x, y), (x + STEP, y), (x + STEP, y + STEP), (x, y + STEP)], outline="", fill=shades[min(n, 3)])
+                poly([(x, y, PLANE), (x + STEP, y, PLANE), (x + STEP, y + STEP, PLANE), (x, y + STEP, PLANE)],
+                     outline="", fill=shades[min(n, 3)])
+            if cells:
+                text(0.2, 0.15, PLANE, "At seated head height", self.ink, 11, anchor="sw")
             # Colour sensors see a soft, narrow patch of light: shown as glows, not hard edges.
             if focus == "colour":
                 for x, y in TWIN["colour"]:
-                    for r, t in ((0.42, 0.22), (0.26, 0.45), (0.12, 0.85)):
+                    for r, t in ((0.62, 0.10), (0.5, 0.18), (0.38, 0.30), (0.26, 0.45), (0.14, 0.65)):
                         canvas.create_oval(*p(x - r, y - r), *p(x + r, y + r), outline="",
                                            fill=blend(floor, colour, t))
             # The meeting table: a light top on legs; an outline over coverage so the map reads through.
@@ -205,20 +234,28 @@ class PanelTwin:
                     cx, cy = p(x, y, H)
                     canvas.create_oval(cx - 3, cy - 2, cx + 3, cy + 2, fill=colour, outline="")
             if focus == "kinects":
+                # Each camera's view: four edges down to the head-height plane, and its outline there.
                 for k in TWIN["kinects"]:
-                    (x, y, z), (dx, dy, dz) = k["at"], k["look"]
-                    reach = z / -dz
-                    canvas.create_line(*p(x, y, z), *p(x + dx * reach, y + dy * reach), fill=colour, dash=(4, 3))
+                    x, y, z = k["at"]
+                    corners = []
+                    for rx, ry, rz in kinect_rays(k):
+                        reach = (z - PLANE) / -rz if rz < 0 else 6
+                        corners.append((min(L, max(0, x + rx * reach)), min(W, max(0, y + ry * reach)), PLANE))
+                    for corner in corners:
+                        canvas.create_line(*p(x, y, z), *p(*corner), fill=blend(self.bg, colour, 0.6))
+                    poly(corners, fill="", outline=colour, width=2)
                     cx, cy = p(x, y, z)
-                    canvas.create_rectangle(cx - 7, cy - 4, cx + 7, cy + 4, fill=colour, outline="")
+                    canvas.create_rectangle(cx - 8, cy - 5, cx + 8, cy + 5, fill=colour, outline=self.ink)
             if focus == "air":
+                for x, y in TWIN["vents"]:  # ceiling air vents
+                    poly([(x - .25, y - .25, H), (x + .25, y - .25, H), (x + .25, y + .25, H), (x - .25, y + .25, H)],
+                         fill=blend(self.bg, self.ink, 0.35), outline=self.ink)
                 for x, y, z in TWIN["air"]:
                     cx, cy = p(x, y, z)
                     canvas.create_rectangle(cx - 8, cy - 8, cx + 8, cy + 8, fill=colour, outline=self.ink)
                 x = width - 16
-                canvas.create_text(x, 15, text="Wall monitor: CO₂, temperature, humidity", anchor="e",
-                                   fill=self.ink, font=(self.font_family, 12))
-                canvas.create_rectangle(x - 330, 9, x - 318, 21, fill=colour, outline="")
+                canvas.create_text(x, 15, text="Wall monitor: CO₂, temperature, humidity    ▢ Ceiling air vent",
+                                   anchor="e", fill=self.ink, font=(self.font_family, 12))
             if cells:  # legend: what the shading means
                 x = width - 16
                 for n, label in ((3, "3+"), (2, "2"), (1, "1")):
