@@ -87,9 +87,7 @@ class PanelScreensaver:
         self.label(reading, self.temperature_unit.upper(), 24, True).pack(
             side="left", anchor="s", pady=18, padx=4
         )
-        condition = self.label(right, size=26 if large else 23)
-        condition.config(textvariable=self.weather_condition)
-        self.wrap_label(condition).pack(fill="x")
+        self.text(right, size=26 if large else 23).config(textvariable=self.weather_condition)
         measurements = tk.Frame(right, bg=right.cget("bg"))
         measurements.pack(fill="x", pady=(10 if large else 6, 2))
         for column in (0, 1):

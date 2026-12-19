@@ -179,16 +179,15 @@ class PanelRecovery:
             stuck.pack(fill="x", pady=(GAP, 0))
             self.legacy_button = self.button(stuck, "Legacy", lambda: self.show("original"))
             self.legacy_button.pack(side="right")
-            self.wrap_label(self.label(stuck, "Still stuck? Open Legacy, the original app, or ask at the CSCMS Suite (CII 7015).",
-                                       "small", True)).pack(side="left", fill="x", expand=True, padx=(0, 2 * GAP))
+            self.text(stuck, "Still stuck? Open Legacy, the original app, or ask at the CSCMS Suite (CII 7015).",
+                      "small", True, side="left", expand=True, padx=(0, 2 * GAP))
         else:
             row = tk.Frame(card, bg=self.bg)
             row.pack(anchor="w", pady=(0, GAP))
             self.recovery_button, self.restart_button = [
                 self.button(row, text, action) for (text, _), action in zip(FIXES[:2], actions)]
             # Buttons above the explanation: changing text never moves a touch target.
-            self.recovery_label = self.wrap_label(self.label(card))
-            self.recovery_label.pack(fill="x")
+            self.recovery_label = self.text(card)
         self.recovery_label._card = card
         self.update_recovery_view()
 

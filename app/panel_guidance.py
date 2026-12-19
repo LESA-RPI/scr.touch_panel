@@ -233,7 +233,7 @@ class PanelGuidance:
                     button.pack(side="right", padx=GAP, pady=GAP)
                     if action == "legacy":
                         self.legacy_button = button
-                self.wrap_label(self.label(card, text)).pack(side="left", fill="x", expand=True, pady=GAP + 4)
+                self.text(card, text, side="left", expand=True, pady=GAP + 4)
             self.guide_footer(indices, position)
             return
         self.guide_footer(indices, position)
