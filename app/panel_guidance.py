@@ -7,6 +7,7 @@ from panel_common import CHANNELS, CHANNEL_COLOURS
 from command_reference import command_tokens
 from help_reference import reference
 from room_actions import RESTARTS
+from panel_common import GAP
 import sys
 import tkinter as tk
 
@@ -14,104 +15,49 @@ import tkinter as tk
 class PanelGuidance:
     def system_contents(self):
         self.health_rendered = None
-        self.label(self.body, "System", 25).pack(anchor="w", pady=(0, 10))
         if getattr(self, "support_open", False):
             return self.support_topic_contents()
-        overview = tk.Frame(self.body, bg=self.bg)
-        overview.pack(fill="x", pady=(0, 12))
-        overview.columnconfigure(0, weight=60, uniform="system")
-        overview.columnconfigure(1, minsize=16)
-        overview.columnconfigure(2, weight=40, uniform="system")
-        cards = []
-        for column in (0, 2):
-            card = tk.Frame(overview, bg=self.bg, highlightbackground=self.border, highlightthickness=1)
-            card.grid(row=0, column=column, sticky="nsew")
-            content = tk.Frame(card, bg=self.bg)
-            content.pack(fill="both", expand=True, padx=18, pady=14)
-            cards.append(content)
-        room, panel = cards
-        # Room: lighting state and the two recovery actions, then plain-language health.
-        row = tk.Frame(room, bg=self.bg)
-        row.pack(fill="x")
-        self.label(row, "Lighting", 18, True).pack(side="left", padx=(0, 12))
-        state = self.label(row, size=21)
-        state.config(textvariable=self.connection_text)
-        state.pack(side="left")
-        self.system_blind_status_label = self.label(room, size=14, muted=True)
-        self.wrap_label(self.system_blind_status_label).pack(fill="x", pady=(4, 0))
-        self.update_blind_buttons()
-        self.recovery_contents(room)
-        health = tk.Frame(room, bg=self.bg)
-        health.pack(fill="x", pady=(14, 0))
-        self.label(health, "Room health", 18).pack(side="left")
-        self.diagnostics_check = self.button(health, "Check now", self.check_room_diagnostics)
-        self.diagnostics_check.config(font=(self.font_family, 15), pady=6)
-        self.diagnostics_check.pack(side="right")
-        self.diagnostics_age = self.label(health, size=14, muted=True)
-        self.diagnostics_age.pack(side="right", padx=(0, 12))
+
+        def checked(header):
+            box = tk.Frame(header, bg=self.bg)
+            self.diagnostics_check = self.button(box, "Check now", self.check_room_diagnostics)
+            self.diagnostics_check.pack(side="right")
+            self.diagnostics_age = self.label(box, size="small", muted=True)
+            self.diagnostics_age.pack(side="right", padx=2 * GAP)
+            return box
+
+        room = self.section(self.body, "Room health", checked)
         self.diagnostics_rows = tk.Frame(room, bg=self.bg)
-        self.diagnostics_rows.pack(fill="x", pady=(4, 0))
-        self.diagnostics_empty = self.label(self.diagnostics_rows, "Not checked yet.", 16, True)
-        self.diagnostics_entries = []
-        self.diagnostics_rows_key = None
-        self.diagnostics_message = self.label(room, size=14, muted=True)
-        self.wrap_label(self.diagnostics_message).pack(fill="x", pady=(4, 0))
-        # This panel: its own health, power and the Legacy fallback.
-        self.health_details = self.label(panel, size=15)
-        self.wrap_label(self.health_details).pack(fill="x", pady=(0, 6))
-        self.power_label = self.label(panel, size=15, muted=True)
-        self.wrap_label(self.power_label).pack(fill="x")
-        self.power_buttons = []
-        actions = tk.Frame(panel, bg=self.bg)
-        actions.pack(fill="x", side="bottom", pady=(12, 0))
-        for operation, title in (("reboot", "Restart panel"), ("shutdown", "Shut down")):
-            button = self.button(actions, title, lambda operation=operation: self.confirm_power(operation))
-            button.config(font=(self.font_family, 16), pady=10)
-            button.pack(fill="x", pady=(0, 8))
-            self.power_buttons.append((button, operation))
-        fallback = self.button(actions, "Open Legacy app", lambda: self.show("original"))
-        fallback.config(font=(self.font_family, 16), pady=10, image=self.icon("original", self.ink, 22), compound="left")
-        fallback.pack(fill="x")
-        self.original_fallback_button = fallback
+        self.diagnostics_rows.pack(fill="x")
+        self.diagnostics_empty = self.label(self.diagnostics_rows, "Not checked yet.", muted=True)
+        self.diagnostics_entries, self.diagnostics_rows_key = [], None
+        self.system_blind_status_label = self.note(room)
+        self.diagnostics_message = self.note(room)
+        self.update_blind_buttons()
+
+        def topics(header):
+            names = [item[0] for item in SUPPORT]
+            return self.selector(header, names, "Help topics", lambda name: self.choose_support(names.index(name)))
+
+        self.recovery_contents(self.section(self.body, "Fix a problem", topics))
+
+        def facts(header):
+            box = tk.Frame(header, bg=self.bg)
+            self.health_details = self.label(box, size="small", muted=True)
+            self.health_details.pack(side="right")
+            self.power_label = self.label(box, size="small", muted=True)
+            self.power_label.pack(side="right", padx=2 * GAP)
+            return box
+
+        panel = self.section(self.body, "This panel", facts)
+        reboot, shutdown, legacy = self.row_buttons(panel, [
+            ("Restart panel", lambda: self.confirm_power("reboot"), False),
+            ("Shut down", lambda: self.confirm_power("shutdown"), False),
+            ("Open Legacy app", lambda: self.show("original"), False),
+        ])
+        self.power_buttons = [(reboot, "reboot"), (shutdown, "shutdown")]
+        self.original_fallback_button = legacy
         self.poll_power()
-        # Staff help sits in the panel column (packed above its buttons) so the page fits 800 px.
-        topic = tk.Frame(panel, bg=self.bg)
-        topic.pack(fill="x", side="bottom", pady=(12, 0))
-        self.label(topic, "Help and maintenance steps", 15, muted=True).pack(anchor="w", pady=(0, 4))
-        selected = tk.StringVar(value="Choose a topic")
-        menu = tk.OptionMenu(
-            topic,
-            selected,
-            *[item[0] for item in SUPPORT],
-            command=lambda name: self.choose_support(
-                [item[0] for item in SUPPORT].index(name)
-            ),
-        )
-        menu.config(
-            font=(self.font_family, 16),
-            bg=self.control,
-            fg=self.ink,
-            highlightthickness=1,
-            highlightbackground=self.border,
-            highlightcolor=self.ink,
-            bd=0,
-            padx=18,
-            pady=10,
-            activebackground=self.pressed_colour(),
-            activeforeground=self.ink,
-            image=self.icon("dropdown", self.ink, 24),
-            compound="right",
-            indicatoron=False,
-        )
-        menu["menu"].config(
-            font=(self.font_family, 18),
-            bg=self.control,
-            fg=self.ink,
-            activebackground=self.pressed_colour(),
-            activeforeground=self.ink,
-            activeborderwidth=0,
-        )
-        menu.pack(fill="x")
         self.update_health()
 
     def support_topic_contents(self):

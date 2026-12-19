@@ -11,7 +11,7 @@ from panel_version import VERSION
 import os
 import time
 import tkinter as tk
-from panel_common import ADVANCED_PAGES, SETTINGS_PAGES, CHANNELS, CHANNEL_COLOURS
+from panel_common import GAP, ADVANCED_PAGES, SETTINGS_PAGES, CHANNELS, CHANNEL_COLOURS
 
 
 class PanelViews:
@@ -183,9 +183,7 @@ class PanelViews:
                     self.about_contents(detail)
                 else:
                     self.settings_contents(detail, page)
-                    saved = self.label(detail, size=15, muted=True)
-                    saved.config(textvariable=self.preference_text)
-                    self.wrap_label(saved).pack(fill="x", pady=(8, 0))
+                    self.note(detail).config(textvariable=self.preference_text)
             finally:
                 self.body = shell
         if previous is not None:
@@ -467,163 +465,58 @@ class PanelViews:
         self.feedback_card(self.body)
         self.light_feedback_card.pack_configure(side="bottom", before=editor)
 
-    def preference_menu(self, parent, title, choices, current, choose):
-        # One current-value selector for every saved preference (AGENTS.md design rule).
-        row = tk.Frame(parent, bg=parent.cget("bg"))
-        row.pack(fill="x", pady=(8, 8))
-        self.label(row, title, 19).pack(side="left")
-        values = dict(choices)
-        selected = tk.StringVar(
-            master=self.root,
-            value=next(label for label, value in choices if value == current),
-        )
-        menu = tk.OptionMenu(row, selected, *values, command=lambda label: choose(values[label]))
-        menu._preference_value = selected  # Keep Tk's selected value alive with its menu.
-        menu.config(
-            font=(self.font_family, 18), bg=self.control, fg=self.ink,
-            activebackground=self.pressed_colour(), activeforeground=self.ink,
-            highlightthickness=1, highlightbackground=self.border, highlightcolor=self.ink,
-            bd=0, padx=14, pady=10, width=240,
-            image=self.icon("dropdown", self.ink, 24), compound="right", indicatoron=False,
-        )
-        menu["menu"].config(
-            font=(self.font_family, 20), bg=self.control, fg=self.ink,
-            activebackground=self.pressed_colour(), activeforeground=self.ink,
-            activeborderwidth=5,
-        )
-        menu.pack(side="right")
-        return menu
-
     def settings_contents(self, content, key):
         if key == "appearance":
-            self.label(content, "Appearance", 25).pack(anchor="w", pady=(0, 6))
-            self.label(content, "Choose how this panel looks.", 18, True).pack(
-                anchor="w", pady=(0, 8)
-            )
-            self.preference_menu(
-                content, "Theme", [("Light", "light"), ("Dark", "dark"), ("Automatic", "auto")],
-                self.theme_choice, self.choose_theme,
-            )
+            self.setting(content, "Theme", [("Light", "light"), ("Dark", "dark"), ("Automatic", "auto")],
+                         self.theme_choice, self.choose_theme)
             if self.theme_choice == "auto":
-                self.label(content, "Automatic schedule", 21).pack(anchor="w", pady=(18, 4))
-                schedule = "Light from %02d:%02d · Dark from %02d:%02d" % (
-                    divmod(self.args.light_at, 60) + divmod(self.args.dark_at, 60)
-                )
-                self.label(content, schedule, 20).pack(anchor="w", pady=(0, 6))
-                self.row_buttons(
-                    content,
-                    [(text, lambda field=field, delta=delta: self.adjust_schedule(field, delta), False)
-                     for text, field, delta in [
-                         ("Light −1 h", "light_at", -60), ("Light +1 h", "light_at", 60),
-                         ("Dark −1 h", "dark_at", -60), ("Dark +1 h", "dark_at", 60),
-                     ]],
-                )
-                self.wrap_label(self.label(
-                    content, "Auto waits for idle time.", 17, True
-                )).pack(fill="x", pady=(8, 0))
-            self.preference_menu(
-                content, "Touch explanations", [("On", True), ("Off", False)],
-                self.help_on, self.choose_tips,
-            )
+                group = self.section(content)
+                self.label(group, "Automatic schedule").pack(anchor="w")
+                self.label(group, "Light from %02d:%02d · Dark from %02d:%02d" % (
+                    divmod(self.args.light_at, 60) + divmod(self.args.dark_at, 60)), "small", True
+                ).pack(anchor="w", pady=(0, GAP))
+                self.row_buttons(group, [
+                    (text, lambda field=field, delta=delta: self.adjust_schedule(field, delta), False)
+                    for text, field, delta in [("Light −1 h", "light_at", -60), ("Light +1 h", "light_at", 60),
+                                               ("Dark −1 h", "dark_at", -60), ("Dark +1 h", "dark_at", 60)]])
+                self.note(group, "The theme changes only after a minute without touches.")
+            self.setting(content, "Touch explanations", [("On", True), ("Off", False)],
+                         self.help_on, self.choose_tips, "Short hints at the bottom of the screen.")
         elif key == "clock":
-            self.label(content, "Date & weather", 25).pack(anchor="w", pady=(0, 8))
-            self.label(content, time.strftime("%A, %d %B %Y"), 23).pack(
-                anchor="w", pady=(0, 6)
-            )
-            self.label(
-                content, getattr(self.args, "timezone", "System timezone"), 18, True
-            ).pack(anchor="w", pady=(0, 10))
-            self.preference_menu(
-                content, "Time format", [("12-hour", "12"), ("24-hour", "24")],
-                "24" if self.clock_24 else "12", self.choose_clock,
-            )
-            self.preference_menu(
-                content, "Temperature", [("Celsius (°C)", "c"), ("Fahrenheit (°F)", "f")],
-                self.temperature_unit, self.choose_temperature,
-            )
-            self.label(
-                content, "Display units only. No room settings change.", 17, True
-            ).pack(anchor="w", pady=8)
-            source = self.label(content, size=16, muted=True)
-            source.config(textvariable=self.weather_text, height=3)
-            self.wrap_label(source).pack(fill="x", pady=(12, 0))
+            self.label(content, time.strftime("%A, %d %B %Y") + " · " +
+                       getattr(self.args, "timezone", "System timezone"), "body", True
+                       ).pack(anchor="w", pady=(0, 2 * GAP))
+            self.setting(content, "Time format", [("12-hour", "12"), ("24-hour", "24")],
+                         "24" if self.clock_24 else "12", self.choose_clock)
+            self.setting(content, "Temperature", [("Celsius (°C)", "c"), ("Fahrenheit (°F)", "f")],
+                         self.temperature_unit, self.choose_temperature, "Display only; the room is not changed.")
+            source = self.note(content)
+            source.config(textvariable=self.weather_text)
         elif key == "screen":
-            self.label(content, "Screen", 25).pack(anchor="w", pady=(0, 4))
-            self.preference_menu(
-                content, "Screen saver", [("Off", 0), ("1 minute", 60), ("5 minutes", 300), ("15 minutes", 900)],
-                self.idle_timeout, self.choose_idle,
-            )
-            self.label(
-                content,
-                "First touch opens Home. Pauses during commands.",
-                14,
-                True,
-            ).pack(anchor="w", pady=(0, 6))
-            self.label(content, "Display", 19).pack(anchor="w", pady=(18, 2))
-            self.row_buttons(
-                content,
-                [
-                    ("Blank screen", lambda: self.show("black"), False),
-                    ("Preview screen saver", lambda: self.show("visitor"), False),
-                ],
-                height=50,
-            )
-            self.label(
-                content,
-                "Blank keeps the backlight on. Hold 2 seconds to return.",
-                14,
-                True,
-            ).pack(anchor="w", pady=(0, 6))
-            self.label(content, "Blind controls", 19).pack(anchor="w", pady=(18, 2))
-            if self.blind_state()["connected"]:
-                permission = self.button(
-                    content,
-                    "Lock blind movement" if self.blinds_enabled else "Unlock blind movement",
-                    lambda: self.choose_blinds_enabled(not self.blinds_enabled)
-                    if self.blind_state()["connected"] else None,
-                )
-                permission.config(font=(self.font_family, 17), pady=10)
-                permission.pack(anchor="w", pady=(6, 8))
-            self.wrap_label(
-                self.label(
-                    content,
-                    (
-                        BLINDS_UNAVAILABLE
-                        if not self.blind_state()["connected"]
-                        else self.blind_state()["reason"]
-                    ),
-                    14,
-                    True,
-                )
-            ).pack(fill="x", pady=(0, 6))
-            self.preference_menu(
-                content, "Blinds on Home", [("Shown", "disabled"), ("Hidden", "hidden")],
-                self.blinds_display, self.choose_blinds_display,
-            )
+            self.setting(content, "Screen saver",
+                         [("Off", 0), ("1 minute", 60), ("5 minutes", 300), ("15 minutes", 900)],
+                         self.idle_timeout, self.choose_idle, "First touch opens Home. Pauses during commands.")
+            display = self.section(content)
+            self.row_buttons(display, [("Blank screen", lambda: self.show("black"), False),
+                                       ("Preview screen saver", lambda: self.show("visitor"), False)])
+            self.note(display, "Blank keeps the backlight on. Hold 2 seconds to return.")
+            blinds = self.blind_state()
+            if blinds["connected"]:
+                self.setting(content, "Blind movement", [("Allowed", True), ("Locked", False)],
+                             self.blinds_enabled, self.choose_blinds_enabled, blinds["reason"])
+            self.setting(content, "Blinds on Home", [("Shown", "disabled"), ("Hidden", "hidden")],
+                         self.blinds_display, self.choose_blinds_display,
+                         None if blinds["connected"] else BLINDS_UNAVAILABLE)
 
     def about_contents(self, parent):
-        self.label(parent, "Smart Conference Room", 27).pack(anchor="w", pady=(0, 8))
-        self.label(parent, "Touch panel · " + VERSION, 20, True).pack(
-            anchor="w", pady=(0, 28)
-        )
-        if BUILD_COMMIT:
-            self.label(parent, "Build " + BUILD_COMMIT, 15, True).pack(
-                anchor="w", pady=(0, 16)
-            )
-        self.label(parent, "Built by Diyanko Bhowmik", 21).pack(
-            anchor="w", pady=(0, 10)
-        )
-        note = self.label(
-            parent,
-            "Original contributors are credited in the repository history.",
-            17,
-            True,
-        )
-        self.wrap_label(note).pack(fill="x", pady=(0, 22))
-        self.label(
-            parent, "Source: github.com/LESA-RPI/scr.touch_panel", 18, True
-        ).pack(anchor="w", pady=(0, 20))
-        self.label(parent, "Icons: Lucide · lucide.dev", 17, True).pack(anchor="w")
+        self.label(parent, "Smart Conference Room", "title").pack(anchor="w")
+        self.label(parent, "Touch panel · " + VERSION + (" · build " + BUILD_COMMIT if BUILD_COMMIT else ""),
+                   "body", True).pack(anchor="w", pady=(0, 3 * GAP))
+        for line in ("Built by Diyanko Bhowmik",
+                     "Original contributors are credited in the repository history.",
+                     "Source: github.com/LESA-RPI/scr.touch_panel",
+                     "Icons: Lucide · lucide.dev"):
+            self.label(parent, line, "body", line != "Built by Diyanko Bhowmik").pack(anchor="w", pady=(0, GAP))
         self.website_qr(parent)
 
     def website_qr(self, parent):

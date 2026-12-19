@@ -80,24 +80,18 @@ def test_explicit_blind_permission_action_requires_a_connected_adapter(view):
     view.open_advanced("screen")
     view.root.update()
 
-    def permission_buttons():
-        return [w for w in widgets(view.body) if isinstance(w, panel.tk.Button)
-                and w.cget("text") in ("Lock blind movement", "Unlock blind movement")]
+    def shown():
+        return "Blind movement" in texts(view)
 
-    assert not permission_buttons() and not view.blinds_enabled
+    assert not shown() and not view.blinds_enabled
     view.adapter_metadata({"blinds_connected": True})
     view.root.update()
-    permission, = permission_buttons()
-    assert permission.cget("text") == "Unlock blind movement"
-    permission.invoke()
-    view.root.update()
+    assert shown()
+    select(view, "Blind movement", "Allowed")
     assert view.blinds_enabled
-    permission, = permission_buttons()
-    assert permission.cget("text") == "Lock blind movement"
-    permission.invoke()
-    view.root.update()
+    select(view, "Blind movement", "Locked")
     assert not view.blinds_enabled
     view.adapter_metadata({"blinds_connected": False})
     view.root.update()
-    assert not permission_buttons() and not requests
+    assert not shown() and not requests
     view.worker = None

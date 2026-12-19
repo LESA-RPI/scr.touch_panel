@@ -11,6 +11,7 @@ from time import localtime, monotonic
 from lighting_recovery import LightingRecovery
 from preferences import sync_directory
 from room_actions import RESTARTS
+from panel_common import GAP
 from scr_touch_panel_lights import PRESETS
 
 
@@ -18,6 +19,7 @@ BLINDS_UNCONFIRMED = "Blinds may not have finished moving. Check them, then pres
 # Room services leak memory; restart them weekly in the quiet hour when nobody is using the panel.
 AUTO_RESTART_DAYS, AUTO_RESTART_HOUR, AUTO_RESTART_IDLE_S = 7, 4, 2 * 3600
 RESTART_NAMES = {"restart-lights": "Restart lights", "restart-services": "Restart room services"}
+RESTART_HINT = "Lights stay on. Restart lights takes about 30 seconds; room services about 2 minutes."
 RESTART_NOTES = {
     "restart-lights": "The room's light service restarts. If a light is not answering, the ceiling lights are also switched off and on, and the room is dark for about a minute. The panel then checks the lights.",
     "restart-services": "Use this when the room feels slow or Room health asks for it. The lights, blinds, sensors, Sun/Circ and TV display restart. Lights stay as they are; controls pause for about two minutes.",
@@ -132,24 +134,25 @@ class PanelRecovery:
 
     def recovery_contents(self, parent):
         card = tk.Frame(parent, bg=self.bg)
-        card.pack(fill="x", pady=(10, 0))
+        card.pack(fill="x", pady=(GAP, 0))
+        # System always shows its three fixes in one equal row; elsewhere only what helps now.
         card._system = self.mode == "health"
+        items = [("Check connection", self.check_connection_after_release, False),
+                 ("Restart lights", self.restart_lights_pressed, False)]
+        if card._system:
+            items.append(("Restart room services", lambda: self.restart_lights_pressed("restart-services"), False))
+            buttons = self.row_buttons(card, items)
+        else:
+            row = tk.Frame(card, bg=self.bg)
+            row.pack(anchor="w", pady=(0, GAP))
+            buttons = [self.button(row, text, action) for text, action, _ in items]
+        self.recovery_button, self.restart_button = buttons[:2]
+        self.services_button = buttons[2] if card._system else None
         # Buttons above the explanation: changing text never moves a touch target.
-        buttons = tk.Frame(card, bg=self.bg)
-        buttons.pack(anchor="w", pady=(0, 8))
-        self.recovery_label = self.label(card, size=17)
+        self.recovery_label = self.note(card) if card._system else self.wrap_label(self.label(card))
+        if not card._system:
+            self.recovery_label.pack(fill="x")
         self.recovery_label._card = card
-        self.wrap_label(self.recovery_label).pack(fill="x")
-        self.recovery_button = self.button(buttons, "Check connection", self.check_connection_after_release)
-        self.recovery_button.config(font=(self.font_family, 18), pady=14, padx=18)
-        self.recovery_button.pack(side="left")
-        self.restart_button = self.button(buttons, "Restart lights", self.restart_lights_pressed)
-        self.restart_button.config(font=(self.font_family, 18), pady=14, padx=18)
-        services = tk.Frame(card, bg=self.bg)  # own row: three buttons do not fit one line
-        services.pack(anchor="w", pady=(0, 8), before=self.recovery_label)
-        self.services_button = self.button(services, "Restart room services",
-                                           lambda: self.restart_lights_pressed("restart-services"))
-        self.services_button.config(font=(self.font_family, 18), pady=14, padx=18)
         self.update_recovery_view()
 
     def update_recovery_view(self):
@@ -168,7 +171,7 @@ class PanelRecovery:
         blocker = self.restart_lights_blocker() if show_restart else None
         detail = state.get("detail", "")
         if card._system:
-            text = state.get("title", "") + ". " + detail
+            text = (RESTART_HINT if status == "normal" else state.get("title", "") + ". " + detail)
         elif status == "returning":
             text = "Reading current settings before everyday controls return."
         else:
@@ -187,7 +190,7 @@ class PanelRecovery:
             self.args.live_lights and status not in ("normal", "writing")
         )
         if show_card and not card.winfo_manager():
-            card.pack(fill="x", pady=(6, 0))
+            card.pack(fill="x", pady=(GAP, 0))
         elif not show_card and card.winfo_manager():
             card.pack_forget()
 
@@ -196,6 +199,14 @@ class PanelRecovery:
         style = "normal" if state["can_check"] else "disabled"
         if button.cget("text") != text or button.cget("state") != style:
             button.config(text=text, state=style)
+        if card._system:  # fixed row: only text and state change
+            for verb, widget in (("restart-lights", restart), ("restart-services", self.services_button)):
+                busy = status == "restarting" and self.restart_verb == verb
+                text = "Restarting…" if busy else RESTART_NAMES[verb]
+                style = "disabled" if blocker or not show_restart else "normal"
+                if widget.cget("text") != text or widget.cget("state") != style:
+                    widget.config(text=text, state=style)
+            return
         if state["can_check"] or checking:
             if not button.winfo_manager():
                 if restart.winfo_manager():
@@ -204,19 +215,15 @@ class PanelRecovery:
                     button.pack(side="left")
         elif button.winfo_manager():
             button.pack_forget()
-
-        for verb, widget, shown in (("restart-lights", restart, show_restart),
-                                    ("restart-services", self.services_button, show_restart and card._system)):
-            if shown:
-                busy = status == "restarting" and self.restart_verb == verb
-                text = "Restarting…" if busy else RESTART_NAMES[verb]
-                style = "disabled" if blocker else "normal"
-                if widget.cget("text") != text or widget.cget("state") != style:
-                    widget.config(text=text, state=style)
-                if not widget.winfo_manager():
-                    widget.pack(side="left", padx=(10, 0))
-            elif widget.winfo_manager():
-                widget.pack_forget()
+        if show_restart:
+            text = "Restarting…" if status == "restarting" else "Restart lights"
+            style = "disabled" if blocker else "normal"
+            if restart.cget("text") != text or restart.cget("state") != style:
+                restart.config(text=text, state=style)
+            if not restart.winfo_manager():
+                restart.pack(side="left", padx=(GAP, 0))
+        elif restart.winfo_manager():
+            restart.pack_forget()
 
     # ---------- Restart lights (room computer action) ----------
 

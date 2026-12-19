@@ -80,8 +80,8 @@ def test_blind_permissions_appear_when_helper_connects_on_open_settings(view):
             for child in widget.winfo_children():
                 yield from walk(child)
         return [widget for widget in walk(view.body)
-                if isinstance(widget, panel.tk.Button) and widget.winfo_ismapped()
-                and widget.cget("text") in ("Lock blind movement", "Unlock blind movement")]
+                if isinstance(widget, panel.tk.Label) and widget.winfo_ismapped()
+                and widget.cget("text") == "Blind movement"]
     assert not choices()
     view.worker_ready = True
     view.worker = SimpleNamespace(poll=lambda: None)

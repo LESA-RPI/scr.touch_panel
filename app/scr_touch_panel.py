@@ -41,6 +41,9 @@ from tkinter.font import Font
 
 from panel_common import (
     FONT,
+    GAP,
+    TEXT,
+    TOUCH,
     PAGE_REFERENCES,
     TIPS,
     boot_identity,
@@ -357,11 +360,11 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             self.status_text.set("Panel journal unavailable: " + str(error))
         return self.sequence
 
-    def label(self, parent, text="", size=20, muted=False):
+    def label(self, parent, text="", size="body", muted=False):
         return tk.Label(
             parent,
             text=text,
-            font=(FONT, size),
+            font=(FONT, TEXT.get(size, size)),
             fg=self.muted if muted else self.ink,
             bg=parent.cget("bg"),
             anchor="w",
@@ -568,7 +571,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             parent,
             text=text,
             command=action,
-            font=(FONT, 19, "bold" if accent else "normal"),
+            font=(FONT, TEXT["body"], "bold" if accent else "normal"),
             fg=self.ink,
             bg=self.control,
             activebackground=self.pressed_colour(),
@@ -579,8 +582,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             highlightthickness=1,
             highlightbackground=self.control,
             highlightcolor=self.control,
-            padx=14,
-            pady=13,
+            padx=2 * GAP,
+            pady=12,  # with body text: TOUCH tall
             takefocus=True,
         )
         button.bind("<ButtonPress-1>", lambda event: self.show_tip(text), add="+")
@@ -622,9 +625,59 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             self.photo(key, panel_icons.control(kind, colour, size))
         return self.icon_cache[key]
 
-    def row_buttons(self, parent, items, height=64):
+    def note(self, parent, text="", **pack):
+        """Small muted explanation under a control; wraps to its width."""
+        label = self.wrap_label(self.label(parent, text, "small", True))
+        label.pack(fill="x", pady=(GAP // 2, 0), **pack)
+        return label
+
+    def section(self, parent, title=None, right=None):
+        """A titled group. `right` builds a widget for the header's right side."""
+        frame = tk.Frame(parent, bg=parent.cget("bg"))
+        frame.pack(fill="x", pady=(0, 3 * GAP))
+        if title:
+            header = tk.Frame(frame, bg=frame.cget("bg"))
+            header.pack(fill="x", pady=(0, GAP))
+            self.label(header, title, "heading").pack(side="left")
+            if right:
+                right(header).pack(side="right")
+        return frame
+
+    def selector(self, parent, labels, current, choose):
+        """The one dropdown: current value shown, choices on touch."""
+        value = tk.StringVar(master=self.root, value=current)
+        menu = tk.OptionMenu(parent, value, *labels, command=choose)
+        menu._value = value  # Tk keeps only a name; keep the variable alive with the menu
+        menu.config(
+            font=(FONT, TEXT["body"]), bg=self.control, fg=self.ink,
+            activebackground=self.pressed_colour(), activeforeground=self.ink,
+            highlightthickness=0, bd=0, padx=2 * GAP, pady=12, width=220,
+            image=self.icon("dropdown", self.ink, 24), compound="right", indicatoron=False,
+        )
+        menu["menu"].config(
+            font=(FONT, TEXT["heading"]), bg=self.control, fg=self.ink,
+            activebackground=self.pressed_colour(), activeforeground=self.ink, activeborderwidth=6,
+        )
+        return menu
+
+    def setting(self, parent, title, choices, current, choose, note=None):
+        """A saved preference: name on the left, its current value on the right."""
+        frame = tk.Frame(parent, bg=parent.cget("bg"))
+        frame.pack(fill="x", pady=(0, 2 * GAP))
+        row = tk.Frame(frame, bg=frame.cget("bg"))
+        row.pack(fill="x")
+        self.label(row, title).pack(side="left")
+        values = dict(choices)
+        menu = self.selector(row, list(values), next(k for k, v in choices if v == current),
+                             lambda label: choose(values[label]))
+        menu.pack(side="right")
+        if note:
+            self.note(frame, note)
+        return menu
+
+    def row_buttons(self, parent, items, height=TOUCH):
         row = tk.Frame(parent, bg=parent.cget("bg"), height=height)
-        row.pack(fill="x", pady=6)
+        row.pack(fill="x", pady=(0, GAP))
         row.grid_propagate(False)
         row.rowconfigure(0, weight=1)
         buttons = []
@@ -633,7 +686,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             # Spacer columns keep the actual button widths equal, including the last.
             row.columnconfigure(index * 2, weight=1, uniform="buttons")
             if index:
-                row.columnconfigure(index * 2 - 1, minsize=12)
+                row.columnconfigure(index * 2 - 1, minsize=GAP)
             button.grid(row=0, column=index * 2, sticky="nsew")
             buttons.append(button)
         return buttons
@@ -1716,13 +1769,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             )
             return
         self.health_details.config(
-            text="Memory %d of %d MB free\nDisk %.1f GB free · %.0f °C"
-            % (
-                h["ram_available"],
-                h["ram_total"],
-                h["disk_available"],
-                h["temperature"],
-            )
+            text="%d MB memory free · %.0f GB disk free · %.0f °C"
+            % (h["ram_available"], h["disk_available"], h["temperature"])
         )
         self.power_label.config(
             text="Power: " + h["power"],
@@ -1961,11 +2009,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         ) or self.preference_error
         if error:
             return "Appearance settings could not be saved or loaded; current choices still work."
-        return (
-            "Appearance choices save automatically on this device."
-            if self.preferences
-            else "Preview preferences last for this session. No room settings are saved."
-        )
+        # Saving is silent when it works; only a problem or a preview is worth a line.
+        return "" if self.preferences else "Preview: choices last for this session only."
 
     def save_preferences(self):
         if self.preferences:
