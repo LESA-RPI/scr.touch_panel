@@ -1,80 +1,43 @@
 # SCR room touch panel
 
-Touch controls for the LESA Smart Conference Room. The original application and
-the newer Beta client have separate entrypoints and share the existing room
-services. Beta does not yet cover every original feature.
+Use the Beta touch panel or room website to control the LESA Smart Conference Room.
 
-## Choose the version
-
-| Version | Source and setup |
+| Page | What you can do |
 |---|---|
-| Original application | [main.py](main.py); requires the installed custom ROS clients and room environment |
-| Earlier Beta baseline | [app/scr_touch_panel.py](app/scr_touch_panel.py) on `main`; installed launcher expects Ubuntu/Python 2.7 |
-| Fresh Pi OS and current Beta | [Branch README](https://github.com/LESA-RPI/scr.touch_panel/blob/experiment/fresh-pi-setup-20261013/README.md); Python 3 setup and newer interface under review in [PR #1](https://github.com/LESA-RPI/scr.touch_panel/pull/1) |
+| Home | Turn the lights on or off, use the blinds when unlocked, and see the time and outdoor weather. Lights on applies Fid. **Undo** reverses a light change for 30 seconds. |
+| Lights | Adjust white light, choose a scene, run a programme when available, or mix the light colours. |
+| Help | Numbered steps for everyday tasks and for when something goes wrong, gentlest fix first. |
+| Tour | A live 3D picture of the room: the lights as they are now, and where each kind of sensor looks. Positions are approximate. |
+| Settings | Open Screen, Appearance, Date & weather, System or About. About shows the version and build. |
 
-The newer interface calls the original application **Legacy**. This baseline
-uses **Original**. Check the cabinet's installed release before maintenance;
-the default branch does not identify what is running on a device.
+Join **SCR_AP** and use the website QR in **Help** or **Settings → About** on the panel.
+Ask at the CSCMS Suite (CII 7015) for the Wi-Fi key. [LESA room guide](https://app.notion.com/p/f8f36eb121b04faeac3259d5ce380308)
 
-## Try the baseline without room hardware
+Blinds start **Locked**. In **Settings → Screen**, show the blind buttons and
+unlock them when the blinds are connected. Use the buttons on **Home** to move
+them. The controls report whether the room accepted a request.
 
-Use desktop Python 3.11 or newer with Tk available. `python -m tkinter` checks
-Tk. On Linux, install distribution Tk and virtual-environment packages if needed.
+## Check the room or switch to Legacy
 
-```sh
-git clone https://github.com/LESA-RPI/scr.touch_panel.git
-cd scr.touch_panel
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -r app/requirements.txt
-python -B app/scr_touch_panel.py --windowed --duration 600 --theme light
-```
+- **Ready** means lighting controls are available. If you see **Check needed**,
+  open the header status or **Settings → System** and choose **Check connection**.
+  The check keeps the current light levels. Wait for Ready before making another change.
+- **Settings → System** lists fixes from gentlest to strongest: Check connection, Restart lights,
+  Restart room services, Power-cycle lights, Restart panel. Each asks first and says what happens.
+  Restart lights keeps the lights on unless one is off the network; then the room is dark for
+  about a minute. Wait for the follow-up check; after an error, choose **Check connection**.
+- Room services restart themselves weekly in the early morning when nobody is using the panel.
+- **Legacy** opens the original app from **Settings → System**.
+  Website lighting pauses while Legacy is open. Choose **Home** to return to Beta.
+  The panel stops Sun/Circ and checks the lights before returning to Ready.
+- **Website offline** means the site cannot reach the panel. It reconnects automatically.
 
-On Windows, use `python` in place of `python3` and activate with
-`.venv\Scripts\Activate.ps1`. This preview moves no room devices and starts no
-recording. Desktop requirements are separate from the installed Ubuntu stack.
-For fresh Raspberry Pi OS, use the branch guide above rather than this launcher.
+## For maintainers and agents
 
-## Operate the baseline
+- [AGENTS.md](AGENTS.md) for ownership, safety and contribution rules.
+- [WORKFLOWS.md](WORKFLOWS.md) for deployment, setup and recovery.
+- [docs/interface.md](docs/interface.md) for command and data contracts.
 
-In this version, Settings returns to Original controls and its touch strip
-returns to Beta. Credits are in Settings. Lighting sliders send automatically;
-confirmation means controller readback, not measured physical brightness.
-Opening Original or exiting waits for restoration of Beta's starting light scene.
-If the result is uncertain, stop changing lights and coordinate with the room host.
-
-Practice annotations have `recording: false`; they do not start a sensor recorder.
-System reports panel readings and advertised services, not physical sensor health.
-A stationary two-second press leaves the black screen; its backlight stays on.
-The updated branch has different navigation and additional features.
-
-## Install, maintain or restore
-
-| Need | Reference |
-|---|---|
-| Connect lighting and establish ownership | [Connection checks](WORKFLOWS.md#before-connected-control) |
-| Switch modes or recover an uncertain result | [Switching and recovery](WORKFLOWS.md#switching-and-recovery) |
-| Set up autostart or roll back | [Startup and rollback](WORKFLOWS.md#startup-and-rollback) |
-| Restore hardware or provision a replacement | [Backup and rebuild](WORKFLOWS.md#backup-and-rebuild) |
-| Add a profile or experiment adapter | [Interface contracts](docs/interface.md) |
-
-The installed launcher expects the older Python 2.7/Tk/Pillow environment and
-custom ROS workspace. Desktop Python 3 preview support does not migrate that
-launcher. Existing room servers remain separate dependencies; upgrading the
-panel does not require replacing them. Coordinate ownership before live control.
-
-Git preserves source, not a complete system. Obtain private configuration and
-recovery bundles from the room custodian. Check manifests, scope and read-error
-records: an incomplete image is not an exact clone. Keep captures, credentials,
-participant data and host settings outside this public repository.
-
-Run `python -m pytest tests` with pytest installed. Baseline checks cover profiles,
-lighting restoration and uncertain results. Earlier bounded cabinet trials do not
-qualify another release, replacement hardware or prolonged reliability. Preserve
-release hashes and original contributors when cleaning public documentation.
-
-General panel code belongs here; Project-X owns its optional recorder integration.
-Browser/tablet clients are planned, not implemented.
-
-Beta: **Diyanko Bhowmik**, with Codex assistance. Original contributors remain in
-Git history. The supplied LESA logo is retained unchanged.
+Touch interface by **Diyanko Bhowmik**, with Codex assistance. Original contributors are in Git history.
+The supplied LESA logo is retained unchanged. Control and weather artwork is adapted from
+[Lucide](https://lucide.dev/), with notices and [licence](assets/icons/LICENSE).

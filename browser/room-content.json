@@ -1,0 +1,3484 @@
+{
+  "version": 1,
+  "app_version": "0.2.20",
+  "icons": {
+    "tools": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M10 5H3"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 19H3"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M14 3v4"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 17v4"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M21 12h-9"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M21 19h-5"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M21 5h-7"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8 10v4"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8 12H3"
+        }
+      }
+    ],
+    "home": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+        }
+      }
+    ],
+    "lighting": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M9 18h6"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M10 22h4"
+        }
+      }
+    ],
+    "white": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M9 18h6"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M10 22h4"
+        }
+      }
+    ],
+    "off": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16.8 11.2c.8-.9 1.2-2 1.2-3.2a6 6 0 0 0-9.3-5"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m2 2 20 20"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M6.3 6.3a4.67 4.67 0 0 0 1.2 5.2c.7.7 1.3 1.5 1.5 2.5"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M9 18h6"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M10 22h4"
+        }
+      }
+    ],
+    "scenes": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"
+        }
+      }
+    ],
+    "sensors": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M6.453 15h11.094"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8.5 2h7"
+        }
+      }
+    ],
+    "appearance": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 2v2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 12a4 4 0 0 0-4-4"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m19 5-1.256 1.256"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M20 12h2"
+        }
+      }
+    ],
+    "clock": [
+      {
+        "tag": "circle",
+        "attributes": {
+          "cx": "12",
+          "cy": "12",
+          "r": "10"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 6v6l4 2"
+        }
+      }
+    ],
+    "screen": [
+      {
+        "tag": "rect",
+        "attributes": {
+          "width": "20",
+          "height": "14",
+          "x": "2",
+          "y": "3",
+          "rx": "2"
+        }
+      },
+      {
+        "tag": "line",
+        "attributes": {
+          "x1": "8",
+          "x2": "16",
+          "y1": "21",
+          "y2": "21"
+        }
+      },
+      {
+        "tag": "line",
+        "attributes": {
+          "x1": "12",
+          "x2": "12",
+          "y1": "17",
+          "y2": "21"
+        }
+      }
+    ],
+    "system": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"
+        }
+      }
+    ],
+    "about": [
+      {
+        "tag": "circle",
+        "attributes": {
+          "cx": "12",
+          "cy": "12",
+          "r": "10"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 16v-4"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 8h.01"
+        }
+      }
+    ],
+    "guide": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 5v16"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"
+        }
+      }
+    ],
+    "help": [
+      {
+        "tag": "circle",
+        "attributes": {
+          "cx": "12",
+          "cy": "12",
+          "r": "10"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 17h.01"
+        }
+      }
+    ],
+    "tour": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 5v16"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"
+        }
+      }
+    ],
+    "legacy": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M15 3h6v6"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M10 14 21 3"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
+        }
+      }
+    ],
+    "weather-sun": [
+      {
+        "tag": "circle",
+        "attributes": {
+          "cx": "12",
+          "cy": "12",
+          "r": "4"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 2v2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 20v2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m4.93 4.93 1.41 1.41"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m17.66 17.66 1.41 1.41"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M2 12h2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M20 12h2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m6.34 17.66-1.41 1.41"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m19.07 4.93-1.41 1.41"
+        }
+      }
+    ],
+    "weather-moon": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"
+        }
+      }
+    ],
+    "weather-cloud-sun": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 2v2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m4.93 4.93 1.41 1.41"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M20 12h2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m19.07 4.93-1.41 1.41"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M15.947 12.65a4 4 0 0 0-5.925-4.128"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z"
+        }
+      }
+    ],
+    "weather-cloud-moon": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M13 16a3 3 0 0 1 0 6H7a5 5 0 1 1 4.9-6z"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "transform": "translate(-2.4 3.5)",
+          "d": "M18.376 14.512a6 6 0 0 0 3.461-4.127c.148-.625-.659-.97-1.248-.714a4 4 0 0 1-5.259-5.26c.255-.589-.09-1.395-.716-1.248a6 6 0 0 0-4.594 5.36"
+        }
+      }
+    ],
+    "weather-cloud": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"
+        }
+      }
+    ],
+    "weather-cloud-rain": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 14v6"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8 14v6"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 16v6"
+        }
+      }
+    ],
+    "weather-cloud-snow": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8 15h.01"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8 19h.01"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 17h.01"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 21h.01"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 15h.01"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 19h.01"
+        }
+      }
+    ],
+    "weather-cloud-lightning": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m13 12-3 5h4l-3 5"
+        }
+      }
+    ],
+    "weather-cloud-fog": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 17H7"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M17 21H9"
+        }
+      }
+    ],
+    "weather-circle-question-mark": [
+      {
+        "tag": "circle",
+        "attributes": {
+          "cx": "12",
+          "cy": "12",
+          "r": "10"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 17h.01"
+        }
+      }
+    ],
+    "activity": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"
+        }
+      }
+    ],
+    "arrow-left": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m12 19-7-7 7-7"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M19 12H5"
+        }
+      }
+    ],
+    "blinds": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M3 3h18"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M20 7H8"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M20 11H8"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M10 19h10"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8 15h12"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M4 3v14"
+        }
+      },
+      {
+        "tag": "circle",
+        "attributes": {
+          "cx": "4",
+          "cy": "19",
+          "r": "2"
+        }
+      }
+    ],
+    "book-open": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 5v16"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"
+        }
+      }
+    ],
+    "calendar-days": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8 2v3"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 2v3"
+        }
+      },
+      {
+        "tag": "rect",
+        "attributes": {
+          "x": "3",
+          "y": "3",
+          "width": "18",
+          "height": "18",
+          "rx": "2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M3 9h18"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8 13h.01"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 13h.01"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 13h.01"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8 17h.01"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 17h.01"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 17h.01"
+        }
+      }
+    ],
+    "chevron-left": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m15 18-6-6 6-6"
+        }
+      }
+    ],
+    "chevron-right": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m9 18 6-6-6-6"
+        }
+      }
+    ],
+    "circle-check": [
+      {
+        "tag": "circle",
+        "attributes": {
+          "cx": "12",
+          "cy": "12",
+          "r": "10"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m16 9-5.5 5.5L8 12"
+        }
+      }
+    ],
+    "circle-question-mark": [
+      {
+        "tag": "circle",
+        "attributes": {
+          "cx": "12",
+          "cy": "12",
+          "r": "10"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 17h.01"
+        }
+      }
+    ],
+    "circle-slash": [
+      {
+        "tag": "circle",
+        "attributes": {
+          "cx": "12",
+          "cy": "12",
+          "r": "10"
+        }
+      },
+      {
+        "tag": "line",
+        "attributes": {
+          "x1": "9",
+          "x2": "15",
+          "y1": "15",
+          "y2": "9"
+        }
+      }
+    ],
+    "cloud-fog": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 17H7"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M17 21H9"
+        }
+      }
+    ],
+    "cloud-lightning": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m13 12-3 5h4l-3 5"
+        }
+      }
+    ],
+    "cloud-moon": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M13 16a3 3 0 0 1 0 6H7a5 5 0 1 1 4.9-6z"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "transform": "translate(-2.4 3.5)",
+          "d": "M18.376 14.512a6 6 0 0 0 3.461-4.127c.148-.625-.659-.97-1.248-.714a4 4 0 0 1-5.259-5.26c.255-.589-.09-1.395-.716-1.248a6 6 0 0 0-4.594 5.36"
+        }
+      }
+    ],
+    "cloud-rain": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 14v6"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8 14v6"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 16v6"
+        }
+      }
+    ],
+    "cloud-snow": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8 15h.01"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8 19h.01"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 17h.01"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 21h.01"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 15h.01"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 19h.01"
+        }
+      }
+    ],
+    "cloud-sun": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 2v2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m4.93 4.93 1.41 1.41"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M20 12h2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m19.07 4.93-1.41 1.41"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M15.947 12.65a4 4 0 0 0-5.925-4.128"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z"
+        }
+      }
+    ],
+    "cloud": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"
+        }
+      }
+    ],
+    "droplets": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"
+        }
+      }
+    ],
+    "external-link": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M15 3h6v6"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M10 14 21 3"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
+        }
+      }
+    ],
+    "eye-off": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M14.084 14.158a3 3 0 0 1-4.242-4.242"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m2 2 20 20"
+        }
+      }
+    ],
+    "flask-conical": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M6.453 15h11.094"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8.5 2h7"
+        }
+      }
+    ],
+    "house": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+        }
+      }
+    ],
+    "info": [
+      {
+        "tag": "circle",
+        "attributes": {
+          "cx": "12",
+          "cy": "12",
+          "r": "10"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 16v-4"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 8h.01"
+        }
+      }
+    ],
+    "layers": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"
+        }
+      }
+    ],
+    "lightbulb-off": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16.8 11.2c.8-.9 1.2-2 1.2-3.2a6 6 0 0 0-9.3-5"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m2 2 20 20"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M6.3 6.3a4.67 4.67 0 0 0 1.2 5.2c.7.7 1.3 1.5 1.5 2.5"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M9 18h6"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M10 22h4"
+        }
+      }
+    ],
+    "lightbulb": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M9 18h6"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M10 22h4"
+        }
+      }
+    ],
+    "monitor-off": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 17v4"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M17 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 1.184-1.826"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m2 2 20 20"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8 21h8"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8.656 3H20a2 2 0 0 1 2 2v10a2 2 0 0 1-.293 1.042"
+        }
+      }
+    ],
+    "monitor": [
+      {
+        "tag": "rect",
+        "attributes": {
+          "width": "20",
+          "height": "14",
+          "x": "2",
+          "y": "3",
+          "rx": "2"
+        }
+      },
+      {
+        "tag": "line",
+        "attributes": {
+          "x1": "8",
+          "x2": "16",
+          "y1": "21",
+          "y2": "21"
+        }
+      },
+      {
+        "tag": "line",
+        "attributes": {
+          "x1": "12",
+          "x2": "12",
+          "y1": "17",
+          "y2": "21"
+        }
+      }
+    ],
+    "moon": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"
+        }
+      }
+    ],
+    "pause": [
+      {
+        "tag": "rect",
+        "attributes": {
+          "x": "14",
+          "y": "3",
+          "width": "5",
+          "height": "18",
+          "rx": "1"
+        }
+      },
+      {
+        "tag": "rect",
+        "attributes": {
+          "x": "5",
+          "y": "3",
+          "width": "5",
+          "height": "18",
+          "rx": "1"
+        }
+      }
+    ],
+    "play": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"
+        }
+      }
+    ],
+    "sliders-horizontal": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M10 5H3"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 19H3"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M14 3v4"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 17v4"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M21 12h-9"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M21 19h-5"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M21 5h-7"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8 10v4"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M8 12H3"
+        }
+      }
+    ],
+    "sun-moon": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 2v2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 12a4 4 0 0 0-4-4"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m19 5-1.256 1.256"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M20 12h2"
+        }
+      }
+    ],
+    "sun": [
+      {
+        "tag": "circle",
+        "attributes": {
+          "cx": "12",
+          "cy": "12",
+          "r": "4"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 2v2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 20v2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m4.93 4.93 1.41 1.41"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m17.66 17.66 1.41 1.41"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M2 12h2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M20 12h2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m6.34 17.66-1.41 1.41"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m19.07 4.93-1.41 1.41"
+        }
+      }
+    ],
+    "sunrise": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 2v8"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m4.93 10.93 1.41 1.41"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M2 18h2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M20 18h2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m19.07 10.93-1.41 1.41"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M22 22H2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m8 6 4-4 4 4"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 18a4 4 0 0 0-8 0"
+        }
+      }
+    ],
+    "sunset": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 10V2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m4.93 10.93 1.41 1.41"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M2 18h2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M20 18h2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m19.07 10.93-1.41 1.41"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M22 22H2"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m16 6-4 4-4-4"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M16 18a4 4 0 0 0-8 0"
+        }
+      }
+    ],
+    "terminal": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M12 19h8"
+        }
+      },
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "m4 17 6-6-6-6"
+        }
+      }
+    ],
+    "thermometer": [
+      {
+        "tag": "path",
+        "attributes": {
+          "d": "M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"
+        }
+      }
+    ]
+  },
+  "themes": {
+    "light": {
+      "bg": "#ffffff",
+      "surface": "#f5f6f7",
+      "ink": "#24292d",
+      "muted": "#596269",
+      "control": "#e0e5e8",
+      "border": "#c9ced2",
+      "accent": "#1f5f99",
+      "selected_ink": "#ffffff",
+      "accent_pressed": "#2a72b3",
+      "pressed": "#d2d9dd",
+      "icon_colour": "#515d65",
+      "good": "#1d6f44",
+      "warning": "#875709",
+      "weather_warm": "#a16a24",
+      "weather_cool": "#3b7590"
+    },
+    "dark": {
+      "bg": "#171717",
+      "surface": "#202020",
+      "ink": "#f2f2f2",
+      "muted": "#bdbdbd",
+      "control": "#303030",
+      "border": "#4d4d4d",
+      "accent": "#2e6eaa",
+      "selected_ink": "#ffffff",
+      "accent_pressed": "#255d94",
+      "pressed": "#414141",
+      "icon_colour": "#c7cbce",
+      "good": "#89caa2",
+      "warning": "#e8b86a",
+      "weather_warm": "#e5b874",
+      "weather_cool": "#8cb8db"
+    }
+  },
+  "weather_accents": {
+    "sun": "weather_warm",
+    "moon": "weather_warm",
+    "cloud-sun": "weather_warm",
+    "cloud-moon": "weather_warm",
+    "cloud-rain": "weather_cool",
+    "cloud-snow": "weather_cool",
+    "cloud-lightning": "weather_cool"
+  },
+  "lighting_tabs": [
+    [
+      "White light",
+      "white"
+    ],
+    [
+      "Scenes",
+      "scenes"
+    ],
+    [
+      "Programmes",
+      "programmes"
+    ],
+    [
+      "Channels",
+      "channels"
+    ]
+  ],
+  "scenes": [
+    {
+      "id": "Fid",
+      "label": "Fid",
+      "detail": "Everyday lighting. Same as Lights on."
+    },
+    {
+      "id": "Sat",
+      "label": "Sat",
+      "detail": "Room-wide colour mixture."
+    },
+    {
+      "id": "Dul",
+      "label": "Dul",
+      "detail": "Room-wide colour mixture."
+    }
+  ],
+  "gradient": {
+    "id": "Gradient",
+    "label": "Gradient",
+    "detail": "Colour pattern across the room lights."
+  },
+  "programmes": [
+    {
+      "id": "Sun",
+      "label": "Sun",
+      "detail": "Colour and light-level curve, staggered across the room."
+    },
+    {
+      "id": "Circ",
+      "label": "Circ",
+      "detail": "Colour and light-level curve across the whole room."
+    }
+  ],
+  "presets": {
+    "Fid": [
+      39,
+      6,
+      25,
+      56,
+      57,
+      100,
+      3,
+      6
+    ],
+    "Sat": [
+      21,
+      14,
+      4,
+      73,
+      22,
+      100,
+      22,
+      4
+    ],
+    "Dul": [
+      41,
+      2,
+      25,
+      53,
+      38,
+      100,
+      2,
+      0
+    ],
+    "Off": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "previous_on": {
+    "label": "Warm white",
+    "detail": "3500 K, level 1000.",
+    "arguments": {
+      "cct": 3500,
+      "intensity": 1000
+    }
+  },
+  "unavailable_lighting": "Lighting programmes are unavailable while the room connection is not configured.",
+  "blinds_unavailable": "Not available yet: the blind adapter is not connected.",
+  "generated_from": "app/export_room_content.py",
+  "blind_actions": [
+    [
+      "lift",
+      "Lift blinds"
+    ],
+    [
+      "open",
+      "Open slats"
+    ],
+    [
+      "close",
+      "Close & lower"
+    ]
+  ],
+  "network_name": "SCR_AP",
+  "channels": [
+    {
+      "label": "Blue 1",
+      "colour": "#4764bc"
+    },
+    {
+      "label": "Blue 2",
+      "colour": "#337cb9"
+    },
+    {
+      "label": "Blue 3",
+      "colour": "#2198c2"
+    },
+    {
+      "label": "Lime",
+      "colour": "#86a83b"
+    },
+    {
+      "label": "Amber",
+      "colour": "#c69c32"
+    },
+    {
+      "label": "Orange",
+      "colour": "#d47d34"
+    },
+    {
+      "label": "Red 1",
+      "colour": "#ba6052"
+    },
+    {
+      "label": "Red 2",
+      "colour": "#a84658"
+    }
+  ],
+  "guide": [
+    {
+      "section": "use",
+      "title": "Turn the lights on or off",
+      "icon": "on",
+      "steps": [
+        [
+          "Go to Home.",
+          "home"
+        ],
+        [
+          "Tap Lights on for everyday lighting, or Lights off.",
+          null
+        ],
+        [
+          "The line under the buttons says when the lights confirmed it.",
+          null
+        ]
+      ]
+    },
+    {
+      "section": "use",
+      "title": "Change colour or brightness",
+      "icon": "scenes",
+      "steps": [
+        [
+          "Go to Lights.",
+          "lights"
+        ],
+        [
+          "White light: drag warmth and brightness. The lights change when you let go.",
+          null
+        ],
+        [
+          "Scenes: tap one. Fid is everyday light; Gradient spreads colour across the room.",
+          null
+        ],
+        [
+          "Programmes such as Sun change the lights slowly until you press Stop.",
+          null
+        ]
+      ]
+    },
+    {
+      "section": "use",
+      "title": "Move the blinds",
+      "icon": "blinds",
+      "steps": [
+        [
+          "Go to Home and use the blind buttons.",
+          "home"
+        ],
+        [
+          "The panel cannot see the blinds. Look at them before pressing again.",
+          null
+        ],
+        [
+          "No blind buttons? Blind movement is locked in Settings → Screen.",
+          "screen"
+        ]
+      ]
+    },
+    {
+      "section": "use",
+      "title": "Use your phone",
+      "icon": "about",
+      "steps": [
+        [
+          "Join the room Wi-Fi. Its name and key are in Settings → About.",
+          "about"
+        ],
+        [
+          "Scan the code there. The website controls the same lights.",
+          null
+        ]
+      ]
+    },
+    {
+      "section": "help",
+      "title": "Lights don't respond",
+      "icon": "health",
+      "steps": [
+        [
+          "Top right says Checking or Sending? Wait a few seconds.",
+          null
+        ],
+        [
+          "Read the lights again. This changes nothing.",
+          "check"
+        ],
+        [
+          "Restart the light software. Lights stay on, 30 seconds.",
+          "restart-lights"
+        ],
+        [
+          "Restart all room software. About 2 minutes.",
+          "restart-services"
+        ],
+        [
+          "A light still missing? Switch them off and on. Dark for 1 minute.",
+          "power-cycle-lights"
+        ],
+        [
+          "Still stuck? Open Legacy, the original app, or ask at the CSCMS Suite (CII 7015).",
+          "legacy"
+        ]
+      ]
+    },
+    {
+      "section": "help",
+      "title": "Screen black or stuck",
+      "icon": "screen",
+      "steps": [
+        [
+          "Black screen? It is resting. Touch and hold for 2 seconds.",
+          null
+        ],
+        [
+          "Screen ignores touches? On a phone, open the room website and press Restart panel.",
+          null
+        ],
+        [
+          "Here, the same button is in Settings → System.",
+          "system"
+        ],
+        [
+          "Nothing works? Ask at the CSCMS Suite (CII 7015) to unplug the panel for 10 seconds.",
+          null
+        ]
+      ]
+    },
+    {
+      "section": "help",
+      "title": "Website not working",
+      "icon": "link-off",
+      "steps": [
+        [
+          "Check your phone is on the room Wi-Fi.",
+          "about"
+        ],
+        [
+          "Website says Offline? The panel may be restarting. Wait a minute and reload.",
+          null
+        ],
+        [
+          "Still offline? Restart the panel in Settings → System.",
+          "system"
+        ]
+      ]
+    },
+    {
+      "section": "room",
+      "title": "A room that senses itself",
+      "chip": "Overview",
+      "icon": "home",
+      "twin": null,
+      "text": "A working meeting room at LESA, the Lighting Enabled Systems & Applications Center at Rensselaer. Its lights, sensors and cameras come together in one living picture of the room."
+    },
+    {
+      "section": "room",
+      "title": "Light you can tune",
+      "chip": "Lights",
+      "icon": "on",
+      "twin": "lights",
+      "actions": true,
+      "text": "Ten ceiling lights mix eight colours into any white or colour, shown here as they are now."
+    },
+    {
+      "section": "room",
+      "title": "Combo sensors",
+      "chip": "Combo",
+      "icon": "sensors",
+      "twin": "combo",
+      "text": "Forty small boards in the ceiling time pulses of invisible light to measure distance across an 8 × 8 grid, and read the light's colour. Their views overlap, so each seat is seen several times. Shapes, never faces."
+    },
+    {
+      "section": "room",
+      "title": "IRMA depth sensors",
+      "chip": "IRMA",
+      "icon": "sensors",
+      "twin": "irma",
+      "text": "Eighteen IRMA depth sensors give a finer, wider view of where people sit and stand. Together with the combo boards they let researchers compare cheap and better sensors in the same room."
+    },
+    {
+      "section": "room",
+      "title": "The colour of light",
+      "chip": "Colour",
+      "icon": "scenes",
+      "twin": "colour",
+      "text": "A colour sensor above almost every ceiling tile follows the room's light through the day. Since 2015 they have shown how daylight and the lights mix, and helped cut lighting energy by about half."
+    },
+    {
+      "section": "room",
+      "title": "Kinect cameras as teachers",
+      "chip": "Kinect",
+      "icon": "screen",
+      "twin": "kinects",
+      "text": "Four Azure Kinect depth cameras high in the corners see the room from different angles. They track people precisely, as teachers for the simpler ceiling sensors."
+    },
+    {
+      "section": "room",
+      "title": "Air and comfort",
+      "chip": "Air",
+      "icon": "health",
+      "twin": "air",
+      "text": "Six wall monitors, beside the whiteboard, either side of the back window and on each long wall, read CO₂, temperature and humidity, while vents in the ceiling bring in fresh air. Motion sensors, door sensors and the power supply complete the picture."
+    },
+    {
+      "section": "room",
+      "title": "The big question",
+      "chip": "Why",
+      "icon": "about",
+      "twin": null,
+      "text": "Can small, low-cost sensors in the ceiling understand how a room is used, and light it better, while respecting the people in it? Everything here helps answer that."
+    }
+  ],
+  "guide_sections": [
+    [
+      "How to",
+      "use"
+    ],
+    [
+      "Something wrong?",
+      "help"
+    ],
+    [
+      "Room tour",
+      "room"
+    ]
+  ],
+  "twin": {
+    "room": {
+      "length": 10.463,
+      "width": 5.075,
+      "height": 2.82,
+      "table": {
+        "x": [
+          1.65,
+          8.98
+        ],
+        "y": [
+          2.11,
+          3.46
+        ],
+        "top": 0.74
+      },
+      "door": [
+        0.36,
+        1.2
+      ]
+    },
+    "fixtures": [
+      [
+        1.71,
+        2.09
+      ],
+      [
+        1.71,
+        3.316
+      ],
+      [
+        4.144,
+        2.09
+      ],
+      [
+        4.144,
+        3.316
+      ],
+      [
+        5.969,
+        2.09
+      ],
+      [
+        5.969,
+        3.316
+      ],
+      [
+        8.403,
+        2.09
+      ],
+      [
+        8.403,
+        3.316
+      ],
+      [
+        2.927,
+        2.703
+      ],
+      [
+        7.186,
+        2.703
+      ]
+    ],
+    "tiles": {
+      "x": 0.797,
+      "y": 1.17,
+      "width": 0.6085,
+      "depth": 0.6132,
+      "columns": 14,
+      "rows": 5
+    },
+    "furniture": [
+      {
+        "name": "west_whiteboard",
+        "kind": "whiteboard",
+        "box": [
+          [
+            0.0,
+            0.05
+          ],
+          [
+            1.05,
+            3.95
+          ],
+          [
+            0.9,
+            2.3
+          ]
+        ]
+      },
+      {
+        "name": "east_window",
+        "kind": "window",
+        "box": [
+          [
+            10.4,
+            10.46
+          ],
+          [
+            1.05,
+            4.75
+          ],
+          [
+            1.05,
+            2.4
+          ]
+        ]
+      },
+      {
+        "name": "north_window",
+        "kind": "window",
+        "box": [
+          [
+            0.45,
+            2.75
+          ],
+          [
+            5.0,
+            5.07
+          ],
+          [
+            1.05,
+            2.35
+          ]
+        ]
+      }
+    ],
+    "air": [
+      [
+        0.0,
+        0.75,
+        1.5
+      ],
+      [
+        0.0,
+        4.3,
+        1.5
+      ],
+      [
+        10.463,
+        0.75,
+        1.5
+      ],
+      [
+        10.463,
+        4.9,
+        1.5
+      ],
+      [
+        5.2,
+        5.075,
+        1.5
+      ],
+      [
+        6.2,
+        0.0,
+        1.5
+      ]
+    ],
+    "vents": [
+      [
+        2.927,
+        2.09
+      ],
+      [
+        2.927,
+        3.316
+      ],
+      [
+        5.361,
+        2.09
+      ],
+      [
+        5.361,
+        3.316
+      ],
+      [
+        7.186,
+        2.09
+      ],
+      [
+        7.186,
+        3.316
+      ]
+    ],
+    "combo": [
+      [
+        0.959,
+        1.311
+      ],
+      [
+        0.962,
+        2.296
+      ],
+      [
+        0.971,
+        3.133
+      ],
+      [
+        0.991,
+        4.126
+      ],
+      [
+        6.432,
+        1.273
+      ],
+      [
+        6.441,
+        2.284
+      ],
+      [
+        6.44,
+        3.113
+      ],
+      [
+        6.446,
+        4.106
+      ],
+      [
+        7.045,
+        1.273
+      ],
+      [
+        7.059,
+        4.108
+      ],
+      [
+        7.652,
+        1.285
+      ],
+      [
+        7.654,
+        2.278
+      ],
+      [
+        7.658,
+        3.11
+      ],
+      [
+        7.668,
+        4.106
+      ],
+      [
+        8.27,
+        1.282
+      ],
+      [
+        8.285,
+        4.103
+      ],
+      [
+        8.865,
+        1.277
+      ],
+      [
+        8.884,
+        4.107
+      ],
+      [
+        1.557,
+        1.298
+      ],
+      [
+        1.585,
+        4.127
+      ],
+      [
+        2.18,
+        1.302
+      ],
+      [
+        2.177,
+        2.294
+      ],
+      [
+        2.176,
+        3.131
+      ],
+      [
+        2.19,
+        4.128
+      ],
+      [
+        2.781,
+        1.299
+      ],
+      [
+        2.794,
+        4.133
+      ],
+      [
+        3.39,
+        1.297
+      ],
+      [
+        3.395,
+        2.296
+      ],
+      [
+        3.402,
+        3.133
+      ],
+      [
+        3.408,
+        4.131
+      ],
+      [
+        4.004,
+        1.304
+      ],
+      [
+        4.019,
+        4.121
+      ],
+      [
+        4.606,
+        1.299
+      ],
+      [
+        4.617,
+        2.296
+      ],
+      [
+        4.626,
+        3.129
+      ],
+      [
+        4.623,
+        4.121
+      ],
+      [
+        5.221,
+        1.289
+      ],
+      [
+        5.228,
+        4.116
+      ],
+      [
+        5.827,
+        1.284
+      ],
+      [
+        5.835,
+        4.11
+      ]
+    ],
+    "irma": [
+      [
+        0.871,
+        1.304
+      ],
+      [
+        1.358,
+        2.709
+      ],
+      [
+        0.892,
+        4.126
+      ],
+      [
+        2.082,
+        1.302
+      ],
+      [
+        2.09,
+        4.124
+      ],
+      [
+        3.294,
+        1.297
+      ],
+      [
+        3.31,
+        4.129
+      ],
+      [
+        4.506,
+        1.297
+      ],
+      [
+        4.536,
+        4.115
+      ],
+      [
+        5.727,
+        1.289
+      ],
+      [
+        5.733,
+        4.106
+      ],
+      [
+        6.949,
+        1.277
+      ],
+      [
+        6.955,
+        4.108
+      ],
+      [
+        8.181,
+        1.287
+      ],
+      [
+        8.189,
+        4.105
+      ],
+      [
+        9.238,
+        1.276
+      ],
+      [
+        9.241,
+        2.687
+      ],
+      [
+        9.242,
+        4.104
+      ]
+    ],
+    "colour": [
+      [
+        0.875,
+        1.495
+      ],
+      [
+        0.867,
+        2.092
+      ],
+      [
+        1.292,
+        2.702
+      ],
+      [
+        0.881,
+        3.32
+      ],
+      [
+        0.893,
+        3.927
+      ],
+      [
+        1.466,
+        1.499
+      ],
+      [
+        1.477,
+        2.715
+      ],
+      [
+        1.497,
+        3.933
+      ],
+      [
+        2.088,
+        1.48
+      ],
+      [
+        2.079,
+        2.107
+      ],
+      [
+        2.083,
+        2.719
+      ],
+      [
+        2.083,
+        3.33
+      ],
+      [
+        2.095,
+        3.938
+      ],
+      [
+        2.69,
+        1.496
+      ],
+      [
+        2.709,
+        3.943
+      ],
+      [
+        3.304,
+        1.494
+      ],
+      [
+        3.301,
+        2.101
+      ],
+      [
+        3.302,
+        2.714
+      ],
+      [
+        3.313,
+        3.333
+      ],
+      [
+        3.315,
+        3.954
+      ],
+      [
+        3.911,
+        1.503
+      ],
+      [
+        3.916,
+        2.714
+      ],
+      [
+        3.926,
+        3.939
+      ],
+      [
+        4.513,
+        1.496
+      ],
+      [
+        4.523,
+        2.099
+      ],
+      [
+        4.518,
+        2.713
+      ],
+      [
+        4.531,
+        3.328
+      ],
+      [
+        4.529,
+        3.942
+      ],
+      [
+        5.148,
+        1.469
+      ],
+      [
+        5.151,
+        3.945
+      ],
+      [
+        5.737,
+        1.458
+      ],
+      [
+        5.73,
+        2.704
+      ],
+      [
+        5.743,
+        3.937
+      ],
+      [
+        6.341,
+        1.475
+      ],
+      [
+        6.348,
+        2.084
+      ],
+      [
+        6.344,
+        2.704
+      ],
+      [
+        6.347,
+        3.311
+      ],
+      [
+        6.349,
+        3.926
+      ],
+      [
+        6.954,
+        1.45
+      ],
+      [
+        6.963,
+        3.929
+      ],
+      [
+        7.555,
+        1.483
+      ],
+      [
+        7.554,
+        2.085
+      ],
+      [
+        7.564,
+        2.7
+      ],
+      [
+        7.567,
+        3.314
+      ],
+      [
+        7.572,
+        3.922
+      ],
+      [
+        8.176,
+        1.466
+      ],
+      [
+        8.173,
+        2.697
+      ],
+      [
+        8.197,
+        3.924
+      ],
+      [
+        8.779,
+        1.466
+      ],
+      [
+        8.783,
+        2.08
+      ],
+      [
+        8.781,
+        2.693
+      ],
+      [
+        8.782,
+        3.306
+      ],
+      [
+        8.805,
+        3.905
+      ]
+    ],
+    "plane": 1.1,
+    "step": 0.2,
+    "shades": [
+      0,
+      0.16,
+      0.42,
+      0.8
+    ],
+    "colours": {
+      "combo": "#f08a3c",
+      "irma": "#b779e0",
+      "colour": "#39c0b0",
+      "kinects": "#5aa2ea",
+      "air": "#8fd14f"
+    },
+    "kinects": [
+      {
+        "at": [
+          0.58,
+          4.482,
+          2.403
+        ],
+        "corners": [
+          [
+            1.572,
+            4.671,
+            1.1
+          ],
+          [
+            0.167,
+            3.561,
+            1.1
+          ],
+          [
+            2.128,
+            0,
+            1.1
+          ],
+          [
+            10.463,
+            0,
+            1.1
+          ]
+        ]
+      },
+      {
+        "at": [
+          5.036,
+          1.032,
+          2.372
+        ],
+        "corners": [
+          [
+            4.128,
+            0.646,
+            1.1
+          ],
+          [
+            5.238,
+            1.998,
+            1.1
+          ],
+          [
+            0.039,
+            5.075,
+            1.1
+          ],
+          [
+            0,
+            2.873,
+            1.1
+          ]
+        ]
+      },
+      {
+        "at": [
+          3.979,
+          4.554,
+          2.388
+        ],
+        "corners": [
+          [
+            4.942,
+            4.869,
+            1.1
+          ],
+          [
+            3.719,
+            3.575,
+            1.1
+          ],
+          [
+            8.643,
+            0,
+            1.1
+          ],
+          [
+            10.463,
+            0.985,
+            1.1
+          ]
+        ]
+      },
+      {
+        "at": [
+          9.975,
+          2.932,
+          2.381
+        ],
+        "corners": [
+          [
+            9.177,
+            2.147,
+            1.1
+          ],
+          [
+            9.534,
+            3.961,
+            1.1
+          ],
+          [
+            3.883,
+            5.075,
+            1.1
+          ],
+          [
+            2.106,
+            0,
+            1.1
+          ]
+        ]
+      }
+    ],
+    "coverage": {
+      "combo": [
+        "0000000000000000000000000000000000000000000000000000",
+        "0000000000000000000000000000000000000000000000000000",
+        "0000000000000000000000000000111222221110000000000000",
+        "0111222332332332332332332332332332332332332221110000",
+        "0111222332332332332332332332332332332332332221110000",
+        "0111222332332332332332332332332332332332332221110000",
+        "0111222332332332332332332332332332332332332221110000",
+        "0111222332332332332332332332332332332332332221110000",
+        "0222333333333333333333333332333333333333332221110000",
+        "0222333333333333333333333332333333333333332221110000",
+        "0111111221111221111221111110111111221111110000000000",
+        "0111111221111221111221111110111111221111110000000000",
+        "0222222332222332222332222220222222332222220000000000",
+        "0222222332222332222332222220222222332222220000000000",
+        "0222222332222332222332222220222222332222220000000000",
+        "0111111221111221111221111110111111221111110000000000",
+        "0111111221111221111221111110111111221111110000000000",
+        "0222333333333333333333333332333333333333332221110000",
+        "0222333333333333333333333332333333333333332221110000",
+        "0222333333333333333333333332332332332232232221110000",
+        "0111222332332332332332332332332332332232232221110000",
+        "0111222332332332332332332332332332332232232221110000",
+        "0111222332332332332332332332332332332232232221110000",
+        "0111222332332332332332332332332332332232232221110000",
+        "0111222332332332221110000000000000000000000000000000"
+      ],
+      "irma": [
+        "0000000000000000000000000000000000000000000000000000",
+        "0000000000000000000000000000000000000000000000000000",
+        "0000000000000000000000000000000000000000000000000000",
+        "1111112221112221112221112221111221111221112221111100",
+        "1111112221112221112221112221111221111221112221111100",
+        "1111112221112221112221112221111221111221112221111100",
+        "1111112221112221112221112221111221111221112221111100",
+        "1111112221112221112221112221111221111221112221111100",
+        "1111112221112221112221112221111221111221112221111100",
+        "1111112221112221112221112221111221111221112221111100",
+        "0001111111100000000000000000000000000000001111111100",
+        "0001111111100000000000000000000000000000001111111100",
+        "0001111111100000000000000000000000000000001111111100",
+        "0001111111100000000000000000000000000000001111111100",
+        "0001111111100000000000000000000000000000001111111100",
+        "0001111111100000000000000000000000000000001111111100",
+        "0001111111100000000000000000000000000000001111111100",
+        "1111112221111110001111112221111221111221112221111100",
+        "1111112221112221112221112221111221111221112221111100",
+        "1111112221112221112221112221111221111221112221111100",
+        "1111112221112221112221112221111221111221112221111100",
+        "1111112221112221112221112221111221111221112221111100",
+        "1111112221112221112221112221111221111221112221111100",
+        "1111112221112221112221112221111221111221112221111100",
+        "0000000000000000000000000000000000000000000000000000"
+      ],
+      "kinects": [
+        "1112222222222222222221122222222222222222222222222222",
+        "1112222222222222222222222222222222222222222222222222",
+        "1112222222222222222222233322222222222222222222222222",
+        "1112222222222222222332333333222222222222222222222222",
+        "1122222222223333333333333333333222222222222222222222",
+        "1122233333333333333333333333333332222222222222222222",
+        "2233333333333333333333333333333333322222222222222222",
+        "2233333333333333333333333333333333333322222222222211",
+        "2233333333333333333333333333333333333333222222221111",
+        "2233333333333333333333333333333333333333333221111111",
+        "2233333333333333333333333333333333333333332221111111",
+        "2233333333333333333333333333333333333333222222111111",
+        "2333333333333333333333333333333333333222222222111111",
+        "2333333333333333333333333333333333222222222222111111",
+        "2333333333333333333333333333333322222222222222211111",
+        "2333333333333333333333333333322222222222222222211111",
+        "2333333333333333333333333322222222222222222222211111",
+        "2333333333333333333333332222222222222222222222211111",
+        "2233333333333333333333322222222222222222222222211111",
+        "2223333333333333332233322222222222222222222222220000",
+        "2222333333333333222223322222222222222222222111100000",
+        "2222223333333222222222222222222222222211111111000000",
+        "2222222333222222222222122222222222111111111110000000",
+        "2222222222222222222221112222211111111111111100000000",
+        "2222222222222222222221111111111111111111111000000000"
+      ]
+    }
+  },
+  "help": [
+    {
+      "title": "Lighting",
+      "text": "Check connection reads current settings without changing the lights. If a change cannot be confirmed, the panel reads the lights again; press the control again if needed.",
+      "commands": "",
+      "command_tokens": [],
+      "reference": {
+        "machine": "",
+        "effect": "",
+        "documentation": null,
+        "steps": []
+      }
+    },
+    {
+      "title": "Power",
+      "text": "Low supply voltage can slow the Pi and affect storage reliability. Check its supply, cable and connector; a separately powered LCD does not rule out a Pi power problem.\n\nOpen the reference to distinguish current warnings from earlier ones. Do not hide warnings or repeatedly power-cycle. Shut down normally before changing power.",
+      "commands": "vcgencmd get_throttled",
+      "command_tokens": [
+        {
+          "text": "vcgencmd",
+          "kind": "command"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "get_throttled",
+          "kind": "text"
+        }
+      ],
+      "reference": {
+        "machine": "Raspberry Pi",
+        "effect": "Read only",
+        "documentation": {
+          "label": "Raspberry Pi power flags",
+          "url": "https://github.com/raspberrypi/documentation/blob/master/documentation/asciidoc/computers/os/graphics-utilities.adoc#get_throttled"
+        },
+        "steps": [
+          {
+            "title": "Check power warnings",
+            "commands": "vcgencmd get_throttled",
+            "why": "Read the Pi firmware flags when the panel is slow or reports a power warning.",
+            "expect": "0x0 means no flags. Nonzero can include earlier warnings; it does not always mean a fault is active now.",
+            "command_tokens": [
+              {
+                "text": "vcgencmd",
+                "kind": "command"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "get_throttled",
+                "kind": "text"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "title": "Ubuntu checks",
+      "text": "Use a Terminal on the Ubuntu room computer. These commands inspect state; they do not start devices.\n\nROS owns room controls. Status owns the TV display and its clients. Session presence alone does not prove health.",
+      "commands": "hostname\n\nuptime\n\nfree -m\n\ndf -h /\n\ntmux list-sessions\n\nsource /opt/ros/indigo/setup.bash\n\nsource ~/catkin_ws/devel/setup.bash\n\ntimeout 10 rosservice list",
+      "command_tokens": [
+        {
+          "text": "hostname",
+          "kind": "command"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "uptime",
+          "kind": "command"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "free",
+          "kind": "command"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "-m",
+          "kind": "option"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "df",
+          "kind": "command"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "-h",
+          "kind": "option"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "/",
+          "kind": "path"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "tmux",
+          "kind": "command"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "list-sessions",
+          "kind": "text"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "source",
+          "kind": "command"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "/opt/ros/indigo/setup.bash",
+          "kind": "path"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "source",
+          "kind": "command"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "~/catkin_ws/devel/setup.bash",
+          "kind": "path"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "timeout",
+          "kind": "command"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "10",
+          "kind": "number"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "rosservice",
+          "kind": "command"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "list",
+          "kind": "text"
+        }
+      ],
+      "reference": {
+        "machine": "Ubuntu room computer",
+        "effect": "Check in this order",
+        "documentation": {
+          "label": "How the time limit works",
+          "url": "https://www.gnu.org/software/coreutils/manual/html_node/timeout-invocation.html"
+        },
+        "steps": [
+          {
+            "title": "Confirm the computer",
+            "commands": "hostname",
+            "why": "Check which computer this Terminal is connected to.",
+            "expect": "A host name. Confirm it is the room computer before continuing.",
+            "command_tokens": [
+              {
+                "text": "hostname",
+                "kind": "command"
+              }
+            ]
+          },
+          {
+            "title": "Check running time and load",
+            "commands": "uptime",
+            "why": "See time since boot and recent system load.",
+            "expect": "Uptime and load averages. Load is not a CPU percentage.",
+            "command_tokens": [
+              {
+                "text": "uptime",
+                "kind": "command"
+              }
+            ]
+          },
+          {
+            "title": "Check memory",
+            "commands": "free -m",
+            "why": "Inspect memory in MiB when the room computer feels slow.",
+            "expect": "Memory totals and available/free space. Cached memory is not automatically a problem.",
+            "command_tokens": [
+              {
+                "text": "free",
+                "kind": "command"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "-m",
+                "kind": "option"
+              }
+            ]
+          },
+          {
+            "title": "Check storage",
+            "commands": "df -h /",
+            "why": "Check space on the root filesystem before collecting more data.",
+            "expect": "Filesystem size, used space, available space and use percentage.",
+            "command_tokens": [
+              {
+                "text": "df",
+                "kind": "command"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "-h",
+                "kind": "option"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "/",
+                "kind": "path"
+              }
+            ]
+          },
+          {
+            "title": "Inspect existing sessions",
+            "commands": "tmux list-sessions",
+            "why": "Look for existing sessions before considering a service start.",
+            "expect": "Session names, or no server. A session name alone does not prove the service is healthy.",
+            "command_tokens": [
+              {
+                "text": "tmux",
+                "kind": "command"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "list-sessions",
+                "kind": "text"
+              }
+            ]
+          },
+          {
+            "title": "Load the ROS environment",
+            "commands": "source /opt/ros/indigo/setup.bash",
+            "why": "Make the installed ROS tools available in this Terminal. This does not start ROS.",
+            "expect": "Usually no output. If the file is missing, stop and check the installed setup with staff.",
+            "command_tokens": [
+              {
+                "text": "source",
+                "kind": "command"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "/opt/ros/indigo/setup.bash",
+                "kind": "path"
+              }
+            ]
+          },
+          {
+            "title": "Load the room workspace",
+            "commands": "source ~/catkin_ws/devel/setup.bash",
+            "why": "Add the installed room packages to this Terminal after loading ROS.",
+            "expect": "Usually no output. Keep using the same Terminal for the next check.",
+            "command_tokens": [
+              {
+                "text": "source",
+                "kind": "command"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "~/catkin_ws/devel/setup.bash",
+                "kind": "path"
+              }
+            ]
+          },
+          {
+            "title": "List advertised services",
+            "commands": "timeout 10 rosservice list",
+            "why": "Ask the configured ROS master for service names, with a ten-second time limit.",
+            "expect": "Service names, an error or a timeout. Names show registration, not working sensors or devices.",
+            "command_tokens": [
+              {
+                "text": "timeout",
+                "kind": "command"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "10",
+                "kind": "number"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "rosservice",
+                "kind": "command"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "list",
+                "kind": "text"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "title": "Start services",
+      "text": "Room host only: stop experiments and check tmux sessions first. startROS.py replaces the ROS session; startStatus.py replaces Status. Do not use them as a quick connection fix.\n\nInstalled paths below are instructions only, not automatic recovery.",
+      "commands": "cd ~/catkin_ws/src/scr_control && python startROS.py\n\ncd ~/scr.status_display && python startStatus.py",
+      "command_tokens": [
+        {
+          "text": "cd",
+          "kind": "command"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "~/catkin_ws/src/scr_control",
+          "kind": "path"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "&&",
+          "kind": "operator"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "python",
+          "kind": "command"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "startROS.py",
+          "kind": "path"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "\n",
+          "kind": "text"
+        },
+        {
+          "text": "cd",
+          "kind": "command"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "~/scr.status_display",
+          "kind": "path"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "&&",
+          "kind": "operator"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "python",
+          "kind": "command"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "startStatus.py",
+          "kind": "path"
+        }
+      ],
+      "reference": {
+        "machine": "Ubuntu room computer",
+        "effect": "Room host only · replaces sessions",
+        "documentation": {
+          "label": "Room operating guide",
+          "url": "https://github.com/LESA-RPI/scr.touch_panel/blob/experiment/fresh-pi-setup-20261013/WORKFLOWS.md#before-connected-control"
+        },
+        "steps": [
+          {
+            "title": "Start the ROS session",
+            "commands": "cd ~/catkin_ws/src/scr_control && python startROS.py",
+            "why": "Only after studies are stopped, ownership is checked and the existing sessions are understood.",
+            "expect": "The launcher replaces the ROS session. Inspect its output and check services before using controls.",
+            "command_tokens": [
+              {
+                "text": "cd",
+                "kind": "command"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "~/catkin_ws/src/scr_control",
+                "kind": "path"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "&&",
+                "kind": "operator"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "python",
+                "kind": "command"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "startROS.py",
+                "kind": "path"
+              }
+            ]
+          },
+          {
+            "title": "Start the Status session",
+            "commands": "cd ~/scr.status_display && python startStatus.py",
+            "why": "Use only when the room host has decided the shared TV/Status session must be started.",
+            "expect": "The launcher replaces Status. Check the TV and required feeds; a session name is not a health check.",
+            "command_tokens": [
+              {
+                "text": "cd",
+                "kind": "command"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "~/scr.status_display",
+                "kind": "path"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "&&",
+                "kind": "operator"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "python",
+                "kind": "command"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "startStatus.py",
+                "kind": "path"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "title": "Restart computer",
+      "text": "Room host only: stop recordings and coordinate with other room users. Restarting interrupts shared controls and feeds.\n\nUse the Ubuntu Restart action or its Terminal command below. After the desktop and network return, check ROS and Status; service autostart is not verified.",
+      "commands": "sudo reboot",
+      "command_tokens": [
+        {
+          "text": "sudo",
+          "kind": "command"
+        },
+        {
+          "text": " ",
+          "kind": "text"
+        },
+        {
+          "text": "reboot",
+          "kind": "command"
+        }
+      ],
+      "reference": {
+        "machine": "Ubuntu room computer",
+        "effect": "Room host only · interrupts shared work",
+        "documentation": {
+          "label": "Room recovery guide",
+          "url": "https://github.com/LESA-RPI/scr.touch_panel/blob/experiment/fresh-pi-setup-20261013/WORKFLOWS.md#switching-and-recovery"
+        },
+        "steps": [
+          {
+            "title": "Restart the room computer",
+            "commands": "sudo reboot",
+            "why": "Use after recordings have stopped and room users have coordinated the interruption.",
+            "expect": "The connection ends. Wait for the desktop/network, then check ROS and Status; autostart is not assured.",
+            "command_tokens": [
+              {
+                "text": "sudo",
+                "kind": "command"
+              },
+              {
+                "text": " ",
+                "kind": "text"
+              },
+              {
+                "text": "reboot",
+                "kind": "command"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,86 +1,51 @@
 # Panel operation
 
-The root `main.py` is the original room application. Keep its installed checkout,
-working directory and ROS environment intact. The new `app/` client runs above
-it. Do not replace the installed legacy files.
+## Machines and ownership
 
-## Before connected control
+- Keep one controller per device. Beta's Tk process owns the display and dispatches through one ROS helper.
+  The website shares that owner. Preserve Legacy's installed checkout, working directory and ROS environment.
+- The Ubuntu room PC owns ROS, the native ten-fixture server and Status (Sun/Circ and TV display).
+  Keep room services separate from panel/website maintenance. Coordinate with other users and stop
+  experiments and recordings, including on other computers, before interrupting shared work.
+- Switch Raritan outlets only through `room/room_action.py restart-lights`. It can switch only the Lights
+  outlet. Use the panel's confirmed action. Any other room-service restart needs the researcher's yes.
+- Treat Room health and ROS registration as diagnostics. Verify physical devices, sensor feeds and
+  recording separately. Use the existing HVAC client's passive feed for future readings because
+  its connection is shared and unlocked. TV/Status has no verified measurement read API.
 
-1. Check power, free memory and storage on the panel.
-2. Verify the native fixture server and its ten connections.
-3. Verify that no recording, demo or other lighting controller owns the lights.
-4. Source the already installed ROS workspace.
-5. Set `SCR_PANEL_MASTER` to the approved remote `ROS_MASTER_URI`.
-6. Run a bounded trial with a new private journal and `--live-lights`.
+### Before connected control
 
-No automatic discovery or second fixture server is used. Do not launch old demo
-scripts to qualify ownership. Stability reads and a Pi-local file lock cannot
-prove global exclusivity; coordinate with the other room users.
+1. Check panel power, memory, storage, the native fixture server and its ten connections.
+2. Confirm global ownership with room users. Check for recordings, demos and other controllers.
+   Local locks and stable reads cannot establish exclusivity. Leave old demos and extra fixture servers stopped.
+3. Source the installed ROS workspace and set the approved remote master. With authorization, start
+   connected control with an unused private journal path.
 
-```sh
-# Deployment-specific ROS variables and approved master are set externally.
-python -B app/scr_touch_panel.py --duration 600 --live-lights \
-  --journal /tmp/scr-panel-connected-unique.jsonl
-```
+   ```sh
+   python -B app/scr_touch_panel.py --live-lights \
+     --journal /tmp/scr-panel-connected-unique.jsonl
+   ```
 
-Acquire requires two matching scans and one uniform Fid, Sat, Dul or Off preset.
-Arbitrary drive words and Standard white baselines are refused because their
-exact restore path is not qualified. Use Original controls to establish an
-admitted baseline when no other study holds lighting, then re-enter Room.
+   Control starts after two matching scans. Uncertainty blocks further writes until checked.
+   Release keeps the current settings.
 
-One Tk process owns display interaction. One helper owns this trial's ROS calls.
-The helper checks all fixture words before each write and after its response.
-It does not claim optical accuracy. The existing setter accepts integer
-percentages, which cannot reproduce arbitrary fractional drive settings.
+## Deploy and rollback
 
-## Switching and recovery
+1. Before any live action, check **Settings → About**, both `current/DEPLOYED_COMMIT` files as applicable,
+   and the actual running panel, helper, Legacy or website processes. Check room state and last receipts.
+2. Use `python .local/deploy-1.0/deploy.py --check` for the guarded preflight. It uploads support scripts
+   and reads state without activating a release. After coordination, run `python .local/deploy-1.0/deploy.py`
+   from the approved checkout. It packages committed HEAD. `--web-only` switches only the website.
+   `--allow-recent-use` bypasses the two-minute idle check, so use it only after confirming the room is clear.
+   Use `--recover` only for a stuck panel with its helper gone, no Legacy and the result checked.
+3. Keep immutable releases under `~/scr-panel/releases` and `~/scr-browser-status/releases`.
+   Full activation checks fixture readback, switches both `current` symlinks, relaunches and can roll back.
+   Verify running builds, one owner, readback and website. Update private `.local/README.md` afterward.
+4. For manual rollback, send SIGTERM to the verified Beta PID and wait for it, its helper and Legacy
+   to exit. Check receipts if a command was in flight. Repoint `current` to a tested release or disable only
+   the owned autostart entry. After release, launch standalone Legacy with `<classic-python> -u -B <absolute-release>/app/run_original.py --classic-dir <dir>` from the original working directory and ROS environment.
 
-Room exposes everyday sliders and static presets. Advanced controls opens the
-channel editor; Back returns directly. All light controls share one latest
-selection queue. Wait for confirmation to distinguish a selection from a result.
-
-Original controls waits for confirmed restoration and helper exit before showing
-the legacy program. Its matching navigation strip supports touch-only return.
-That strip covers the legacy banner, not its actuator buttons.
-
-The helper has a ten-second parent lease and 30-second operation budget, with
-individual service calls bounded to at most twelve seconds. Parent loss triggers
-cleanup only when the last confirmed drive state still matches. A lost response
-or external change disables further writes and automatic restoration. Never retry
-an uncertain write. Inspect the private `.lights-*.jsonl` receipt and coordinate
-with staff before controlling again.
-
-Deadlines do not bound filesystem stalls or ROS initialization. The normal UI
-waits for restoration; process exit alone does not prove that lights were restored.
-`SIGKILL` or host power loss cannot guarantee restoration.
-
-Blank screen displays black pixels. A stationary two-second press returns to the
-previous view; movement beyond 40 pixels cancels. The backlight remains powered.
-Use qualified display-power control for experiments needing complete darkness.
-
-## Startup and rollback
-
-The client does not install or change OS services. The deployment launcher
-uses a private `~/.config/scr-panel/deployment.env` file:
-
-```sh
-SCR_CLASSIC_DIR=/absolute/path/to/installed/original
-SCR_ROS_SETUP=/absolute/path/to/installed/workspace/devel/setup.bash
-SCR_PANEL_MASTER=http://approved-room-master:11311
-ROS_IP=panel-address
-ROS_HOSTNAME=panel-hostname
-DISPLAY=:0
-SCR_START_DELAY=8
-```
-
-Use existing, verified deployment values. Keep this file mode 0600 and outside
-Git. The launcher sources the installed ROS setup, sets the same original
-environment, and checks process working directories before starting `main.py`.
-Its file lock prevents two switchers. Journals and logs stay under
-`~/.cache/scr-panel`; retain them for investigation and manage their disk use.
-
-Deploy each published commit to a separate release directory. Point a `current`
-symlink to that release. An XDG user autostart entry runs:
+Use an owned XDG entry for desktop login. The launcher rejects duplicates.
 
 ```ini
 [Desktop Entry]
@@ -90,70 +55,185 @@ Exec=/bin/bash /absolute/path/to/current/app/start_panel.sh
 Terminal=false
 ```
 
-The launcher uses `--keep-switcher --duration 0`. Settings, Escape and a window
-close return to Original after helper cleanup; the touch strip remains. Returning
-to Room checks a fresh baseline. If restoration is uncertain, inspect the receipt
-before changing lights. Signal shutdown still stops the switcher.
+Autologin grants local desktop access. Verify the display manager, user and session. Back up the LightDM
+seat drop-in before adding `autologin-user` and `autologin-user-timeout=0`. To undo, restore the prior file
+or remove only the added one. Use an authorized reboot test. Autostart does not recover a crash.
 
-User autostart runs only after login. Where unattended boot is required, back up
-the existing LightDM configuration before adding a seat drop-in with
-`autologin-user` and `autologin-user-timeout=0`. This grants local desktop access.
-Confirm the configured user/session and perform an authorized reboot test.
+<a id="switching-and-recovery"></a>
 
-Rollback: send SIGTERM to the observed beta PID and wait for its helper to exit.
-Leave the original process running. Disable only the owned XDG autostart entry,
-or repoint `current` to a tested release. Restore the exact previous LightDM
-drop-in when undoing autologin; if none existed, remove only the added file.
-Preserve the private deployment values and receipts. Do not overwrite legacy code.
+## Daily recovery
 
-Keep journals, host configuration, participant data and screenshots private.
-Do not delete logs or disable services merely because they look unused.
+- Use **Check now** for read-only Room health and **Check connection** for current lighting. Wait for
+  confirmation. If uncertain, block changes and retries until checked. A replacement helper reads first
+  and never replays. Verify the owner and last private receipt before relaunching a crashed panel.
+- Use **Restart lights** on the panel only after checking state and coordinating the potential blackout.
+  Wait for the automatic check after `done`, `partial` or `refused`. After failure, timeout or reboot, run
+  **Check connection**. The durable interlock blocks lighting, blinds, Legacy and another restart until the
+  check succeeds. Automatic recovery may restore the last confirmed on setting within two minutes if no
+  newer command was accepted. Check the fixture's power and network cable if it still fails.
+- Use **Legacy** only after safe release. **Home** waits for Legacy to exit and checks current settings
+  before resuming Beta. A failed return permits a fresh Check connection, or Legacy again when its entry
+  guards permit. The handoff needs configured Status. If Status refuses a connection, stable fixture
+  reads may still permit return and manual lighting. Sun/Circ remain unavailable. Ask the researcher
+  before repairing ownership files or restoring Status. Verify uncertain results before retrying a setter.
+- Use **Help and maintenance steps** for the [installed reference commands](app/help_reference.py).
+  With the researcher's yes, stop experiments, coordinate ownership and use the installed working
+  directories. The launchers replace their named tmux sessions. Use the installed environment and
+  `DISPLAY=:0` for the TV. The commands below bypass a ROS rebuild.
 
-Theme times use the panel process's configured timezone. Auto changes wait for
-60 seconds without a touch and do not occur in Experiment. Settings use familiar
-appearance, date/time, schedule and screen rows. Font and study defaults are launch
-configuration; no separate settings service is needed.
+  ```sh
+  cd ~/catkin_ws/src/scr_control && bash -ic 'python startROS.py'
+  cd ~/scr.status_display && DISPLAY=:0 bash -ic 'python startStatus.py'
+  ```
+
+  Coordinate memory-related maintenance with the researcher in a quiet window. Status restart alone
+  leaves tmux memory allocated. Use `tmux kill-server` only with approval for every affected session.
+  Verify one process per server, Status on port 5000, TV and feeds. Qualify live controls with room approval.
+- For Pi restart or shutdown, coordinate with room users and explicitly confirm. Website power permits
+  reboot only. Wait for confirmed ownership release, helper exit, saved preferences and a durable power
+  record. Uncertainty or storage errors block execution. Use existing noninteractive permissions or the
+  operator's normal desktop/admin workflow. Respect OS inhibitors and avoid forced shutdown or power cuts.
+  Verify desktop autostart, one owner, website and build. After an outage preserve receipts and read a fresh
+  baseline before operating. Test power-cycle recovery with an operator in a maintenance window.
+- Keep journals, screenshots and host configuration private. Export needed receipts before retention
+  cleanup. The launcher keeps ten run directories and rotates `original.log`, `switcher.log` and
+  `launcher.log` at 5 MiB with one old copy. Helper `.lights-*.jsonl` receipts rotate at the same size.
+  Keep logs and services during investigation. Blank screen leaves the backlight on.
+- If the panel ever hangs half-drawn after a restart (no rail, no lights helper), it did not finish
+  closing: stop that PID with SIGKILL, relaunch `start_panel.sh` with its own environment, then deploy. Hold still two seconds
+  to return. Use qualified display-power control for complete darkness.
+
+## Room actions
+
+1. On the room PC, copy `room/room_action.py` into `~/scr-panel-room/`. Keep existing room dependencies and credentials there.
+2. On the panel, run `ssh-keygen -t ed25519 -f ~/.ssh/scr_room_action -N ''`. Verify and pin the room PC's host key in `~/.ssh/known_hosts`.
+3. Prefix the dedicated public key's `~/.ssh/authorized_keys` line on the room PC with these options. Use the installed account path and remove that line to revoke access.
+
+   ```text
+   command="/usr/bin/python /home/<user>/scr-panel-room/room_action.py",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty
+   ```
+
+4. Set the room action host in the panel's deployment file. Test read-only access with
+   `ssh -i ~/.ssh/scr_room_action <user>@<room-computer> status` (substitute the approved destination).
+
+`status` reads lights, services, memory and power every five minutes, including after a failed poll.
+`restart-lights`, `power-cycle-lights` and `restart-services` share one lock (`actions.lock`, closed on
+exec so tmux never inherits it), refuse overlap and active Sun/Circ, and keep a five-minute cooldown.
+`restart-lights` verifies the outlet first and cycles power only for a missing light; `power-cycle-lights`
+always cycles it; `restart-services` restarts the room PC's light, blinds, sensor and Status software.
+The panel runs `restart-services` itself once a week at 04:00 after two idle hours, once a night at most.
+After SSH loss, an action can still run.
+Observe first and use Check connection. [Reply contract](docs/interface.md#room-actions)
+
+## Settings in deployment.env
+
+Keep `~/.config/scr-panel/deployment.env` private, mode 0600 and outside Git. Use verified deployment values.
+
+| Variable | Value |
+|---|---|
+| `SCR_CLASSIC_DIR` | Absolute path to the installed original checkout. |
+| `SCR_ROS_SETUP` | Absolute path to the installed ROS setup or private `ros-client.env` on fresh Pi OS. |
+| `SCR_PANEL_MASTER` | Approved remote ROS HTTP master URI. The launcher sets `ROS_MASTER_URI` from it. |
+| `ROS_IP` | Panel address reachable from the ROS room network, when used. |
+| `ROS_HOSTNAME` | Panel hostname reachable on that network, when used. |
+| `DISPLAY` | Panel desktop display, defaults to `:0`. |
+| `SCR_START_DELAY` | Startup wait in seconds, defaults to 8. |
+| `SCR_START_MODE` | `room` (default) or `original` (open Legacy at start). |
+| `SCR_PANEL_PYTHON` | Beta Python 3.11+ with Tk and Pillow, defaults to `/usr/bin/python3`. |
+| `SCR_CLASSIC_PYTHON` | Legacy interpreter, defaults to `/usr/bin/python2.7`. Use `/usr/bin/python3` on fresh Pi OS. |
+| `SCR_ADAPTER_PYTHON` | ROS adapter interpreter, defaults to the Legacy interpreter. Use `/usr/bin/python3` on fresh Pi OS. |
+| `SCR_STATUS_URL` | Existing approved HTTP(S) Status base URL, with no credentials, query or fragment. Enables Sun/Circ and Legacy return. Also available as `--status-url`. |
+| `SCR_ROOM_ACTION_HOST` | Approved SSH destination for room actions as `user@host`. |
+| `SCR_ROOM_ACTION_KEY` | Optional exported private key path. Defaults to `~/.ssh/scr_room_action`. |
+| `SCR_PANEL_POWER_WARNINGS` | Set to `0` only if a known supply dip has been accepted. Panel reports Not monitored. |
+| `SCR_ROOM_NETWORK_NAME` | Visitor Wi-Fi label, defaults to `SCR_AP`. |
+| `SCR_ROOM_NETWORK_PASSWORD` | Optional physical-panel Wi-Fi display only. Keep out of browser state, exports and journals. |
+| `SCR_WEATHER_LATITUDE` | Forecast latitude for the chosen area. Set with longitude. |
+| `SCR_WEATHER_LONGITUDE` | Forecast longitude for the chosen area. Set with latitude. |
+| `SCR_WEATHER_NAME` | Forecast area label, defaults to Local area. |
+| `SCR_PANEL_PREFERENCES` | Private preferences file, defaults to `~/.config/scr-panel/appearance.json`. |
+| `SCR_CONTROL_SOCKET` | Optional absolute controller socket path under the panel user's private cache. |
+
+Saved preferences override defaults. Back up and remove the file while stopped to reset. Previews save only
+with `--preferences PATH`. Overrides include `--font`, `--temperature-unit c` (or `f`), `--idle-timeout`,
+`--weather-latitude`, `--weather-longitude` and `--weather-name`. Verify rendered fonts. Weather is display-only.
+
+## Fresh Raspberry Pi OS
+
+1. Flash Raspberry Pi OS Legacy 32-bit Bookworm for Pi 3. Set the user, hostname and SSH key, boot the desktop
+   and let OS setup finish. Check the power supply and cable, storage and connectivity.
+2. Install only the fresh client dependencies using the distribution packages (Python 3.11, Tk 8.6, Pillow 9.4).
+
+   ```sh
+   sudo apt-get install --no-install-recommends python3-tk python3-pil.imagetk \
+     python3-requests python3-rospy python3-genpy
+   ```
+
+3. Extract the custodian's verified custom bundle under `~/.local/share/scr-panel/ros-clients`. In private
+   `ros-client.env`, export `PYTHONPATH` with `bindings`, `scripts/lights` and `scripts/blinds`. The captured
+   utility client needs `except rospy.ServiceException as e` for Python 3. Preserve definitions and wire MD5s.
+   Avoid rebuilding Python 2 native components or replacing system packages with pip.
+4. Check imports, serialization and service types/MD5s. Read `/get_lights` and `/get_sources` before
+   enabling setters. Use the existing remote ROS master, light/blind servers and HTTP services.
+5. Use the X11 desktop, not Wayland: in `/etc/lightdm/lightdm.conf` set `user-session` and
+   `autologin-session` to `LXDE-pi-x`, and turn screen blanking off (`raspi-config nonint do_blanking 1`).
+   Tk draws through XWayland 20-50x slower on a Pi 3 (page switches 1-3 s instead of ~50 ms).
+6. Deploy a published release and use the fresh settings above. Run `app/start_panel.sh` from the
+   desktop. Add the XDG entry; the desktop session runs it after login.
+7. Qualify Beta → Legacy → Beta with readback unchanged, settings, authorized dynamic lighting and
+   duplicate-launch rejection. Confirm one active owner throughout. Test unattended reboot separately.
 
 ## Backup and rebuild
 
-The Git repository preserves panel source. It does not preserve the installed
-operating system, private configuration or the room's custom ROS workspace.
-Keep private recovery archives outside Git, with capture dates, source identity,
-scope, read errors, archive size and SHA-256. Verify the downloaded backup too.
+- Keep verified off-Pi archives outside Git. Preserve Legacy and Beta, launcher, private startup/settings
+  and SSH, display/touch and network configuration, catkin sources and generated files, fixture lookup,
+  service definitions, boot/partition IDs, kernel/modules and package versions. Capture image read errors,
+  source/scope/date, repair provenance, size and SHA-256. Verify the downloaded copies.
+- Secure essential files first. For a consistent device image, shut down cleanly and acquire it offline
+  read-only. Preserve warnings, unreadable ranges and original media. Repair a copy. Never overlay an
+  incomplete runtime archive, even with a matching transfer hash.
+- Restore a verified image onto known-good media. Verify written bytes and saved root/boot IDs before
+  booting, with the old card disconnected. Compare installed versions and files before restoring private
+  configuration. For a fresh OS, use the client migration above and verify the external room services separately.
+- Verify login, touch alignment, one owner, touch-only switching, read-only checks, and authorized
+  light control and restoration. With the room's existing owners, check actual blind movement and demo
+  services when authorized. Record untested behavior and check power/storage before an unattended reboot.
+  Review OS updates in a maintenance window and recheck startup, Python/Tk, fonts and connectivity.
 
-Preserve these layers before changing a working deployment:
+## Website gateway
 
-1. Original application and assets, beta release and launcher.
-2. Custom catkin source and generated workspace, including service definitions,
-   clients, launch files and fixture lookup data.
-3. User startup/settings, private deployment environment, SSH configuration,
-   LightDM configuration, networking and display/touch settings.
-4. Boot files, partition layout/identifiers, kernel/modules and installed package
-   versions. Old package lists alone do not guarantee old binaries remain available.
-5. A full-device image with its read-error map, repair provenance and checksums.
+Run compatible releases as the same user. In `~/.config/scr-browser-status/deployment.env`, set
+`SCR_WEB_CONTROL_SOCKET` to the same absolute path, `SCR_WEB_BIND` to the verified interface and
+`SCR_WEB_CLIENTS` to the trusted subnet. Optional: `SCR_WEB_PORT` (8768). Weather and diagnostics come
+from the panel.
+Everyone on the allowlist can control the room. Keep the subnet explicit and never forward the site publicly.
+Restart only the owned website unit (`systemctl --user restart scr-browser-status.service`) after selecting
+its release. It restarts on failure after 15 seconds. Check controller availability and receipts with a
+same-value display preference. With a missing bridge, web controls disable and guidance stays available.
+See the [gateway contract](docs/interface.md#optional-browser-gateway-version-1).
 
-A live archive captures files at different times. A live image of a writable root
-is not a consistent clone. Preserve any warnings and unreadable ranges. For a
-consistent new device image, use clean shutdown and offline read-only acquisition
-after the essential files are secured. Repair a separate copy; preserve the source.
-Do not overlay an incomplete runtime archive, even if its transfer hash matches.
+## Desktop preview
 
-The fastest legacy restore uses a verified system image on known-good replacement
-media. Check written bytes before booting. Match the saved root/boot identifiers
-to the chosen SD or USB medium. Keep the original card disconnected during the
-replacement test. Restore the current private application/configuration layer
-only after comparing it with the image's files and installed versions.
+On a development machine, check Tk with `python -m tkinter` and use a separate Python 3.11+ environment.
 
-A fresh OS is a migration. The original UI uses Python 2/Tkinter, Pillow and
-custom ROS 1 clients. Preserve their service definitions and wire MD5s before
-porting. Rebuild generated bindings for the chosen interpreter; verify service
-types and wire MD5s before enabling writes. The ROS master, native light/blind
-servers and HTTP demo/status endpoints are external dependencies. A Pi image
-does not back them up. Use the room's existing deployment owner and contracts.
+```sh
+git clone --branch release/1.0 https://github.com/LESA-RPI/scr.touch_panel.git
+cd scr.touch_panel
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r app/requirements.txt
+python -B app/scr_touch_panel.py --windowed --theme light
+```
 
-Restore acceptance requires desktop login, touch alignment, exactly one original
-and beta process, touch-only switching, read-only service/status checks, and an
-authorized light-control/restoration trial. Verify original blinds and HTTP demo
-controls through their existing owners when the room permits those actions.
-Confirm power/storage health before an unattended reboot test. Record untested
-behavior explicitly.
+Supply Tk and venv packages on Linux as needed. On Windows, use `python` and `.venv\Scripts\Activate.ps1`.
+
+### Pretend room and checks
+
+`python app/fake_room.py` runs the real panel and light helper against ten simulated lights, blinds and
+a room computer with canned replies, so every button works without the room. `--silent 2` takes two
+lights off the network to try the recovery screens. It needs Linux (a Linux desktop or WSL with
+`python3-tk`); the tests use the same `FakeRoom`.
+
+`python check.py` runs every test; `python check.py tests/test_tour.py` runs some; `python check.py
+--pictures` also saves each page into `check-pictures/` (needs a display, or `xvfb-run -a`). CI runs
+`check.py --pictures` on every push and keeps the pictures as the run's `panel-pictures` artifact.
