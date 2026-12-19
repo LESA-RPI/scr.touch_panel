@@ -5,7 +5,7 @@ from panel_guides import SUPPORT
 from command_reference import command_tokens
 from help_reference import reference
 from room_actions import RESTARTS
-from panel_common import GAP, TEXT
+from panel_common import GAP
 import sys
 import tkinter as tk
 
@@ -54,109 +54,64 @@ class PanelGuidance:
     def support_topic_contents(self):
         """One help topic at a time, with an obvious way back to System."""
         self.power_buttons = []
-        back = self.button(self.body, "‹  Back to System", self.close_support)
-        back.config(font=(self.font_family, 17), pady=10)
-        back.pack(anchor="w", pady=(0, 10))
+        self.button(self.body, "‹  Back to System", self.close_support).pack(anchor="w", pady=(0, 10))
         title, kind, text, commands = SUPPORT[self.support_page]
         self.label(self.body, title, 22).pack(anchor="w", pady=(0, 6))
-        card = tk.Frame(
-            self.body, bg=self.bg, highlightbackground=self.border, highlightthickness=1
-        )
+        card = self.card(self.body, self.bg)
         card.pack(fill="x", pady=(6, 0))
         content = tk.Frame(card, bg=self.bg)
         content.pack(fill="x", padx=20, pady=14)
         show_commands = commands and self.support_commands_visible
         if not show_commands:
             for index, paragraph in enumerate(text.split("\n\n")):
-                self.wrap_label(self.label(content, paragraph, 15)).pack(
-                    fill="x", pady=(4 if index else 0, 0)
-                )
+                self.text(content, paragraph, 15, pady=(4 if index else 0, 0))
         else:
             guide = reference(title)
             steps = guide["steps"]
             self.support_step = max(0, min(self.support_step, len(steps) - 1))
             step = steps[self.support_step]
-            commands = step["commands"]
-            context = self.label(
-                content, guide["machine"] + " · " + guide["effect"], 14, True
-            )
+            context = self.label(content, guide["machine"] + " · " + guide["effect"], 14, True)
             if title in ("Start services", "Restart computer"):
                 context.config(fg=self.warning)
             context.pack(anchor="w", pady=(4, 8))
             self.label(content, step["title"], 22).pack(anchor="w", pady=(0, 8))
-            self.wrap_label(self.label(content, step["why"], 16)).pack(
-                fill="x", pady=(0, 12)
-            )
-            mono = "Consolas" if sys.platform == "win32" else "DejaVu Sans Mono"
-            code = tk.Text(
-                content,
-                font=(mono, 13),
-                height=len(commands.splitlines()),
-                width=1,
-                bg=self.control,
-                fg=self.ink,
-                bd=0,
-                highlightthickness=0,
-                padx=16,
-                pady=12,
-                wrap="none",
-                takefocus=False,
-                cursor="arrow",
-            )
-            for kind, colour, style in (
-                ("command", self.ink, "bold"),
-                ("option", self.muted, "normal"),
-                ("path", self.accent, "normal"),
-                ("string", self.accent, "normal"),
-                ("number", self.muted, "normal"),
-                ("comment", self.muted, "italic"),
-                ("operator", self.ink, "bold"),
-            ):
-                code.tag_configure(kind, foreground=colour, font=(mono, 13, style))
-            for token in command_tokens(commands):
-                code.insert("end", token["text"], token["kind"])
-            code.config(state="disabled")
-            code.pack(fill="x")
+            self.text(content, step["why"], 16, pady=(0, 12))
+            self.command_block(content, step["commands"])
             self.label(content, "What to expect", 16).pack(anchor="w", pady=(12, 4))
-            self.wrap_label(self.label(content, step["expect"], 15, True)).pack(
-                fill="x", pady=(0, 8)
-            )
+            self.text(content, step["expect"], 15, True, pady=(0, 8))
             if len(steps) > 1:
-                self.label(
-                    content,
-                    "Step %d of %d · use the same Terminal"
-                    % (self.support_step + 1, len(steps)),
-                    14,
-                    True,
-                ).pack(anchor="w")
-            self.label(
-                content, "Reference only · nothing is executed by this panel", 14, True
-            ).pack(anchor="w", pady=(4, 0))
+                self.label(content, "Step %d of %d · use the same Terminal" % (self.support_step + 1, len(steps)),
+                           14, True).pack(anchor="w")
+            self.label(content, "Reference only · nothing is executed by this panel", 14, True
+                       ).pack(anchor="w", pady=(4, 0))
             if len(steps) > 1:
-                nav = self.row_buttons(
-                    content,
-                    [
-                        ("Back to guidance", self.toggle_support_commands, False),
-                        ("Previous step", lambda: self.change_support_step(-1), False),
-                        ("Next step", lambda: self.change_support_step(1), False),
-                    ],
-                )
+                nav = self.row_buttons(content, [
+                    ("Back to guidance", self.toggle_support_commands, False),
+                    ("Previous step", lambda: self.change_support_step(-1), False),
+                    ("Next step", lambda: self.change_support_step(1), False),
+                ])
                 nav[1].config(state="normal" if self.support_step else "disabled")
-                nav[2].config(
-                    state="normal" if self.support_step < len(steps) - 1 else "disabled"
-                )
+                nav[2].config(state="normal" if self.support_step < len(steps) - 1 else "disabled")
         if commands and (not show_commands or len(steps) == 1):
-            self.row_buttons(
-                content,
-                [
-                    (
-                        "Back to guidance" if show_commands else "View command steps",
-                        self.toggle_support_commands,
-                        False,
-                    )
-                ],
-                height=60,
-            )
+            self.row_buttons(content, [("Back to guidance" if show_commands else "View command steps",
+                                        self.toggle_support_commands, False)], height=60)
+
+    def command_block(self, parent, commands):
+        """Terminal commands, coloured like the website's, read only."""
+        mono = "Consolas" if sys.platform == "win32" else "DejaVu Sans Mono"
+        code = tk.Text(parent, font=(mono, 13), height=len(commands.splitlines()), width=1, bg=self.control,
+                       fg=self.ink, bd=0, highlightthickness=0, padx=16, pady=12, wrap="none",
+                       takefocus=False, cursor="arrow")
+        for kind, colour, style in (
+            ("command", self.ink, "bold"), ("option", self.muted, "normal"), ("path", self.accent, "normal"),
+            ("string", self.accent, "normal"), ("number", self.muted, "normal"),
+            ("comment", self.muted, "italic"), ("operator", self.ink, "bold"),
+        ):
+            code.tag_configure(kind, foreground=colour, font=(mono, 13, style))
+        for token in command_tokens(commands):
+            code.insert("end", token["text"], token["kind"])
+        code.config(state="disabled")
+        code.pack(fill="x")
 
     def check_room_diagnostics(self):
         self.refresh_status()
@@ -274,10 +229,10 @@ class PanelGuidance:
         if topic.get("steps"):
             # One card per step: number, what to do, and a button that does it.
             for number, (text, action) in enumerate(topic["steps"], 1):
-                card = tk.Frame(self.body, bg=self.surface, highlightthickness=1, highlightbackground=self.border)
+                card = self.card(self.body)
                 card.pack(fill="x", pady=(0, GAP))
                 badge = self.label(card, str(number), "heading")
-                badge.config(bg=self.surface, width=2)
+                badge.config(width=2)
                 badge.pack(side="left", padx=(2 * GAP, GAP), pady=GAP)
                 if action:
                     text_, command = self.step_action(action)
@@ -286,9 +241,7 @@ class PanelGuidance:
                     button.pack(side="right", padx=GAP, pady=GAP)
                     if action == "legacy":
                         self.legacy_button = button
-                words = self.wrap_label(self.label(card, text))
-                words.config(bg=self.surface)
-                words.pack(side="left", fill="x", expand=True, pady=GAP + 4)
+                self.wrap_label(self.label(card, text)).pack(side="left", fill="x", expand=True, pady=GAP + 4)
             self.guide_footer(indices, position)
             return
         self.guide_footer(indices, position)
@@ -300,16 +253,11 @@ class PanelGuidance:
             self.guide_page, self.guide_section = stops[0], "room"
         topic = DEMO[self.guide_page]
         self.twin_view(self.body, topic["twin"], 380)  # same on every stop: nothing moves
-        chips = self.row_buttons(self.body, [(DEMO[i]["chip"], lambda i=i: self.choose_guide(i), False)
+        chips = self.row_buttons(self.body, [(DEMO[i]["chip"], lambda i=i: self.choose_guide(i), i == self.guide_page)
                                              for i in stops])
         chips[0].master.pack_configure(pady=(GAP, 2 * GAP))
-        for i, chip in zip(stops, chips):
-            if i == self.guide_page:
-                chip.config(bg=self.accent, fg=self.selected_ink, activebackground=self.accent_pressed,
-                            activeforeground=self.selected_ink, highlightbackground=self.accent,
-                            font=(self.font_family, TEXT["body"], "bold"))
         self.label(self.body, topic["title"], "heading").pack(anchor="w")
-        self.wrap_label(self.label(self.body, topic["text"], muted=True)).pack(fill="x", pady=(GAP // 2, GAP))
+        self.text(self.body, topic["text"], muted=True, pady=(GAP // 2, GAP))
         if topic.get("actions"):
             actions = self.row_buttons(
                 self.body,
