@@ -18,9 +18,7 @@ class PanelScreensaver:
         set_changed(self.idle_period, period)
 
     def screensaver_view(self):
-        top = tk.Frame(self.body, bg=self.bg, height=76)
-        top.pack(fill="x", padx=28, pady=(28, 0))
-        top.pack_propagate(False)
+        top = self.fixed(self.body, height=76, fill="x", padx=28, pady=(28, 0))
         if self.artwork:
             tk.Label(top, image=self.artwork, bg="white", bd=0).pack(
                 side="left", anchor="n", padx=(0, 20)
@@ -57,9 +55,7 @@ class PanelScreensaver:
         period = self.label(time_row, size=24, muted=True)
         period.config(textvariable=self.idle_period)
         period.pack(side="left", anchor="s", padx=(12, 0), pady=(0, 22))
-        date = self.label(left, size=21)
-        date.config(textvariable=self.visitor_date)
-        self.wrap_label(date).pack(fill="x")
+        self.text(left, size=21).config(textvariable=self.visitor_date)
         self.weather_contents(right, large=True)
 
     def weather_contents(self, right, large=False):

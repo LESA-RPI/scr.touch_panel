@@ -481,9 +481,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         card.pack(fill="x", pady=(padding, 0))
         self.light_feedback_card = card
         # Undo sits in a fixed slot on the right, so it appearing never moves anything.
-        slot = tk.Frame(card, bg=card.cget("bg"), width=150, height=TOUCH)
-        slot.pack(side="right", anchor="n")
-        slot.pack_propagate(False)
+        slot = self.fixed(card, 150, TOUCH, side="right", anchor="n")
         card._undo = self.button(slot, "Undo", self.undo_light_change)
         card._undo.config(image=self.icon("return", self.ink, 20), compound="left")
         message = self.label(card, size=14)
@@ -717,6 +715,15 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         value.pack(side="right")
         return row, name, value
 
+    def fixed(self, parent, width=0, height=0, bg=None, **pack):
+        """A box that keeps its size whatever goes in it, so nothing around it moves.
+        Packed straight away when given pack options."""
+        box = tk.Frame(parent, bg=bg or parent.cget("bg"), width=width, height=height)
+        box.pack_propagate(False)
+        if pack:
+            box.pack(**pack)
+        return box
+
     def card(self, parent, bg=None):
         """A bordered panel: a scene, a step, a slider, a dialog. The caller places it."""
         return tk.Frame(parent, bg=bg or self.surface, highlightthickness=1, highlightbackground=self.border)
@@ -844,17 +851,13 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.main = tk.Frame(self.root, bg=self.bg)
         self.main.pack(side="left", fill="both", expand=True)
         # Slim page header: what this page is, and the one room status chip.
-        self.banner = tk.Frame(self.main, bg=self.bg, height=72)
-        self.banner.pack(fill="x", padx=28, pady=(12, 4))
-        self.banner.pack_propagate(False)
+        self.banner = self.fixed(self.main, height=72, fill="x", padx=28, pady=(12, 4))
         self.page_title = self.label(self.banner, "Smart Conference Room", 30)
         self.page_title.pack(side="left", anchor="w")
         badge = self.label(self.banner, "Beta", 14)
         badge.config(fg=self.icon_colour, bg=self.control, padx=8, pady=2)
         badge.pack(side="left", padx=(14, 0))
-        chip = tk.Frame(self.banner, bg=self.bg, width=230, height=56)
-        chip.pack(side="right")
-        chip.pack_propagate(False)
+        chip = self.fixed(self.banner, 230, 56, side="right")
         self.connection_badge = self.button(chip, "", self.open_lighting_help)
         self.connection_badge.config(
             font=(FONT, 16), padx=10, compound="left",
@@ -864,8 +867,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.connection_badge.pack(fill="both", expand=True)
         self.navigation_buttons.append(self.connection_badge)
         self.update_connection_badges()
-        self.footer = tk.Frame(self.main, bg=self.bg, height=64)
-        self.footer.pack_propagate(False)
+        self.footer = self.fixed(self.main, height=64)
         status = self.label(self.footer, size=16, muted=True)
         self.footer_status = status
         status.config(textvariable=self.status_text)
@@ -880,9 +882,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
 
     def build_rail(self):
         """One left rail on every page: Home, Lights, Guide at the top, Settings at the bottom."""
-        self.rail = tk.Frame(self.root, bg=self.surface, width=148)
-        self.rail.pack(side="left", fill="y")
-        self.rail.pack_propagate(False)
+        self.rail = self.fixed(self.root, 148, bg=self.surface, side="left", fill="y")
         self.rail_edge = tk.Frame(self.root, bg=self.border, width=1)
         self.rail_edge.pack(side="left", fill="y")
         if self.artwork:
@@ -930,9 +930,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         for child in self.dock.winfo_children():
             child.destroy()
         self.dock.configure(bg=self.bg)
-        top = tk.Frame(self.dock, bg=self.bg, height=76)
-        top.pack(fill="x", padx=24, pady=(8, 6))
-        top.pack_propagate(False)
+        top = self.fixed(self.dock, height=76, fill="x", padx=24, pady=(8, 6))
         if self.artwork:
             tk.Label(top, image=self.artwork, bg="white", bd=0, padx=8).pack(
                 side="left", anchor="n", padx=(0, 18)
@@ -945,19 +943,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         badge = self.label(identity, "Beta", 16)
         badge.config(fg=self.icon_colour, bg=self.control, padx=10, pady=4)
         badge.pack(side="left", anchor="s", padx=(12, 0), pady=(0, 10))
-        navigation = tk.Frame(top, bg=self.bg, width=444, height=64)
-        navigation.pack(side="right")
-        navigation.pack_propagate(False)
-        home_slot = tk.Frame(navigation, bg=self.bg, width=140, height=64)
-        home_slot.pack(side="left", padx=(0, 12))
-        home_slot.pack_propagate(False)
-        home = self.button(home_slot, "Home", self.open_home)
-        home.config(
-            font=(FONT, 17),
-            padx=6,
-            image=self.icon("home", self.ink, 24),
-            compound="left",
-        )
+        navigation = self.fixed(top, 444, 64, side="right")
+        home = self.button(self.fixed(navigation, 140, 64, side="left", padx=(0, 12)), "Home", self.open_home)
+        home.config(padx=6, image=self.icon("home", self.ink, 24), compound="left")
         home.pack(fill="both", expand=True)
         self.navigation_buttons.append(home)
         mode = tk.Label(
@@ -971,23 +959,13 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             padx=16,
         )
         mode.pack(side="left", fill="both", expand=True)
-        row = tk.Frame(self.dock, bg=self.bg, height=48)
-        row.pack(fill="x", padx=24, pady=(0, 6))
-        row.pack_propagate(False)
+        row = self.fixed(self.dock, height=48, fill="x", padx=24, pady=(0, 6))
         for title, kind, action, gap in [
             ("Help", "help", self.open_guide, 0),
             ("Room tools", "advanced", lambda: self.show("advanced"), 12),
         ]:
-            slot = tk.Frame(row, bg=self.bg, width=224, height=48)
-            slot.pack(side="right", padx=(0, gap))
-            slot.pack_propagate(False)
-            button = self.button(slot, title, action)
-            button.config(
-                font=(FONT, 17),
-                pady=6,
-                image=self.icon(kind, self.ink, 24),
-                compound="left",
-            )
+            button = self.button(self.fixed(row, 224, 48, side="right", padx=(0, gap)), title, action)
+            button.config(pady=6, image=self.icon(kind, self.ink, 24), compound="left")
             button.pack(fill="both", expand=True)
             self.navigation_buttons.append(button)
         self.label(
@@ -1652,12 +1630,12 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         dialog.configure(bg=self.surface)
         dialog.transient(self.root)
         dialog.grab_set()
-        card = tk.Frame(dialog, bg=self.bg, highlightthickness=1, highlightbackground=self.border)
+        card = self.card(dialog, self.bg)
         card.place(relx=0.5, rely=0.5, anchor="center", width=720)
         content = tk.Frame(card, bg=self.bg)
         content.pack(fill="both", padx=4 * GAP, pady=4 * GAP)
         self.label(content, title, "title").pack(anchor="w", pady=(0, 2 * GAP))
-        self.wrap_label(self.label(content, text)).pack(fill="x")
+        self.text(content, text)
         ticked = tk.BooleanVar(master=self.root, value=check is None)
 
         def close():

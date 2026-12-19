@@ -77,9 +77,7 @@ class PanelViews:
         self.advanced_sidebar_buttons = []
         self.advanced_detail = None
         self.advanced_detail_key = None
-        sidebar = tk.Frame(shell, bg=self.bg, width=240)
-        self.advanced_sidebar = sidebar
-        sidebar.pack_propagate(False)
+        sidebar = self.advanced_sidebar = self.fixed(shell, 240)
         sidebar.grid_propagate(False)
         sidebar.columnconfigure(0, weight=1)
         for index, (label, page) in enumerate(SETTINGS_PAGES):
@@ -271,14 +269,10 @@ class PanelViews:
     def slider_group(self, parent, title, variable, low, high, step, unit):
         group = self.card(parent)
         group.pack(fill="x", pady=(0, 6))
-        row = tk.Frame(group, bg=self.surface, height=60)
-        row.pack(fill="x", padx=20, pady=(6, 0))
-        row.pack_propagate(False)
-        minus_area, plus_area = tk.Frame(row, width=64), tk.Frame(row, width=64)
-        plus_area.pack(side="right", fill="y")
-        minus_area.pack(side="right", fill="y", padx=(8, 8))
+        row = self.fixed(group, height=60, fill="x", padx=20, pady=(6, 0))
+        plus_area = self.fixed(row, 64, side="right", fill="y")
+        minus_area = self.fixed(row, 64, side="right", fill="y", padx=(8, 8))
         for area, text, delta in ((minus_area, "-", -step), (plus_area, "+", step)):
-            area.pack_propagate(False)
             button = self.button(area, text, lambda delta=delta: self.step_slider(variable, low, high, delta))
             button.config(pady=8)
             button.pack(fill="both", expand=True)
