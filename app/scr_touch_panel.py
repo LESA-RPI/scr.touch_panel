@@ -625,6 +625,20 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             self.photo(key, panel_icons.control(kind, colour, size))
         return self.icon_cache[key]
 
+    def tick_box(self, ticked):
+        """A clear 28 px checkbox drawn in the theme colours."""
+        key = ("tick", ticked, self.ink, self.bg)
+        if key not in self.icon_cache:
+            from PIL import Image, ImageDraw
+            image = Image.new("RGBA", (28, 28), (0, 0, 0, 0))
+            draw = ImageDraw.Draw(image)
+            draw.rounded_rectangle((1, 1, 26, 26), 5, outline=self.ink, width=2,
+                                   fill=self.ink if ticked else None)
+            if ticked:
+                draw.line((7, 14, 12, 19, 21, 8), fill=self.bg, width=3, joint="curve")
+            self.photo(key, image)
+        return self.icon_cache[key]
+
     def link_button(self, parent, text, icon, action):
         """A row that opens a page or topic: icon, words, and a chevron on the right."""
         button = self.button(parent, text + "  ›", action)
@@ -1575,8 +1589,6 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.label(content, title, "title").pack(anchor="w", pady=(0, 2 * GAP))
         self.wrap_label(self.label(content, text)).pack(fill="x")
         ticked = tk.BooleanVar(master=self.root, value=check is None)
-        problem = self.note(content)
-        problem.config(fg=self.warning)
 
         def close():
             dialog.grab_release()
@@ -1588,16 +1600,19 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
 
         def tick():
             ticked.set(not ticked.get())
-            box.config(text=("☑  " if ticked.get() else "☐  ") + check)
+            box.config(image=self.tick_box(ticked.get()))
             buttons[1].config(state="normal" if ticked.get() else "disabled")
 
         if check:
-            box = self.button(content, "☐  " + check, tick)
-            box.config(anchor="w")
-            box.pack(fill="x", pady=(3 * GAP, 0), before=problem)
+            box = self.button(content, "  " + check, tick)
+            box.config(anchor="w", image=self.tick_box(False), compound="left")
+            box.pack(fill="x", pady=(3 * GAP, 0))
         row = tk.Frame(content, bg=self.bg)
         row.pack(fill="x", pady=(3 * GAP, 0))
         buttons = self.row_buttons(row, [("Cancel", close, False), (action, confirm, True)])
+        problem = self.label(content, size="small")  # under the buttons: never moves them
+        problem.config(fg=self.warning)
+        problem.pack(fill="x", pady=(GAP, 0))
         if check:
             buttons[1].config(state="disabled")
         dialog.protocol("WM_DELETE_WINDOW", close)
@@ -1751,8 +1766,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.health_rendered = key
         if not h or "error" in h:
             self.power_label.config(
-                text="Power reading unavailable." if h else "Checking panel power…",
-                fg=self.muted,
+                text="", fg=self.muted,
             )
         if not h:
             self.health_details.config(text="Checking panel resources…")
@@ -1766,13 +1780,10 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             text="%d MB memory free · %.0f GB disk free · %.0f °C"
             % (h["ram_available"], h["disk_available"], h["temperature"])
         )
+        # Only a problem is worth a word here.
         self.power_label.config(
-            text="Power: " + h["power"],
-            fg=(
-                THEMES[self.theme]["warning"]
-                if h["power"].startswith("Current")
-                else self.muted
-            ),
+            text="Low power supply" if h["power"].startswith("Current") else "",
+            fg=THEMES[self.theme]["warning"],
         )
 
     def room_diagnostics(self):

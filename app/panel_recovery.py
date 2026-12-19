@@ -22,7 +22,7 @@ RESTART_NAMES = {"restart-lights": "Restart lights", "power-cycle-lights": "Powe
                  "restart-services": "Restart room services"}
 # System's ladder of fixes, gentlest first: (button, what happens).
 FIXES = [
-    ("Check connection", "Reads lights; changes nothing."),
+    ("Check connection", "Changes nothing."),
     ("Restart lights", "Lights stay on. 30 s."),
     ("Restart room services", "All room software. 2 min."),
     ("Power-cycle lights", "Dark for about 1 min."),
@@ -164,9 +164,8 @@ class PanelRecovery:
             stuck.pack(fill="x", pady=(GAP, 0))
             self.legacy_button = self.button(stuck, "Legacy", lambda: self.show("original"))
             self.legacy_button.pack(side="right")
-            self.wrap_label(self.label(stuck, "Still stuck? Try Legacy, the original app; it controls the "
-                                              "same lights, or ask the room host.", "small", True)).pack(
-                side="left", fill="x", expand=True, padx=(0, 2 * GAP))
+            self.wrap_label(self.label(stuck, "Still stuck? Open Legacy, the original app, or ask the room host.",
+                                       "small", True)).pack(side="left", fill="x", expand=True, padx=(0, 2 * GAP))
         else:
             row = tk.Frame(card, bg=self.bg)
             row.pack(anchor="w", pady=(0, GAP))
