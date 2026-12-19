@@ -11,7 +11,7 @@ import socketserver
 import stat
 import threading
 import time
-from room_controls import PRESETS, BLIND_ACTIONS
+from panel_remote import COMMANDS
 
 
 def command(value):
@@ -32,81 +32,10 @@ def command(value):
     action, args = value["action"], value["arguments"]
     if not isinstance(args, dict):
         raise ValueError("Invalid command arguments")
-    shapes = {
-        "on": (),
-        "off": (),
-        "check_connection": (),
-        "refresh_status": (),
-        "home": (),
-        "legacy": (),
-        "original_fallback": (),
-        "blank": (),
-        "clock_view": (),
-        "cct": ("cct", "intensity"),
-        "preset": ("name",),
-        "channels": ("values",),
-        "gradient": (),
-        "undo": (),
-        "programme": ("name",),
-        "theme": ("value",),
-        "clock": ("value",),
-        "temperature": ("value",),
-        "idle": ("value",),
-        "blinds_display": ("value",),
-        "blinds_enabled": ("value",),
-        "blind": ("name",),
-        "tips": ("value",),
-        "schedule": ("which", "delta"),
-        "power": ("operation", "confirmed", "acknowledged"),
-    }
-    if (
-        not isinstance(action, str)
-        or action not in shapes
-        or set(args) != set(shapes[action])
-    ):
+    entry = COMMANDS.get(action) if isinstance(action, str) else None
+    if entry is None or set(args) != set(entry.args):
         raise ValueError("Unsupported command or arguments")
-
-    def integer(key, low, high):
-        return type(args[key]) is int and low <= args[key] <= high
-
-    valid = True
-    if action == "cct":
-        valid = integer("cct", 1600, 10000) and integer("intensity", 0, 1900)
-    if action == "channels":
-        valid = (
-            isinstance(args["values"], list)
-            and len(args["values"]) == 8
-            and all(type(v) is int and 0 <= v <= 100 for v in args["values"])
-        )
-    choices = {
-        "preset": tuple(PRESETS),
-        "programme": ("Sun", "Circ", "Stop"),
-        "theme": ("light", "dark", "auto"),
-        "clock": ("12", "24"),
-        "temperature": ("c", "f"),
-        "idle": (0, 60, 300, 900),
-        "blinds_display": ("hidden", "disabled"),
-        "blinds_enabled": (True, False),
-        "blind": tuple(name for name, label in BLIND_ACTIONS),
-        "tips": (True, False),
-    }
-    if action in choices:
-        key = "name" if action in ("preset", "blind", "programme") else "value"
-        valid = (
-            type(args[key]) is type(choices[action][0]) and args[key] in choices[action]
-        )
-    if action == "power":
-        valid = (
-            args["operation"] in ("reboot", "shutdown") and args["confirmed"] is True
-            and args["acknowledged"] is True
-        )
-    if action == "schedule":
-        valid = (
-            args["which"] in ("light_at", "dark_at")
-            and type(args["delta"]) is int
-            and args["delta"] in (-60, 60)  # same one-hour step as the panel buttons
-        )
-    if not valid:
+    if entry.valid is not None and not entry.valid(args):
         raise ValueError("Command values are out of range")
     return value
 

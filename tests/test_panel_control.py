@@ -343,6 +343,7 @@ def test_remote_gradient_and_programme_call_existing_owner_without_navigation(re
 
 def test_remote_legacy_opens_original(remote_owner):
     remote_owner.show = lambda mode: (remote_owner.calls.append(mode), setattr(remote_owner, "mode", mode))
+    remote_owner.legacy_entry_blocker = lambda: None  # the real panel always has this check
     assert execute(remote_owner, envelope("legacy"))["ok"]
     assert remote_owner.calls == ["original"] and remote_owner.mode == "original"
 
@@ -382,3 +383,14 @@ def test_blank_screen_leaves_website_lighting_available(remote_owner):
     assert snapshot(remote_owner)["can_control"] is True
     execute(remote_owner, envelope("on"))
     assert remote_owner.calls and remote_owner.mode == "black"  # the screen stays blank
+
+
+def test_every_website_command_is_in_the_shared_table():
+    """One-to-one: the website can only send what the panel's command table defines."""
+    import re
+    from panel_remote import COMMANDS
+    js = "".join(p.read_text(encoding="utf-8") for p in (Path(__file__).resolve().parents[1] / "browser" / "js").glob("*.js"))
+    sent = set(re.findall(r'data-cmd="([a-z_]+)"', js)) | set(re.findall(r"send\('([a-z_]+)'", js))
+    sent |= set(re.findall(r"pref\('([a-z_]+)'", js))
+    assert sent and sent <= set(COMMANDS), sent - set(COMMANDS)
+    assert all(entry.run for name, entry in COMMANDS.items() if name != "refresh_status")
