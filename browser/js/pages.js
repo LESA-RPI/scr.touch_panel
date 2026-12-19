@@ -280,7 +280,7 @@ function twin(focus) {
   const legend = T.coverage[focus] ? `<p class="legend small"><span>At seated head height, seen by</span> ${[1, 2, 3].map((n) => `<span class="key">${swatch(colour, SHADE[n])}${n}${n === 3 ? '+' : ''}</span>`).join(' ')}</p>`
     : focus === 'air' ? `<p class="legend small">${swatch(colour)} Wall monitor: CO₂, temperature, humidity · ${swatch('var(--muted)')} Ceiling air vent</p>`
     : !focus ? `<p class="legend small muted">10 lights · 40 combo · 18 IRMA · ${T.colour.length} colour · 4 Kinect · 6 air monitors</p>` : '';
-  const status = live.live ? `<p class="legend small"><span class="dot"></span><span>Live · ${esc(live.live)}</span></p>` : '';
+  const status = live.live ? `<p class="legend live small"><span class="dot"></span><span>Live · ${esc(live.live)}</span></p>` : '';
   return `<figure class="twin">${status}<svg viewBox="-20 ${top_.toFixed(0)} ${(rx + 40).toFixed(0)} ${(ty - top_).toFixed(0)}" role="img" aria-label="The room in 3D">
     <defs><radialGradient id="glow"><stop offset="0" stop-color="${T.colours.colour}" stop-opacity=".8"/><stop offset="1" stop-color="${T.colours.colour}" stop-opacity="0"/></radialGradient></defs>${out}</svg>${legend}</figure>`;
 }

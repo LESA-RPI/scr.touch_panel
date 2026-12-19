@@ -180,6 +180,7 @@ pre{background:var(--surface);padding:12px;overflow-x:auto;font:14px/1.5 ui-mono
 .twin text.ink{fill:var(--ink)}
 .twin .legend{margin:6px 0 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .twin .swatch-svg{width:14px;height:14px}
+.twin .live{flex-wrap:nowrap;align-items:baseline}
 .twin .key{display:inline-flex;align-items:center;gap:4px}
 .twin .dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--good)}
 
