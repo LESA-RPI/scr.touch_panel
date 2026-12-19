@@ -28,6 +28,7 @@ class RoomActions:
         self.reachable = None     # did the last status attempt answer?
         self.progress = ""        # latest step text of a running action
         self.result = None        # last finished action's result line
+        self.lost = None          # (verb, until): contact lost; the room may still be working
 
     @property
     def configured(self):
@@ -35,10 +36,14 @@ class RoomActions:
 
     @property
     def running(self):
-        return self.verb if self.process is not None else None
+        if self.process is not None:
+            return self.verb
+        if self.lost and self.clock() < self.lost[1]:
+            return self.lost[0]
+        return None
 
     def start(self, verb):
-        if verb not in VERBS or not self.configured or self.process is not None:
+        if verb not in VERBS or not self.configured or self.running is not None:
             return False
         command = ["ssh", "-i", self.key, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
                    "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=5", self.host, verb]
@@ -90,6 +95,9 @@ class RoomActions:
         self.process.wait()
         self.process.stdout.close()
         verb, self.process, self.verb = self.verb, None, None
+        if finished is None and verb != "status" and not timed_out:
+            self.lost = verb, self.started + VERBS[verb]
+            self.progress = "Lost contact with the room computer. Waiting until the restart must have finished."
         if finished is None:
             finished = {"result": "failed",
                         "detail": "The room computer did not answer." if not timed_out

@@ -125,20 +125,23 @@ def kelvin(cct, level):
 
 class PanelTwin:
     def twin_colours(self):
-        """One colour per light from the confirmed room lighting."""
-        fixtures = TWIN["fixtures"]
-        if getattr(self, "confirmed_power", None) == "off":
-            return [None] * len(fixtures)
+        """One colour per light from what the room last confirmed: None when off, [] when not yet read.
+        Fixture readings are averaged: which reading belongs to which ceiling position is not recorded."""
+        count = len(TWIN["fixtures"])
+        power = getattr(self, "confirmed_power", None)
+        if power == "off":
+            return [None] * count
+        if power != "on":
+            return []
+        words = [w for _, w in getattr(self, "confirmed_fixture_words", None) or [] if w]
+        if words:
+            return [mix([sum(w[c] for w in words) * 100 / 65535 / len(words) for c in range(8)])] * count
         intent = getattr(self, "room_intent", None)
-        if getattr(self, "confirmed_scene", None) == "Gradient" or (intent and intent[0] == "gradient"):
-            length = TWIN["room"]["length"]
-            return ["#%02x%02x%02x" % tuple(int(140 + 115 * math.sin(x / length * 6.2 + p)) for p in (0, 2.1, 4.2))
-                    for x, _ in fixtures]
         if intent and intent[0] == "channels":
-            return [mix(intent[1]["values"])] * len(fixtures)
+            return [mix(intent[1]["values"])] * count
         if intent and intent[0] == "cct":
-            return [kelvin(intent[1]["cct"], intent[1]["intensity"])] * len(fixtures)
-        return ["#ffdca8"] * len(fixtures)  # on, exact colour unknown: warm white
+            return [kelvin(intent[1]["cct"], intent[1]["intensity"])] * count
+        return []
 
     def twin_live(self):
         """One line of what the room is doing now, from readings the panel already has."""
@@ -153,7 +156,7 @@ class PanelTwin:
         watts = (status.get("power") or {}).get("watts") if isinstance(status.get("power"), dict) else None
         if isinstance(watts, (int, float)):
             parts.append("Room power %d W" % watts)
-        return "  ·  ".join(parts)
+        return "  ·  ".join(parts) or "Waiting for the first reading"
 
     def twin_view(self, parent, focus, height=380):
         """Draw the room; `focus` is the stop's layer (None or "lights": just the room and lights)."""
@@ -247,7 +250,7 @@ class PanelTwin:
                 canvas.create_line(*p(gx, gy + j * gd, H), *p(gx + g["columns"] * gw, gy + j * gd, H), fill=grid)
             hw, hd = gw / 2 - .02, gd / 2 - .02
             dim = focus not in (None, "lights")
-            for (x, y), light in zip(TWIN["fixtures"], self.twin_colours()):
+            for (x, y), light in zip(TWIN["fixtures"], self.twin_colours() or [None] * len(TWIN["fixtures"])):
                 fill = light or blend(self.bg, self.ink, 0.15)
                 poly([(x - hw, y - hd, H), (x + hw, y - hd, H), (x + hw, y + hd, H), (x - hw, y + hd, H)],
                      fill=blend(self.bg, fill, 0.35) if dim else fill, outline=edge)

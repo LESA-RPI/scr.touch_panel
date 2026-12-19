@@ -627,7 +627,7 @@ def room_computer(tmp_path, restart_reply):
 def finish_room_action(view):
     import time
     for unused in range(200):
-        if view.room_actions.running is None:
+        if view.room_actions.process is None:
             return
         view.poll_room_actions()
         time.sleep(0.02)
@@ -696,6 +696,9 @@ def test_every_restart_exit_requires_a_successful_check(recoverable, tmp_path, r
     if reply == "timeout":
         view.room_actions.started -= 331
     finish_room_action(view)
+    if reply is None:  # contact lost: the room may still be working, so no check until its deadline
+        assert view.room_actions.running and not view.recovery_snapshot()["can_check"]
+        view.room_actions.lost = None
     assert view.light_state != "ready"
     assert not panel_remote.snapshot(view)["can_control"]
     assert not view.blind_state()["available"]

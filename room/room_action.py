@@ -387,10 +387,15 @@ def restart_services():
     lock, stamp = held
     # Everything is checked before stopping anything: nobody may be there to fix a failed start.
     code, output = run("tmux list-sessions -F '#{session_name} #{session_attached}'", 5)
+    unclear = "Could not check whether the room is in use. Nothing was stopped. Ask at the CSCMS Suite (CII 7015)."
+    if code == 124:
+        return say(result="refused", detail=unclear)
     sessions = dict(line.split() for line in output.splitlines() if len(line.split()) == 2)
     if code == 0 and (set(sessions) - SESSIONS or any(v != "0" for v in sessions.values())):
         return say(result="refused", detail="Someone else is using the room computer's terminals. Ask at the CSCMS Suite (CII 7015).")
     code, output = run(ROS + "rosnode list", 15)
+    if code == 124:
+        return say(result="refused", detail=unclear)
     if code == 0:
         others = [n for n in output.split() if n not in NODES and not n.startswith("/scr_panel_lights")]
         if others:

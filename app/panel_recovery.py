@@ -358,6 +358,8 @@ class PanelRecovery:
         if result["verb"] in RESTARTS:
             self.emit("room_action_result", result=result)
             outcome = result.get("result")
+            if outcome == "refused":
+                self.restore_after_restart = None  # nothing was changed, so nothing to put back
             if outcome in ("done", "partial", "refused"):
                 self.lighting_feedback(result.get("detail", "Lights restarted.") + " Checking the lights.")
                 actions.status_at = None  # refresh Room services soon

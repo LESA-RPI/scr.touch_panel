@@ -37,7 +37,7 @@ state before continuing. The browser never automatically resends a command.
 | `session`, `revision`, `mode`, `timezone` | Panel run ID, `session:control_sequence:view_generation`, current panel view and configured timezone. Legacy is `original`, blank screen is `black`, clock view is `visitor`. |
 | `busy`, `can_control`, `can_programme` | Dispatch guards for pending/queued work, touch or handoff, ready lighting and programme availability. |
 | `lights` | `capabilities` (`gradient`, `programmes` when advertised), `programme`, `programme_confirmed` (always false), `state`, guarded `power` and `scene` (null when control is unavailable), and input `cct`, `intensity`, `channels`. Historical readback uses `confirmed_power`, `fixture_words`, `recent`, `confirmed_age_s`. Feedback uses `message`, `problem`. |
-| `twin` | The tour's live picture as the panel draws it: `lights` (one colour per light, null when off) and `live` (status line). |
+| `twin` | The tour's live picture as the panel draws it: `lights` (one colour per light from confirmed readings, null when off, empty until read) and `live` (status line). |
 | `lighting_recovery` | `status`, `title`, `detail`, `can_check`, `needs_staff`, `write_blocked`. Status is `normal`, `uncertain`, `legacy`, `writing`, `checking`, `returning`, `restarting` or `offline`. Storage errors require staff. |
 | `preferences` | `theme`, `resolved_theme`, `clock`, `temperature`, `idle`, `tips`, `blinds_display`, `blinds_enabled`, `light_at`, `dark_at`. Schedule times are minutes since midnight. |
 | `palette` | `bg`, `surface`, `ink`, `muted`, `control`, `border`, `accent`, `selected_ink`, `icon_colour`, `accent_pressed`, `pressed`, `good`, `warning`, `weather_warm`, `weather_cool`. |
@@ -133,7 +133,8 @@ changes. Read-only mode refuses acquire and setters. A version or lease mismatch
 (or argv for a local invocation). SSH uses a dedicated forced-command key. Output is JSONL.
 Progress has `step` (`stopping`, `power`, `partial`, `starting`, `checking`) and `detail`.
 The final object has `result`. The panel adds `verb` and synthesizes `failed` with `detail`
-if SSH exits or times out without a result (30 s for status, 330 s for restart).
+if SSH exits or times out without a result (30 s for status, 330 s for the light restarts, 480 s for
+`restart-services`). If contact is lost early, the panel treats the action as running until that deadline.
 
 | Verb and result | Payload and semantics |
 |---|---|

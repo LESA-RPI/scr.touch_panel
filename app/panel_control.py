@@ -46,6 +46,7 @@ def command(value):
         "preset": ("name",),
         "channels": ("values",),
         "gradient": (),
+        "undo": (),
         "programme": ("name",),
         "theme": ("value",),
         "clock": ("value",),

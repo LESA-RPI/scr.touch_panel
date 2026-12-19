@@ -36,3 +36,12 @@ def test_undo_expires(view):
     view.root.update()
     view.refresh_confirmation_age()
     assert not view.light_feedback_card._undo.winfo_manager()
+
+
+def test_a_programme_or_scene_ends_undo(view):
+    shared_worker(view)
+    view.room_intent = ("gradient", {})
+    view.remember_for_undo("cct", {"cct": 4000, "intensity": 50}, {"state": "completed"})
+    assert view.undo_available()
+    view.remember_for_undo("programme", {"name": "Sun"}, {"state": "completed"})
+    assert not view.undo_available() and view.undo_intent is None

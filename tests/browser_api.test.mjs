@@ -88,6 +88,7 @@ test('every help topic and tour stop renders on phone and desktop, tour stops wi
   const { guide } = await import('../browser/js/pages.js');
   store.content = JSON.parse(await readFile(new URL('../browser/room-content.json', import.meta.url), 'utf8'));
   const lights = store.content.twin.fixtures.map(() => '#ffdca8');
+  store.reachable = true;
   store.state = { available: true, lights: { state: 'ready' }, twin: { lights, live: 'Lights on · Fid' } };
   store.content.guide.forEach((topic, index) => {
     for (const device of ['phone', 'desktop']) {
@@ -99,4 +100,12 @@ test('every help topic and tour stop renders on phone and desktop, tour stops wi
       }
     }
   });
+});
+
+test('an offline tour stop shows no stale lights and says it is not connected', async () => {
+  const { guide } = await import('../browser/js/pages.js');
+  store.reachable = false;
+  const index = store.content.guide.findIndex((t) => t.section === 'room');
+  const html = guide(index, 'desktop', 'tour');
+  assert.ok(html.includes('Not connected to the panel') && !html.includes('#ffdca8') && !html.includes('Live ·'));
 });

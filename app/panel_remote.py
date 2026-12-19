@@ -41,6 +41,7 @@ def snapshot(panel):
         "can_programme": getattr(panel, "programme_available", lambda: False)(),
         "lights": {
             "capabilities": getattr(panel, "light_capabilities", {}),
+            "undo": bool(getattr(panel, "undo_available", lambda: False)()),
             "programme": getattr(panel, "programme", None),
             "programme_confirmed": False,
             "state": panel.light_state,
@@ -126,7 +127,7 @@ def execute(panel, request):
         )
     if action == "check_connection":
         panel.check_connection()
-    elif action in ("on", "off", "preset", "cct", "channels", "gradient"):
+    elif action in ("on", "off", "preset", "cct", "channels", "gradient", "undo"):
         if not state["can_control"]:
             raise RuntimeError(
                 "Lighting is unavailable, uncertain or in Legacy. Check the panel."
@@ -143,6 +144,10 @@ def execute(panel, request):
             panel.cct.set(args["cct"])
             panel.intensity.set(args["intensity"])
             panel.apply("cct", immediate=True, **args)
+        elif action == "undo":
+            if not state["lights"]["undo"]:
+                raise RuntimeError("Nothing to undo.")
+            panel.undo_light_change()
         elif action == "gradient":
             if not state["lights"]["capabilities"].get("gradient"):
                 raise RuntimeError("Gradient is unavailable from this controller.")

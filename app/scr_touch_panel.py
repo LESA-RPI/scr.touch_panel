@@ -427,8 +427,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
                     message.pack_forget()
                 elif not routine and not message.winfo_manager():
                     message.pack(fill="x", before=card._detail)
-                offer = (getattr(self, "undo_intent", None) is not None and monotonic() < self.undo_until
-                         and self.light_state == "ready" and not self.pending and not self.queued_intent)
+                offer = self.undo_available()
                 if offer != bool(card._undo.winfo_manager()):
                     card._undo.pack(fill="both", expand=True) if offer else card._undo.pack_forget()
                 colour = self.warning if self.light_state == "failed" or recovery.get("needs_staff") else self.ink
@@ -451,8 +450,13 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             self.room_intent = (("gradient", {}) if self.confirmed_scene == "Gradient" else
                                 ("channels", {"values": [round(w * 100 / 65535) for w in words]})
                                 if words else None)
-        elif state == "failed":
-            self.room_intent = self.undo_intent = None
+        elif state in ("failed", "completed"):
+            self.room_intent = self.undo_intent = None  # scenes and programmes: no single setting to put back
+
+    def undo_available(self):
+        """One rule for the panel's and the website's Undo."""
+        return (getattr(self, "undo_intent", None) is not None and monotonic() < self.undo_until
+                and self.light_state == "ready" and not self.pending and not self.queued_intent)
 
     def undo_light_change(self):
         intent, self.undo_intent = self.undo_intent, None

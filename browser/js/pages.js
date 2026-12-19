@@ -148,6 +148,7 @@ export function home(device) {
         <button class="btn big ${pressed('Lights off')}" ${disabled(ok)} data-cmd="off" data-label="Lights off">${icon('off')}Lights off<span class="note">${note('Lights off')}</span></button>
       </div>
       ${readback()}
+      ${L().undo ? `<button class="btn" ${disabled(ok)} data-cmd="undo" data-label="Undo">Undo</button>` : ''}
       <nav class="list"><a href="#lights/white"><span class="t">More lighting controls<small>White light, scenes, programmes and channels</small></span>${icon('chevron-right', 'chev')}</a></nav>
       ${blindsBlock()}
     </div>
@@ -237,7 +238,8 @@ function twin(focus) {
   const poly = (list, cls, extra = '') => `<polygon class="${cls}" points="${pts(list)}" ${extra}/>`;
   const label = (x, y, z, t, cls = '', anchor = 'middle') => { const [u, v] = p(x, y, z); return `<text class="${cls}" x="${u.toFixed(0)}" y="${v.toFixed(0)}" text-anchor="${anchor}">${esc(t)}</text>`; };
   const colour = T.colours[focus] || '';
-  const live = S().twin || {}, colours = live.lights || [];
+  // Offline: draw no light colours and say so, rather than show stale lighting as live.
+  const live = (store.reachable && S().twin) || {}, colours = live.lights || [];
   let out = poly([[0, 0], [RL, 0], [RL, W], [0, W]], 'floor') + poly([[0, W, 0], [RL, W, 0], [RL, W, H], [0, W, H]], 'wall')
     + poly([[0, 0, 0], [0, W, 0], [0, W, H], [0, 0, H]], 'wall') + poly([[0, 0, H], [RL, 0, H], [RL, W, H], [0, W, H]], 'ghost');
   for (const f of T.furniture) {
@@ -280,7 +282,7 @@ function twin(focus) {
   const legend = T.coverage[focus] ? `<p class="legend small"><span>At seated head height, seen by</span> ${[1, 2, 3].map((n) => `<span class="key">${swatch(colour, SHADE[n])}${n}${n === 3 ? '+' : ''}</span>`).join(' ')}</p>`
     : focus === 'air' ? `<p class="legend small">${swatch(colour)} Wall monitor: CO₂, temperature, humidity · ${swatch('var(--muted)')} Ceiling air vent</p>`
     : !focus ? `<p class="legend small muted">10 lights · 40 combo · 18 IRMA · ${T.colour.length} colour · 4 Kinect · 6 air monitors</p>` : '';
-  const status = live.live ? `<p class="legend live small"><span class="dot"></span><span>Live · ${esc(live.live)}</span></p>` : '';
+  const status = `<p class="legend live small"><span class="dot${live.live ? '' : ' off'}"></span><span>${live.live ? `Live · ${esc(live.live)}` : 'Not connected to the panel'}</span></p>`;
   return `<figure class="twin">${status}<svg viewBox="-20 ${top_.toFixed(0)} ${(rx + 40).toFixed(0)} ${(ty - top_).toFixed(0)}" role="img" aria-label="The room in 3D">
     <defs><radialGradient id="glow"><stop offset="0" stop-color="${T.colours.colour}" stop-opacity=".8"/><stop offset="1" stop-color="${T.colours.colour}" stop-opacity="0"/></radialGradient></defs>${out}</svg>${legend}</figure>`;
 }

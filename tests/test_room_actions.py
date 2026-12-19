@@ -105,6 +105,10 @@ def test_a_silent_exit_is_reported_as_failed(key):
     actions.start("restart-lights")
     result = finish(actions)
     assert result["result"] == "failed" and "did not answer" in result["detail"]
+    # Contact was lost, not the action: the room may still be restarting, so nothing new may start.
+    assert actions.running == "restart-lights" and not actions.start("restart-lights")
+    actions.lost = ("restart-lights", 0.0)
+    assert actions.running is None
 
 
 def test_a_hung_action_is_stopped_at_its_deadline(key, monkeypatch):
@@ -269,3 +273,22 @@ def test_restart_services_refuses_before_stopping_anything(room_script, tmp_path
     assert reply["result"] == "refused" and "CSCMS Suite" in reply["detail"]
     assert not any("kill-server" in c for c in commands)
     assert not (tmp_path / "restart-services.last").exists()
+
+
+@pytest.mark.parametrize("slow", ["tmux list-sessions", "rosnode list"])
+def test_restart_services_refuses_when_it_cannot_tell_who_is_using_the_room(room_script, tmp_path, slow, capsys):
+    room_script.STATE = str(tmp_path)
+    room_script.programme_running = lambda: False
+    commands = []
+
+    def run(command, timeout=20):
+        commands.append(command)
+        if slow in command:
+            return 124, ""  # timed out
+        return 0, "ROS 0\nStatus 0" if command.startswith("tmux list-sessions") else "/rosout"
+
+    room_script.run = run
+    room_script.restart_services()
+    reply = json.loads(capsys.readouterr().out)
+    assert reply["result"] == "refused" and "Nothing was stopped" in reply["detail"]
+    assert not any("kill-server" in c for c in commands)
