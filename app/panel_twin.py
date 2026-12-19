@@ -160,12 +160,10 @@ class PanelTwin:
             text(L, W / 2, -0.25, "Windows")
             # Coverage: floor shaded by how many sensors see it (overlap gets stronger).
             colour = LAYER_COLOURS.get(focus)
-            if cells:
-                peak = max(cells.values())
-                for (i, j), n in cells.items():
-                    x, y = i * STEP, j * STEP
-                    poly([(x, y), (x + STEP, y), (x + STEP, y + STEP), (x, y + STEP)], outline="",
-                         fill=blend(floor, colour, 0.18 + 0.62 * (n - 1) / max(1, peak - 1)))
+            shades = {n: blend(floor, colour, t) for n, t in ((1, 0.22), (2, 0.45), (3, 0.75))} if colour else {}
+            for (i, j), n in cells.items():
+                x, y = i * STEP, j * STEP
+                poly([(x, y), (x + STEP, y), (x + STEP, y + STEP), (x, y + STEP)], outline="", fill=shades[min(n, 3)])
             # The meeting table: a light top on legs.
             t = room["table"]
             (x0, x1), (y0, y1), top = t["x"], t["y"], t["top"]
@@ -209,14 +207,16 @@ class PanelTwin:
                 for x, y, z in TWIN["air"]:
                     cx, cy = p(x, y, z)
                     canvas.create_rectangle(cx - 6, cy - 6, cx + 6, cy + 6, fill=colour, outline="")
-                    canvas.create_text(cx, cy - 16, text="CO₂ · °C · %", fill=self.ink, font=(self.font_family, 11))
+                x = width - 16
+                canvas.create_text(x, 15, text="Wall monitor: CO₂, temperature, humidity", anchor="e",
+                                   fill=self.ink, font=(self.font_family, 12))
+                canvas.create_rectangle(x - 330, 9, x - 318, 21, fill=colour, outline="")
             if cells:  # legend: what the shading means
                 x = width - 16
                 for n, label in ((3, "3+"), (2, "2"), (1, "1")):
                     canvas.create_text(x, 15, text=label, anchor="e", fill=self.ink, font=(self.font_family, 12))
                     x -= 22
-                    shade = blend(floor, colour, 0.18 + 0.62 * (min(n, peak) - 1) / max(1, peak - 1))
-                    canvas.create_rectangle(x - 14, 8, x, 22, fill=shade, outline="")
+                    canvas.create_rectangle(x - 14, 8, x, 22, fill=shades[n], outline="")
                     x -= 22
                 canvas.create_text(x, 15, text="Floor seen by", anchor="e", fill=self.muted,
                                    font=(self.font_family, 12))
