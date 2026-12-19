@@ -108,8 +108,7 @@ DEMO = (
         "caption": "Ten lights, eight colour channels",
         "twin": "lights",
         "actions": True,
-        "text": "Ten ceiling lights mix eight colours into any white or colour. "
-        "The picture shows them as they are right now.",
+        "text": "Ten ceiling lights mix eight colours into any white or colour, shown here as they are now.",
     },
     {
         "section": "room",

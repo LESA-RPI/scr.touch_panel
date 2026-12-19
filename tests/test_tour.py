@@ -33,6 +33,18 @@ def test_every_stop_and_topic_keeps_rail_header_and_room(view):
                 frame_intact(view)
 
 
+def test_tour_chips_never_move_between_stops(view):
+    view.tour_button.invoke()
+    places = set()
+    for i, topic in enumerate(DEMO):
+        if topic["section"] == "room":
+            view.choose_guide(i)
+            view.root.update()
+            chip = next(w for w in view.body.winfo_children() if w.winfo_class() == "Frame")
+            places.add((chip.winfo_rooty(), view.twin_canvas.winfo_height()))
+    assert len(places) == 1, places
+
+
 def test_tour_chips_next_and_rail_round_trip(view):
     view.tour_button.invoke()
     view.root.update()

@@ -299,7 +299,7 @@ class PanelGuidance:
         if self.guide_page not in stops:
             self.guide_page, self.guide_section = stops[0], "room"
         topic = DEMO[self.guide_page]
-        self.twin_view(self.body, topic["twin"], 200 if topic.get("actions") else 330)
+        self.twin_view(self.body, topic["twin"], 320)  # same on every stop: nothing moves
         chips = self.row_buttons(self.body, [(DEMO[i]["chip"], lambda i=i: self.choose_guide(i), False)
                                              for i in stops])
         chips[0].master.pack_configure(pady=(GAP, 2 * GAP))
@@ -318,8 +318,7 @@ class PanelGuidance:
                  ("Go to Lights  ›", lambda: self.open_advanced("lighting"), False)],
             )
             actions[1]._gradient = True
-            self.light_buttons.extend(actions[:2])
-            self.feedback_card(self.body, padding=0)
+            self.light_buttons.extend(actions[:2])  # disabled whenever the lights are not safe to use
             self.update_light_buttons()
         self.guide_footer(stops, stops.index(self.guide_page))
 

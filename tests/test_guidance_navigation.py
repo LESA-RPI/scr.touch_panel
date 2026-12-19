@@ -106,12 +106,11 @@ def test_guide_light_actions_retain_control_and_capability_guards(view, guard):
     view.choose_guide(next(i for i, topic in enumerate(DEMO) if topic.get("actions")))
     view.root.update()
     assert len(view.light_buttons) == 2
-    assert view.light_feedback_card.winfo_height() >= view.light_feedback_card.winfo_reqheight()
     assert all(w.winfo_height() >= 44 for w in widgets(view.body)
                if w.winfo_class() == "Button" and w.winfo_ismapped())
-    recovery = view.recovery_snapshot()
-    if recovery["can_check"] and recovery["status"] not in ("normal", "writing"):
-        assert view.recovery_button.winfo_ismapped() and view.recovery_button.winfo_height() >= 44
+    # The tour never repairs lights itself; it always offers the way to the Lights page.
+    assert any(w.cget("text") == "Go to Lights  ›" and w.winfo_ismapped()
+               for w in widgets(view.body) if w.winfo_class() == "Button")
     for index, button in enumerate(view.light_buttons):
         disabled = guard != "unsupported-gradient" or index == 1
         assert button.cget("state") == ("disabled" if disabled else "normal")

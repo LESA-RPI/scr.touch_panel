@@ -76,7 +76,7 @@ class PanelTwin:
     def twin_view(self, parent, focus, height=360):
         """Draw the room; `focus` is the layer being explained (None: everything, quietly)."""
         canvas = tk.Canvas(parent, height=height, bg=self.bg, highlightthickness=0, bd=0)
-        canvas.pack(fill="both", expand=True)
+        canvas.pack(fill="x")
         room = TWIN["room"]
         L, W, H = room["length"], room["width"], room["height"]
         DX, DY, DZ = 0.5, 0.42, 0.72  # oblique projection: depth goes up-right
@@ -112,25 +112,49 @@ class PanelTwin:
             poly([(0, 0, H), (L, 0, H), (L, W, H), (0, W, H)], fill="", outline=edge, dash=(2, 4))
             for x, y in ((L, 0), (L, W)):
                 canvas.create_line(*p(x, y), *p(x, y, H), fill=edge, dash=(2, 4))
-            # On the Lights stop, each light throws a soft pool on the floor.
             colours = self.twin_colours()
             show_light = focus in (None, "lights")
-            for (x, y), colour in zip(TWIN["fixtures"], colours):
-                if colour and focus == "lights":
-                    for r, t in ((0.95, 0.10), (0.6, 0.18), (0.3, 0.28)):
-                        canvas.create_oval(*p(x - r, y - r), *p(x + r, y + r), outline="",
-                                           fill=blend(floor, colour, t))
-            # The table: a thin top on four legs, so the floor reads under it.
+            def box(x0, x1, y0, y1, z0, z1, top, side, line, fill=True):
+                """A solid box: the faces this view sees are front, top and right."""
+                faces = ([(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)],
+                         [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)],
+                         [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)])
+                for face, colour in zip(faces, (side, blend(side, bg, 0.4), top)):
+                    poly(face, fill=colour if fill else "", outline=line)
+
+            # Furniture and fittings from Project-X's room estimates, far ones first.
+            furniture = sorted(TWIN["furniture"], key=lambda item: -item["box"][1][1])
+            wood, steel = blend(bg, self.ink, 0.16), blend(bg, self.ink, 0.24)
+            glass = blend(wall, "#7fb2e0", 0.30)
             t = room["table"]
-            (x0, x1), (y0, y1), top = t["x"], t["y"], t["top"]
-            for x, y in ((x0 + .1, y0 + .1), (x1 - .1, y0 + .1), (x0 + .1, y1 - .1), (x1 - .1, y1 - .1)):
-                canvas.create_line(*p(x, y), *p(x, y, top), fill=edge, width=2)
-            poly([(x0, y0, top - .06), (x1, y0, top - .06), (x1, y0, top), (x0, y0, top)],
-                 fill=blend(bg, self.ink, 0.22), outline="")
-            poly([(x0, y0, top), (x1, y0, top), (x1, y1, top), (x0, y1, top)], fill=blend(bg, self.ink, 0.13),
-                 outline=edge)
-            canvas.create_text(*p((x0 + x1) / 2, (y0 + y1) / 2, top), text="Meeting table",
-                               fill=self.muted, font=(self.font_family, 11))
+            (tx0, tx1), (ty0, ty1), top = t["x"], t["y"], t["top"]
+            table_drawn = False
+            for item in furniture + [None]:
+                (x0, x1), (y0, y1), (z0, z1) = item["box"] if item else ((0, 0), (-1, -1), (0, 0))
+                if not table_drawn and y1 <= ty1:
+                    # The meeting table: a light top on legs, so it reads at a glance.
+                    for x, y in ((tx0 + .15, ty0 + .1), (tx1 - .15, ty0 + .1), (tx1 - .15, ty1 - .1)):
+                        canvas.create_line(*p(x, y), *p(x, y, top - .05), fill=steel, width=2)
+                    box(tx0, tx1, ty0, ty1, top - .05, top, blend(bg, self.ink, 0.30), steel, edge)
+                    canvas.create_text(*p((tx0 + tx1) / 2, (ty0 + ty1) / 2, top), text="Meeting table",
+                                       fill=self.ink, font=(self.font_family, 12))
+                    table_drawn = True
+                if not item:
+                    continue
+                kind = item["kind"]
+                if kind in ("whiteboard", "window", "screen") and (x1 - x0 < .2 or y1 - y0 < .2):
+                    fill = {"whiteboard": blend(wall, self.ink, 0.45), "window": glass,
+                            "screen": blend(bg, "#000000", 0.5)}[kind]
+                    if x1 - x0 < .2:  # on a west or east wall
+                        x = 0 if x0 < 1 else L
+                        poly([(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)], fill=fill, outline=edge)
+                    else:             # on the far or near wall
+                        y = W if y0 > 1 else 0
+                        poly([(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], fill=fill, outline=edge)
+                elif kind == "closet" or kind == "pillar":
+                    box(x0, x1, y0, y1, z0, z1, "", "", blend(bg, self.ink, 0.25), fill=False)
+                else:
+                    box(x0, x1, y0, y1, z0, z1, blend(wood, self.ink, 0.06), wood, edge)
             # Door in the near wall; wall names for orientation.
             d0, d1 = room["door"]
             canvas.create_line(*p(d0, 0), *p(d1, 0), fill=self.ink, width=3)
