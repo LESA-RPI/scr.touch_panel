@@ -278,11 +278,13 @@ export function setMap(family, marker) {
 function topicBody(index) {
   const t = topics()[index];
   if (!t) return '<p class="muted">Topic not found.</p>';
-  if (t.title === 'Ceiling map') return ceilingMap(mapFamily);
+  const family = { combo: 'combo', irma: 'irma', colour: 'color' }[t.twin];
+  if (family) setMap(family);
   if (t.steps) return `<ol class="steps">${t.steps.map(([text, action]) => `<li><span>${esc(text)}</span>${STEP_ROUTES[action] ? `<a class="btn" href="${STEP_ROUTES[action][0]}">${STEP_ROUTES[action][1]}</a>` : ''}</li>`).join('')}</ol>`;
   const paragraphs = String(t.text || '').split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join('');
   let visual = '';
-  if (t.visual === 'channels') visual = `<div class="chanbar">${(content().channels || []).map((ch) => `<div><i data-bg="${ch.colour}"></i>${esc(ch.label)}</div>`).join('')}</div>
+  if (family) visual = ceilingMap(mapFamily);
+  if (t.actions) visual = `<div class="chanbar">${(content().channels || []).map((ch) => `<div><i data-bg="${ch.colour}"></i>${esc(ch.label)}</div>`).join('')}</div>
     <p class="muted small">These buttons change the room lights.</p>
     <div class="row wrap"><button class="btn" ${disabled(canLight())} data-cmd="on" data-label="Lights on">Try it: Lights on</button>${L().capabilities?.gradient ? `<button class="btn" ${disabled(canLight())} data-cmd="gradient" data-label="Gradient">Try it: Gradient</button>` : ''}</div>
 `;

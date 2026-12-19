@@ -64,6 +64,7 @@ from panel_screensaver import PanelScreensaver
 from panel_guidance import PanelGuidance
 from panel_classic import PanelClassic
 from panel_recovery import BLINDS_UNCONFIRMED, PanelRecovery
+from panel_twin import PanelTwin
 from room_actions import RoomActions
 
 RECONNECTING = "That change could not be confirmed. Reading the lights again…"
@@ -97,7 +98,7 @@ def unhover(event):
         pass
 
 
-class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelRecovery):
+class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelRecovery, PanelTwin):
     def __init__(self, args):
         self.args = args
         saved, preference_error = load_preferences(
@@ -2605,6 +2606,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         self.update_recovery_view()
         self.update_navigation_buttons()
         self.refresh_confirmation_age()
+        self.twin_refresh()
         self.update_idle()
         self.start_weather()
         self.update_weather()

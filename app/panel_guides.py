@@ -92,44 +92,76 @@ DEMO = (
     },
     {
         "section": "room",
-        "title": "The Smart Conference Room",
+        "title": "A room that senses itself",
         "icon": "home",
-        "caption": "A meeting room built for research",
-        "text": "This is a working conference room and a research lab. It belongs to LESA, the Lighting Enabled Systems & Applications Center at Rensselaer, which studies lighting that can sense the people it serves.\n\n"
-        "The Smart Conference Room brings lighting and several kinds of sensors into one shared space. Researchers compare their different views to study presence, movement and the room environment.\n\n"
-        "Ceiling sensors measure distance or light colour. Four Azure Kinect cameras provide colour, depth and infrared reference views for comparing sensors.\n\n"
-        "This tour starts no equipment or recording. A sensor appearing on the map does not mean it is currently connected or recording.",
-        "links": [],
+        "caption": "One room, one living picture",
+        "twin": None,
+        "text": "A working 10.5 × 5 m meeting room at LESA, the Lighting Enabled Systems & Applications Center at Rensselaer. "
+        "Tunable lights, ceiling sensors, depth cameras and air monitors all feed one picture of the room.",
     },
     {
         "section": "room",
-        "title": "Colour lighting",
-        "visual": "channels",
-        "actions": True,
+        "title": "Light you can tune",
         "icon": "on",
-        "caption": "Ten lights, eight colours",
-        "text": "Ten lights mix eight channels into white light and colour scenes. Gradient spreads colour across the room. Values are drive settings, not measured brightness.",
-        "links": [],
+        "caption": "Ten lights, eight colour channels",
+        "twin": "lights",
+        "actions": True,
+        "text": "Ten ceiling lights mix eight colour channels, from deep blue to red, into any white or colour. "
+        "The room in the picture shows the lights as they are now.",
     },
     {
         "section": "room",
-        "title": "Sensing",
-        "visual": "distance",
+        "title": "40 sensor boards",
         "icon": "sensors",
         "caption": "Distance and colour from the ceiling",
-        "text": "COMBO combines a coarse 8 × 8 distance grid with light-colour sensing. It times reflected light to estimate distance.\n\n"
-        "IRMA Matrix gives a denser 25 × 20 distance view and reflected-signal strength. It measures distance, not body heat.\n\n"
-        "Color sensors track light-colour changes without taking a photograph. Raw values need calibration for absolute measurements.",
-        "links": [],
+        "twin": "combo",
+        "text": "Each small board times reflected light across an 8 × 8 grid to measure distance, and reads the colour of the light. "
+        "They see shapes and heights, never pictures of faces.",
     },
     {
         "section": "room",
-        "title": "Ceiling map",
+        "title": "Depth sensors",
         "icon": "sensors",
-        "caption": "Where every sensor sits",
-        "text": "Choose a sensor family to see where it sits on the ceiling.",
-        "map": True,
-        "links": [],
+        "caption": "18 IRMA Matrix sensors",
+        "twin": "irma",
+        "text": "Eighteen IRMA Matrix sensors measure depth across 25 × 20 points each, up to 5 m away, "
+        "a sharper view of where people stand and sit.",
+    },
+    {
+        "section": "room",
+        "title": "The colour of light",
+        "icon": "scenes",
+        "caption": "One colour sensor per ceiling tile",
+        "twin": "colour",
+        "text": "A colour sensor above almost every ceiling tile has watched the room's light since 2015. "
+        "Together they show how light and people change the room.",
+    },
+    {
+        "section": "room",
+        "title": "Cameras as teachers",
+        "icon": "screen",
+        "caption": "Four Azure Kinect depth cameras",
+        "twin": "kinects",
+        "text": "Four Azure Kinect depth cameras sit high in the corners and track body positions. "
+        "Researchers use them to check what the low-cost ceiling boards get right.",
+    },
+    {
+        "section": "room",
+        "title": "Air and comfort",
+        "icon": "health",
+        "caption": "CO₂, temperature, humidity",
+        "twin": "air",
+        "text": "Six wall monitors read CO₂, temperature and humidity: two by the whiteboard, two by the window, "
+        "one on the long wall and one by the rack door. Motion sensors, door contacts and the power strip complete the picture.",
+    },
+    {
+        "section": "room",
+        "title": "The big question",
+        "icon": "about",
+        "caption": "What the room is for",
+        "twin": None,
+        "text": "Can low-cost ceiling sensors count and locate people in a real room, and how would we know? "
+        "About ten hours of real meetings have been recorded so far, from one person to a crowd of fifteen.",
     },
 )
 

@@ -2,8 +2,6 @@
 
 from panel_guides import DEMO, GUIDE_SECTIONS
 from panel_guides import SUPPORT
-from panel_guides import CEILING_MAP
-from panel_common import CHANNELS, CHANNEL_COLOURS
 from command_reference import command_tokens
 from help_reference import reference
 from room_actions import RESTARTS
@@ -255,15 +253,15 @@ class PanelGuidance:
             stories = [i for i, topic in enumerate(DEMO) if topic["section"] == "room"]
             for n, index in enumerate(stories):
                 topic = DEMO[index]
-                grid.columnconfigure(n % 2, weight=1, uniform="tour")
-                grid.rowconfigure(n // 2, weight=1, uniform="tour")
+                columns = 4 if len(stories) > 4 else 2
+                grid.columnconfigure(n % columns, weight=1, uniform="tour")
+                grid.rowconfigure(n // columns, weight=1, uniform="tour")
                 card = self.button(grid, "%s\n%s" % (topic["title"], topic["caption"]),
                                    lambda index=index: self.choose_guide(index))
-                card.config(image=self.icon(topic["icon"], self.ink, 56), compound="top",
-                            font=(self.font_family, TEXT["heading"]), justify="center", pady=3 * GAP)
-                card.grid(row=n // 2, column=n % 2, sticky="nsew",
-                          padx=(0 if n % 2 == 0 else GAP, GAP if n % 2 == 0 else 0),
-                          pady=(0 if n < 2 else GAP, GAP if n < 2 else 0))
+                card.config(image=self.icon(topic["icon"], self.ink, 48), compound="top",
+                            font=(self.font_family, TEXT["body"]), justify="center", pady=2 * GAP,
+                            wraplength=240)
+                card.grid(row=n // columns, column=n % columns, sticky="nsew", padx=GAP // 2, pady=GAP // 2)
             return
         if self.guide_page < 0:
             hub = tk.Frame(self.body, bg=self.bg)
@@ -308,23 +306,12 @@ class PanelGuidance:
                 words.pack(side="left", fill="x", expand=True, pady=GAP + 4)
             self.guide_footer(indices, position)
             return
-        flexible = bool(topic.get("map"))
-        background = self.surface if flexible else self.bg
-        card = tk.Frame(self.body, bg=background, highlightbackground=self.border,
-                        highlightthickness=1 if flexible else 0)
-        card.pack(fill="both" if flexible else "x", expand=flexible)
-        content = tk.Frame(card, bg=background)
-        content.pack(fill="both" if flexible else "x", expand=flexible,
-                     padx=3 * GAP if flexible else 0, pady=3 * GAP if flexible else 0)
-        if topic.get("map"):
-            self.ceiling_map(content)
-        else:
-            if topic.get("visual"):
-                visual = self.guide_visual(content, topic["visual"])
-            for paragraph in topic["text"].split("\n\n"):
-                self.wrap_label(self.label(content, paragraph)).pack(fill="x", pady=(0, 2 * GAP))
+        # A tour stop: the live room picture, then the story in two lines.
+        self.twin_view(self.body, topic.get("twin"), 240 if topic.get("actions") else 430)
+        content = tk.Frame(self.body, bg=self.bg)
+        content.pack(fill="x", pady=(2 * GAP, 0))
+        self.wrap_label(self.label(content, topic["text"])).pack(fill="x", pady=(0, GAP))
         if topic.get("actions"):
-            self.note(content, "Try it: these buttons change the room lights.")
             actions = self.row_buttons(
                 content,
                 [("Lights on (Fid)", self.lights_on, False),
@@ -333,9 +320,7 @@ class PanelGuidance:
             )
             actions[1]._gradient = True
             self.light_buttons.extend(actions[:2])
-            self.feedback_card(content, padding=8)
-            if topic.get("visual"):
-                self.light_feedback_card.pack_configure(side="bottom", before=visual)
+            self.feedback_card(content, padding=0)
             self.update_light_buttons()
         self.guide_footer(indices, position)
 
@@ -383,193 +368,3 @@ class PanelGuidance:
         steps = reference(SUPPORT[self.support_page][0])["steps"]
         self.support_step = max(0, min(len(steps) - 1, self.support_step + delta))
         self.rebuild_advanced_detail()
-
-    def ceiling_map(self, parent):
-        families = CEILING_MAP["families"]
-        selected = families[0]
-        selected_cell = None
-        columns, rows = CEILING_MAP["grid"]["columns"], CEILING_MAP["grid"]["rows"]
-        layout = tk.Frame(parent, bg=parent.cget("bg"))
-        layout.pack(fill="both", expand=True)
-        rail = tk.Frame(layout, bg=parent.cget("bg"), width=270)
-        rail.pack(side="right", fill="y", padx=(20, 0))
-        rail.pack_propagate(False)
-        plot = tk.Frame(layout, bg=parent.cget("bg"))
-        plot.pack(side="left", fill="both", expand=True)
-
-        def plot_geometry():
-            width, height = canvas.winfo_width() - 60, canvas.winfo_height() - 44
-            cell = max(0, min(width / columns, height / rows))
-            left, top = 42 + (width - columns * cell) / 2, 12 + (height - rows * cell) / 2
-            return left, top, left + columns * cell, top + rows * cell, cell
-
-        def draw(event=None):
-            width, height = canvas.winfo_width(), canvas.winfo_height()
-            if width < 150 or height < 80:
-                return
-            canvas.delete("all")
-            left, top, right, bottom, cell = plot_geometry()
-            for column in range(columns + 1):
-                x = left + column * cell
-                canvas.create_line(x, top, x, bottom, fill=self.border, tags="grid")
-                if column < columns:
-                    canvas.create_text(
-                        x + cell / 2, bottom + 18, text="R%d" % (column + 1),
-                        font=(self.font_family, 12), fill=self.muted,
-                    )
-            for row in range(rows + 1):
-                y = bottom - row * cell
-                canvas.create_line(left, y, right, y, fill=self.border, tags="grid")
-                if row < rows:
-                    canvas.create_text(
-                        left - 20, y - cell / 2, text="C%d" % (row + 1),
-                        font=(self.font_family, 12), fill=self.muted,
-                    )
-            half = min(10, cell / 4)
-            for fixture in CEILING_MAP.get("fixtures", []):
-                for position in fixture["positions"]:
-                    column, row = position["cell"]
-                    x = left + (column - 1 + position["u"]) * cell
-                    y = bottom - (row - 1 + position["v"]) * cell
-                    tags = ("fixture", fixture["kind"], position["reference_id"])
-                    if fixture["kind"] in ("troffer", "hvac"):
-                        canvas.create_rectangle(
-                            x - half, y - half, x + half, y + half,
-                            outline=self.border, tags=tags,
-                        )
-                    if fixture["kind"] == "hvac":
-                        for offset in (-half / 3, half / 3):
-                            canvas.create_line(
-                                x - half * .7, y + offset, x + half * .7, y + offset,
-                                fill=self.border, tags=tags,
-                            )
-                    elif fixture["kind"] == "sprinkler":
-                        canvas.create_line(x - half, y, x + half, y, fill=self.border, tags=tags)
-                        canvas.create_line(x, y - half, x, y + half, fill=self.border, tags=tags)
-            radius = min(8, max(4, cell / 5))
-            for position in selected["positions"]:
-                column, row = position["cell"]
-                x = left + (column - 1 + position["u"]) * cell
-                y = bottom - (row - 1 + position["v"]) * cell
-                canvas.create_oval(
-                    x - radius, y - radius, x + radius, y + radius,
-                    fill=selected["colours"][self.theme], outline=self.ink,
-                    width=3 if selected_cell == (column, row) else 1,
-                    tags=("sensor", position["reference_id"]),
-                )
-
-        def choose(family):
-            nonlocal selected, selected_cell
-            selected = family
-            selected_cell = None
-            detail.config(text="%s · %d positions\nTap a cell or marker.\n%s" % (
-                family["label"], len(family["positions"]), family["description"]
-            ))
-            for button, candidate in zip(buttons, families):
-                active = candidate is selected
-                button.config(
-                    font=(self.font_family, 17, "bold" if active else "normal"),
-                    bg=self.control, fg=self.ink,
-                    highlightbackground=self.control,
-                    activebackground=self.pressed_colour(), activeforeground=self.ink,
-                )
-            draw()
-
-        def inspect_cell(event):
-            nonlocal selected_cell
-            left, top, right, bottom, cell = plot_geometry()
-            hits = canvas.find_overlapping(event.x - 1, event.y - 1, event.x + 1, event.y + 1)
-            references = {tag for item in hits if "sensor" in canvas.gettags(item)
-                          for tag in canvas.gettags(item)}
-            position = next((point for point in selected["positions"]
-                             if point["reference_id"] in references), None)
-            if position:
-                column, row = position["cell"]
-            else:
-                if not (left <= event.x < right and top <= event.y < bottom):
-                    return
-                column = min(columns, int((event.x - left) / cell) + 1)
-                row = min(rows, int((bottom - event.y) / cell) + 1)
-                position = next((point for point in selected["positions"]
-                                 if point["cell"] == [column, row]), None)
-            selected_cell = (column, row)
-            reference = ("Reference " + position["reference_id"] if position
-                         else "No registered position")
-            detail.config(text="%s · R%dC%d\n%s\n%s" % (
-                selected["label"], column, row, reference, selected["description"]
-            ))
-            draw()
-
-        buttons = []
-        for family in families:
-            slot = tk.Frame(rail, bg=rail.cget("bg"), height=52)
-            slot.pack(fill="x", pady=(0, 8))
-            slot.pack_propagate(False)
-            button = self.button(slot, family["label"], lambda family=family: choose(family))
-            button.config(font=(self.font_family, 17), pady=8)
-            button.pack(fill="both", expand=True)
-            buttons.append(button)
-        detail = self.wrap_label(self.label(rail, size=14))
-        detail.pack(fill="x", pady=(4, 0))
-        canvas = tk.Canvas(
-            plot, height=220, bg=parent.cget("bg"),
-            highlightthickness=0, borderwidth=0,
-        )
-        canvas.pack(fill="both", expand=True)
-        canvas.bind("<Configure>", draw)
-        canvas.bind("<ButtonRelease-1>", inspect_cell)
-        self.wrap_label(self.label(
-            parent, CEILING_MAP["orientation"] + " " + CEILING_MAP["note"], 13, True
-        )).pack(side="bottom", fill="x", pady=(6, 0), before=layout)
-        choose(selected)
-
-    def guide_visual(self, parent, kind):
-        canvas = tk.Canvas(
-            parent, height=60 if kind == "channels" else 190, bg=parent.cget("bg"),
-            highlightthickness=0, borderwidth=0,
-        )
-        canvas.pack(fill="x", pady=(0, 6 if kind == "channels" else 10))
-
-        def draw(event=None):
-            width = canvas.winfo_width()
-            if width < 150:
-                return
-            canvas.delete("all")
-            if kind == "channels":
-                cell = width / len(CHANNELS)
-                for index, (name, colour) in enumerate(zip(CHANNELS, CHANNEL_COLOURS)):
-                    left, right = index * cell + 8, (index + 1) * cell - 8
-                    canvas.create_rectangle(left, 4, right, 24, fill=colour, outline="")
-                    canvas.create_text(
-                        (left + right) / 2, 42, text=name,
-                        font=(self.font_family, 13), fill=self.ink,
-                    )
-            elif kind == "distance":
-                for center, name, columns, rows in (
-                    (width / 4, "COMBO", 8, 8),
-                    (width * 3 / 4, "IRMA", 25, 20),
-                ):
-                    canvas.create_text(
-                        center, 18,
-                        text="%s · %d × %d · %d cells" % (name, columns, rows, columns * rows),
-                        font=(self.font_family, 16), fill=self.ink,
-                    )
-                    cell = 120 / rows
-                    left, top = center - columns * cell / 2, 38
-                    for column in range(columns + 1):
-                        x = left + column * cell
-                        canvas.create_line(
-                            x, top, x, top + rows * cell, fill=self.muted, tags=name.lower()
-                        )
-                    for row in range(rows + 1):
-                        y = top + row * cell
-                        canvas.create_line(
-                            left, y, left + columns * cell, y, fill=self.muted, tags=name.lower()
-                        )
-                canvas.create_text(
-                    width / 2, 176, text="Distance samples · schematic examples, no live readings",
-                    font=(self.font_family, 12), fill=self.muted,
-                )
-
-        canvas.bind("<Configure>", draw)
-        return canvas
