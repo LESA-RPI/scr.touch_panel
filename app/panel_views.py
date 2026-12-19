@@ -159,7 +159,7 @@ class PanelViews:
         # Every page is built once and kept; a preference change rebuilds it, so the
         # selectors never show an old value (the website can change them too).
         key = (self.lighting_tab if page == "lighting"
-               else None if getattr(self, "support_open", False)  # help topics rebuild
+               else None if self.support_open  # help topics rebuild
                else (page, self.preference_signature()))
         if key is not None and key == old_key:
             self.refresh_page()
@@ -212,15 +212,15 @@ class PanelViews:
         if self.release_target or self.closing:
             return
         if (
-            getattr(self, "mode", None) == target
-            and getattr(self, "advanced_page", None) == page
+            self.mode == target
+            and self.advanced_page == page
         ):
             if tab is not None and tab != self.lighting_tab:
                 self.choose_lighting_tab(tab)
             return
         if tab is not None:
             self.lighting_tab = tab
-        if page == "system" and getattr(self, "advanced_page", None) != "system":
+        if page == "system" and self.advanced_page != "system":
             self.support_open = self.support_commands_visible = False
         self.last_advanced_page = page
         if page != "lighting":
@@ -228,7 +228,7 @@ class PanelViews:
         self.show(target, advanced_page=page)
 
     def open_home(self):
-        if self.mode != "room" or getattr(self, "advanced_page", None):
+        if self.mode != "room" or self.advanced_page:
             self.show("room")
 
     def open_lighting(self):

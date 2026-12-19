@@ -128,15 +128,15 @@ class PanelTwin:
         """One colour per light from what the room last confirmed: None when off, [] when not yet read.
         Fixture readings are averaged: which reading belongs to which ceiling position is not recorded."""
         count = len(TWIN["fixtures"])
-        power = getattr(self, "confirmed_power", None)
+        power = self.confirmed_power
         if power == "off":
             return [None] * count
         if power != "on":
             return []
-        words = [w for _, w in getattr(self, "confirmed_fixture_words", None) or [] if w]
+        words = [w for _, w in self.confirmed_fixture_words or [] if w]
         if words:
             return [mix([sum(w[c] for w in words) * 100 / 65535 / len(words) for c in range(8)])] * count
-        intent = getattr(self, "room_intent", None)
+        intent = self.room_intent
         if intent and intent[0] == "channels":
             return [mix(intent[1]["values"])] * count
         if intent and intent[0] == "cct":
@@ -146,11 +146,11 @@ class PanelTwin:
     def twin_live(self):
         """One line of what the room is doing now, from readings the panel already has."""
         parts = []
-        power = getattr(self, "confirmed_power", None)
+        power = self.confirmed_power
         if power in ("on", "off"):
-            scene = getattr(self, "confirmed_scene", None)
+            scene = self.confirmed_scene
             parts.append("Lights " + power + (" · " + scene if power == "on" and scene else ""))
-        status = getattr(getattr(self, "room_actions", None), "status", None) or {}
+        status = getattr(self.room_actions, "status", None) or {}
         if isinstance(status.get("lights_answering"), int):
             parts.append("%d of 10 lights answering" % status["lights_answering"])
         watts = (status.get("power") or {}).get("watts") if isinstance(status.get("power"), dict) else None
@@ -304,7 +304,7 @@ class PanelTwin:
 
     def twin_refresh(self):
         """Redraw when the confirmed lights or live readings change, so the picture stays true."""
-        canvas = getattr(self, "twin_canvas", None)
+        canvas = self.twin_canvas
         if canvas is None or not canvas.winfo_exists():
             return
         colours = (self.twin_live(), tuple(self.twin_colours()))

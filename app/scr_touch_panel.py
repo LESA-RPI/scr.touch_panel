@@ -97,6 +97,23 @@ def unhover(event):
 
 
 class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwin):
+    # State defaults live here once, so methods never need getattr fallbacks.
+    recovery = room_actions = power = journal = preferences = control_bridge = worker = None
+    worker_poll_due = unsent_request = pending = queued_intent = closing = mode = theme = None
+    legacy_process = legacy_previous_pid = legacy_stopping_at = programme = confirmed_at = None
+    confirmed_power = confirmed_scene = confirmed_fixture_words = confirmed_intent = room_intent = None
+    undo_intent = restart_save_started = restore_after_restart = auto_restart_day = recovery_displayed = None
+    power_sequence = power_dialog_close = weather_worker = status_worker = health_worker = None
+    health_pending = room_status_observed = room_status_good_at = advanced_page = last_settings_page = None
+    page_title = blank_hint = blank_advanced_return = guide_footer_navigation = footer_status = None
+    diagnostics_rows = twin_canvas = None
+    worker_ready = closed = legacy_returning = reconnect_after_exit = release_confirmed = False
+    light_changes_requested = blinds_connected = blinds_enabled = undoing = support_open = False
+    keyboard_navigation = False
+    light_problem = light_message = ""
+    light_command_revision = 0
+    room_status_state = "unavailable"
+
     def __init__(self, args):
         self.args = args
         saved, preference_error = load_preferences(
@@ -380,13 +397,13 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         return label
 
     def lighting_feedback(self, message):
-        problem = getattr(self, "light_problem", "")
+        problem = self.light_problem
         self.light_message = message + (" " + problem if problem else "")
         self.refresh_confirmation_age()
 
     def refresh_confirmation_age(self):
         if hasattr(self, "feedback_message"):
-            age = confirmation_age(monotonic(), getattr(self, "confirmed_at", None))
+            age = confirmation_age(monotonic(), self.confirmed_at)
             suffix = " · " + age if age else ""
             recovery = self.recovery_snapshot() if self.args.live_lights else {"status": "normal"}
             set_changed(
@@ -397,7 +414,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             if age:
                 recent = "Last confirmed: " + {
                     "on": "Lights on · ", "off": "Lights off · "
-                }.get(getattr(self, "confirmed_power", None), "") + recent + suffix
+                }.get(self.confirmed_power, "") + recent + suffix
             elif recent == "Not checked":
                 recent = "Lighting not checked yet."
             set_changed(self.feedback_detail, recent)
@@ -426,10 +443,10 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
 
     def remember_for_undo(self, action, arguments, response):
         """Keep what the room was confirmed at, so one tap can put it back."""
-        state, before = response.get("state"), getattr(self, "room_intent", None)
+        state, before = response.get("state"), self.room_intent
         if state == "completed" and action in ("cct", "channels", "gradient"):
             self.room_intent = (action, arguments)
-            if before is not None and before != self.room_intent and not getattr(self, "undoing", False):
+            if before is not None and before != self.room_intent and not self.undoing:
                 self.undo_intent, self.undo_until = before, monotonic() + 30
             else:
                 self.undo_intent = None
@@ -444,7 +461,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
 
     def undo_available(self):
         """One rule for the panel's and the website's Undo."""
-        return (getattr(self, "undo_intent", None) is not None and monotonic() < self.undo_until
+        return (self.undo_intent is not None and monotonic() < self.undo_until
                 and self.light_state == "ready" and not self.pending and not self.queued_intent)
 
     def undo_light_change(self):
@@ -484,18 +501,18 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
 
     def update_power_highlights(self):
         """Highlight only trusted current power; keep dated readback for history."""
-        current = getattr(self, "confirmed_power", None)
-        worker, recovery = getattr(self, "worker", None), getattr(self, "recovery", None)
+        current = self.confirmed_power
+        worker, recovery = self.worker, self.recovery
         available = (
             current in ("on", "off")
-            and getattr(self, "confirmed_at", None) is not None
+            and self.confirmed_at is not None
             and getattr(getattr(self, "args", None), "live_lights", False)
             and self.light_state == "ready"
-            and getattr(self, "worker_ready", False)
+            and self.worker_ready
             and worker is not None and worker.poll() is None and not worker.stdin.closed
             and (recovery is None or recovery.state["status"] == "normal")
             and not self.ownership_blocked() and not self.power_busy()
-            and getattr(self, "mode", None) != "original"
+            and self.mode != "original"
             and not any(getattr(self, name, None) for name in (
                 "pending", "queued_intent", "release_target", "closing", "closed",
                 "legacy_stopping_at", "press_active",
@@ -514,7 +531,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 button.config(
                     bg=background,
                     highlightbackground=background,
-                    highlightcolor=self.ink if getattr(self, "keyboard_navigation", False) else background,
+                    highlightcolor=self.ink if self.keyboard_navigation else background,
                     fg=foreground,
                     activeforeground=foreground,
                     activebackground=background if selected else self.pressed_colour(),
@@ -590,12 +607,12 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             self.open_tour()
 
     def pressed_colour(self):
-        return THEMES[getattr(self, "theme", None) or "light"]["pressed"]
+        return THEMES[self.theme or "light"]["pressed"]
 
     def button_focus(self, keyboard):
         """Show a neutral focus outline for keyboard use, without a touch halo."""
         self.keyboard_navigation = keyboard
-        if getattr(self, "closed", False):
+        if self.closed:
             return
         widget = self.root.focus_get()
         if isinstance(widget, tk.Button):
@@ -627,7 +644,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                           highlightcolor=self.accent)
         button.bind("<ButtonPress-1>", lambda event: self.show_tip(text), add="+")
         button.bind("<FocusIn>", lambda event: button.config(
-            highlightcolor=self.ink if getattr(self, "keyboard_navigation", False) else button.cget("bg")
+            highlightcolor=self.ink if self.keyboard_navigation else button.cget("bg")
         ), add="+")
         return button
 
@@ -868,10 +885,10 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.home_button, self.lights_button, self.guide_button, self.tour_button, self.settings_button = self.rail_buttons
 
     def open_settings(self):
-        self.open_advanced(getattr(self, "last_settings_page", None) or "screen")
+        self.open_advanced(self.last_settings_page or "screen")
 
     def current_destination(self):
-        page = getattr(self, "advanced_page", None)
+        page = self.advanced_page
         if self.mode == "guide" or self.mode == "support":
             return self.guide_family
         if page == "lighting":
@@ -977,9 +994,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
     def show(self, mode, advanced_page=None):
         if self.release_target is not None or self.closing or self.power_busy():
             return
-        if getattr(self, "legacy_stopping_at", None) is not None:
+        if self.legacy_stopping_at is not None:
             return
-        recovery = getattr(self, "recovery", None)
+        recovery = self.recovery
         if mode == "original":
             blocker = self.legacy_entry_blocker()
             if blocker:
@@ -1031,7 +1048,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
 
     def update_navigation_buttons(self):
         """Make a pending handoff visible instead of accepting ignored touches."""
-        busy = bool(self.release_target or self.closing or self.power_busy() or getattr(self, "legacy_stopping_at", None))
+        busy = bool(self.release_target or self.closing or self.power_busy() or self.legacy_stopping_at)
         state = "disabled" if busy else "normal"
         for button in getattr(self, "navigation_buttons", []):
             if button is not None and button.winfo_exists() and button.cget("state") != state:
@@ -1054,21 +1071,21 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 button.config(font=(FONT, 16, "bold" if current else "normal"), fg=fg, bg=bg,
                               activeforeground=fg, highlightbackground=bg,
                               image=self.icon(icon, fg, 30))
-        title = getattr(self, "page_title", None)
+        title = self.page_title
         if title is not None and title.winfo_exists():
             set_changed_label(title, {"lights": "Lights", "help": "Help", "tour": "Room tour", "settings": "Settings"}.get(
                 destination, "Smart Conference Room"))
 
     def render(self):
-        navigation = getattr(self, "guide_footer_navigation", None)
+        navigation = self.guide_footer_navigation
         if navigation is not None and navigation.winfo_exists():
             navigation.destroy()
         self.guide_footer_navigation = None
-        status = getattr(self, "footer_status", None)
+        status = self.footer_status
         if status is not None and status.winfo_exists():
             status.pack(side="left", fill="both", expand=True)
         self.cancel_intent()
-        if getattr(self, "blank_hint", None) is not None:
+        if self.blank_hint is not None:
             self.blank_hint.place_forget()
         self.dock.withdraw()
         if self.mode == "original":
@@ -1087,7 +1104,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             for widget in (self.rail, self.rail_edge, self.main):
                 widget.pack_forget()
             self.root.configure(bg="black")
-            if getattr(self, "blank_hint", None) is None:
+            if self.blank_hint is None:
                 self.blank_hint = tk.Label(
                     self.root,
                     text="Hold anywhere for 2 seconds to return",
@@ -1122,14 +1139,14 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         if not self.footer.winfo_manager():
             self.footer.pack(side="bottom", fill="x", padx=28, pady=(0, 6))
         if (
-            getattr(self, "advanced_page", None)
+            self.advanced_page
             and getattr(self, "advanced_shell", None) is self.body
         ):
             self.rebuild_advanced_detail()
         else:
             self.rebuild_body(
                 self.advanced_view
-                if getattr(self, "advanced_page", None)
+                if self.advanced_page
                 else getattr(self, self.mode + "_view")
             )
         # Blank display unmaps the shell too. Retained tool pages still need it shown.
@@ -1230,15 +1247,15 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             or self.ownership_blocked()
         )
         readiness = blind_readiness(
-            getattr(self, "blinds_enabled", False),
+            self.blinds_enabled,
             bool(
-                getattr(self, "blinds_connected", False)
-                and getattr(self, "worker_ready", False)
+                self.blinds_connected
+                and self.worker_ready
                 and self.worker and self.worker.poll() is None
             ),
             busy,
         )
-        recovery = getattr(self, "recovery", None)
+        recovery = self.recovery
         blocked = bool(recovery and recovery.state.get("blinds_blocked")
                        and not (self.pending and self.pending.get("action") == "blind"))
         if blocked:
@@ -1262,7 +1279,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
     def programme_available(self):
         return bool(
             getattr(self, "light_capabilities", {}).get("programmes")
-            and getattr(self, "worker_ready", False)
+            and self.worker_ready
             and self.worker and self.worker.poll() is None
             and not self.pending and not self.release_target and not self.closing
             and self.mode != "original"
@@ -1307,12 +1324,12 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 label.config(text=caption)
 
     def adapter_metadata(self, response):
-        previous = getattr(self, "blinds_connected", False)
+        previous = self.blinds_connected
         self.light_capabilities = response.get("capabilities", getattr(self, "light_capabilities", {}))
         self.blinds_connected = response.get("blinds_connected", previous) is True
-        self.programme = response.get("programme", getattr(self, "programme", None))
-        self.light_problem = light_problem(response, getattr(self, "light_problem", ""))
-        if previous != self.blinds_connected and getattr(self, "advanced_page", None) == "screen":
+        self.programme = response.get("programme", self.programme)
+        self.light_problem = light_problem(response, self.light_problem)
+        if previous != self.blinds_connected and self.advanced_page == "screen":
             self.rebuild_advanced_detail()
 
     def start_weather(self):
@@ -1343,7 +1360,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             self.weather_text.set("Weather unavailable. Room controls still work.")
 
     def poll_weather(self):
-        worker = getattr(self, "weather_worker", None)
+        worker = self.weather_worker
         if not worker:
             return
         code = worker.poll()
@@ -1448,7 +1465,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         selection = (action, arguments)
         pending = self.pending or {}
         if selection == (pending.get("action"), pending.get("arguments")) or (
-            not self.pending and selection == getattr(self, "confirmed_intent", None)
+            not self.pending and selection == self.confirmed_intent
         ):
             if self.intent_timer is not None:
                 self.root.after_cancel(self.intent_timer)
@@ -1483,13 +1500,13 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         if (
             cancelled and not self.pending and self.light_state == "ready"
             and not self.ownership_blocked()
-            and getattr(self, "light_message", "").endswith(" / waiting to send")
+            and self.light_message.endswith(" / waiting to send")
         ):
             self.lighting_feedback("Unsent selection cancelled.")
 
     def dispatch_intent(self):
         self.intent_timer = None
-        if self.pending or getattr(getattr(self, "recovery", None), "pending", False):
+        if self.pending or getattr(self.recovery, "pending", False):
             return
         intent, self.queued_intent = self.queued_intent, None
         if (
@@ -1503,7 +1520,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         ):
             return
         action, arguments = intent[:2]
-        if (action, arguments) == getattr(self, "confirmed_intent", None):
+        if (action, arguments) == self.confirmed_intent:
             return
         self.light_state = "applying"
         self.lighting_feedback(
@@ -1555,10 +1572,10 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                     button.config(state=style)
 
     def power_busy(self):
-        return bool(getattr(self, "power", None) and self.power.busy)
+        return bool(self.power and self.power.busy)
 
     def power_snapshot(self):
-        power = getattr(self, "power", None)
+        power = self.power
         if power is None:
             return {
                 "available": False,
@@ -1704,7 +1721,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.poll_power()
 
     def poll_power(self):
-        power = getattr(self, "power", None)
+        power = self.power
         if power is None:
             return
         if (
@@ -1716,8 +1733,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 "Cleanup did not finish. Power action cancelled; check the panel."
             )
         if power.phase == "saving":
-            preferences = getattr(self, "preferences", None)
-            recovery = getattr(self, "recovery", None)
+            preferences = self.preferences
+            recovery = self.recovery
             if self.journal.error or (preferences and preferences.error) or (recovery and recovery.error):
                 power.fail("Local state could not be saved. Power action cancelled.")
             elif self.power_checkpoint_saved and not (recovery and recovery.pending) and (
@@ -1740,7 +1757,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 )
                 if button.cget("state") != style:
                     button.config(state=style)
-        close_button = getattr(self, "power_dialog_close", None)
+        close_button = self.power_dialog_close
         if close_button is not None and close_button.winfo_exists():
             style = "disabled" if power.busy else "normal"
             if close_button.cget("state") != style:
@@ -1765,10 +1782,10 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
 
     def refresh_resources(self):
         now = monotonic()
-        pending = getattr(self, "health_pending", None)
+        pending = self.health_pending
         if pending is not None:
             self.health_cache, self.health_pending = pending, None
-        worker = getattr(self, "health_worker", None)
+        worker = self.health_worker
         if now - self.health_at >= 5 and (worker is None or not worker.is_alive()):
             self.health_at = now
 
@@ -1791,9 +1808,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         if self.mode != "health":
             return
         self.refresh_resources()
-        if getattr(self, "support_open", False):
+        if self.support_open:
             return
-        if getattr(self, "diagnostics_rows", None) is not None and self.diagnostics_rows.winfo_exists():
+        if self.diagnostics_rows is not None and self.diagnostics_rows.winfo_exists():
             self.update_room_diagnostics()
         h = self.health_cache
         key = (tuple(sorted(h.items())), self.theme)
@@ -1827,11 +1844,11 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             getattr(self.args, "expected_master", None)
             and sys.platform.startswith("linux")
         )
-        actions = getattr(self, "room_actions", None)
-        checking = (getattr(self, "status_worker", None) is not None
+        actions = self.room_actions
+        checking = (self.status_worker is not None
                     or getattr(actions, "running", None) == "status")
-        state = getattr(self, "room_status_state", "unavailable") if configured else "unconfigured"
-        observed = getattr(self, "room_status_good_at", None)
+        state = self.room_status_state if configured else "unconfigured"
+        observed = self.room_status_good_at
         detail = (
             "Checking advertised room services. No sensor data is queried."
             if checking
@@ -1843,7 +1860,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             if state == "unavailable"
             else "Service registrations only. They do not confirm live sensor data or recording."
         )
-        observed_at = getattr(self, "room_status_observed", None)
+        observed_at = self.room_status_observed
         ssh_rows = actions.rows() if actions else []
         ssh_observation = getattr(actions, "status_observation", None)
         if ssh_rows and ssh_observation and (observed is None or ssh_observation[0] < observed):
@@ -1856,8 +1873,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             "age_s": None if observed is None else max(0, monotonic() - observed),
             "checking": checking,
             "can_check": bool(configured and not checking
-                              and not getattr(self, "closed", False)
-                              and not getattr(self, "closing", None)
+                              and not self.closed
+                              and not self.closing
                               and not self.power_busy()),
             "detail": detail,
         }
@@ -1867,12 +1884,12 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         if not self.room_diagnostics()["can_check"]:
             return False
         graph_started = self.start_status()
-        actions = getattr(self, "room_actions", None)
+        actions = self.room_actions
         ssh_started = bool(actions and not self.restart_in_progress() and actions.start("status"))
         return graph_started or ssh_started
 
     def start_status(self):
-        if getattr(self, "status_worker", None) is not None:
+        if self.status_worker is not None:
             return False
         self.room_status_at = monotonic()
         master = getattr(self.args, "expected_master", None)
@@ -1999,9 +2016,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.emit("idle_timeout_selected", seconds=seconds)
 
     def open_lighting_help(self):
-        if self.release_target or self.closing or self.power_busy() or getattr(self, "legacy_stopping_at", None):
+        if self.release_target or self.closing or self.power_busy() or self.legacy_stopping_at:
             return
-        changed = (getattr(self, "support_open", False)
+        changed = (self.support_open
                    or self.support_commands_visible or self.support_page != 0 or self.support_step != 0)
         self.support_page = 0
         self.support_step = 0
@@ -2042,8 +2059,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
 
     def preference_signature(self):
         return (self.theme_choice, self.clock_24, self.temperature_unit, self.idle_timeout,
-                self.blinds_display, getattr(self, "blinds_enabled", False), self.help_on,
-                self.args.light_at, self.args.dark_at, getattr(self, "blinds_connected", False))
+                self.blinds_display, self.blinds_enabled, self.help_on,
+                self.args.light_at, self.args.dark_at, self.blinds_connected)
 
     def preference_summary(self):
         error = (
@@ -2072,7 +2089,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             )
 
     def start_worker(self, legacy_return=False, check_restart=False):
-        if self.legacy_alive() or getattr(self, "legacy_stopping_at", None) is not None or getattr(self, "worker", None) is not None:
+        if self.legacy_alive() or self.legacy_stopping_at is not None or self.worker is not None:
             return
         if self.ownership_blocked() and not (legacy_return or check_restart):
             self.lighting_feedback(self.recovery_snapshot().get("detail", "Lighting needs staff attention."))
@@ -2115,7 +2132,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 self.worker.terminate()  # No acquire or hardware command was sent.
             self.worker = None
             self.light_state = "failed"
-            recovery = getattr(self, "recovery", None)
+            recovery = self.recovery
             if recovery is not None and legacy_return:
                 self.legacy_returning = False
                 recovery.mark_uncertain("The lighting helper could not start. Press Check connection to try again.")
@@ -2134,16 +2151,16 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.blinds_connected = False
 
     def request(self, action, arguments=None):
-        recovery = getattr(self, "recovery", None)
+        recovery = self.recovery
         if (
             self.pending
             or (recovery is not None and recovery.error)
             or not self.worker
             or self.worker.poll() is not None
-            or not getattr(self, "worker_ready", False)
+            or not self.worker_ready
         ):
             return False
-        if self.legacy_alive() or getattr(self, "legacy_stopping_at", None) is not None:
+        if self.legacy_alive() or self.legacy_stopping_at is not None:
             return False
         light_command = action in ("cct", "channels", "gradient", "programme")
         if (light_command or action == "blind") and self.restart_interlock():
@@ -2176,7 +2193,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         elif not self.send_request(item):
             return False
         if light_command:
-            self.light_command_revision = getattr(self, "light_command_revision", 0) + 1
+            self.light_command_revision = self.light_command_revision + 1
         return True
 
     def write_helper(self, value):
@@ -2192,7 +2209,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             self.write_helper(item)
         except (IOError, OSError) as error:
             self.light_state = "failed"
-            if hasattr(self, "recovery"):
+            if self.recovery is not None:
                 self.command_lost("The controller response was lost. Check the previous operation.")
             self.cancel_intent()
             self.status_text.set("Light adapter disconnected: " + str(error))
@@ -2201,11 +2218,11 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         return True
 
     def poll_journal(self):
-        journal = getattr(self, "journal", None)
+        journal = self.journal
         if journal is None:
             return
         for sequence in journal.poll():
-            if sequence == getattr(self, "power_sequence", None):
+            if sequence == self.power_sequence:
                 self.power_checkpoint_saved = True
         error = journal.error or (
             journal.output_error if not self.args.journal else None
@@ -2214,7 +2231,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             self.status_text.set("Panel journal unavailable: " + error)
 
     def fail_worker(self, message):
-        if hasattr(self, "recovery"):
+        if self.recovery is not None:
             self.command_lost("Lighting confirmation was lost. Check the previous controller.")
         self.cancel_intent()
         self.pending = None
@@ -2223,7 +2240,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.worker_ready = False
         self.worker_buffer = ""
         self.status_text.set(message)
-        self.lighting_feedback(RECONNECTING if getattr(self, "reconnect_after_exit", False) else "Lighting unavailable. Press Check connection to try again.")
+        self.lighting_feedback(RECONNECTING if self.reconnect_after_exit else "Lighting unavailable. Press Check connection to try again.")
         if self.worker and not self.worker.stdin.closed:
             try:
                 self.worker.stdin.close()
@@ -2241,7 +2258,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             self.light_state = "failed"
             self.pending = None
             self.unsent_request = None
-            if hasattr(self, "recovery"):
+            if self.recovery is not None:
                 try:
                     self.command_lost("Lighting recovery could not be confirmed. Ask at the CSCMS Suite (CII 7015).")
                 except (RuntimeError, ValueError):
@@ -2256,7 +2273,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             self.emit("lighting_recovery_error", detail=str(error)[:240])
         finally:
             if not self.closed:
-                self.note_slow_ui("poll_worker", started, getattr(self, "worker_poll_due", None))
+                self.note_slow_ui("poll_worker", started, self.worker_poll_due)
                 self.worker_poll_due = monotonic() + 0.1
                 self.root.after(100, self.poll_worker)
 
@@ -2269,8 +2286,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.poll_journal()
         polls = ("poll_power", "poll_status", "poll_room_actions", "poll_weather")
         if (
-            getattr(self, "mode", None) == "health"
-            and getattr(self, "health_pending", None) is not None
+            self.mode == "health"
+            and self.health_pending is not None
         ):
             polls = ("update_health",) + polls
         for name in polls:
@@ -2278,7 +2295,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 getattr(self, name)()
             except Exception as error:
                 self.emit("ancillary_poll_error", poll=name, detail=str(error)[:240])
-        recovery = getattr(self, "recovery", None)
+        recovery = self.recovery
         if recovery is not None:
             if self.release_target == "legacy_save" and recovery.pending and monotonic() - self.legacy_save_started > 10:
                 self.release_target = None
@@ -2290,7 +2307,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                     self.fail_worker("Lighting handoff could not be saved. Ask at the CSCMS Suite (CII 7015).")
                 else:
                     self.show("original")
-            unsent = getattr(self, "unsent_request", None)
+            unsent = self.unsent_request
             if unsent is not None:
                 if recovery.error or monotonic() - self.unsent_request_at > 10:
                     self.fail_worker("Lighting save did not finish. No command was sent.")
@@ -2368,7 +2385,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                     self.adapter_metadata(response)
                     if self.release_target or self.closing:
                         action = "release"
-                    elif getattr(self, "legacy_returning", False):
+                    elif self.legacy_returning:
                         action = "return_legacy"
                     else:
                         action = "acquire"
@@ -2456,12 +2473,12 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                     self.confirmed_scene = None
                 self.remember_for_undo(action, completed_request["arguments"], response)
                 self.lighting_feedback(detail)
-                if hasattr(self, "recovery"):
+                if self.recovery is not None:
                     self.recovery_result(completed_request, response)
                 self.status_text.set("" if state in ("ready", "completed", "checked") or status_offline else detail)
                 if action == "release":
                     self.release_confirmed = state == "released" and response.get("preserved") is True
-                    if getattr(self, "power", None) and self.power.phase == "restoring":
+                    if self.power and self.power.phase == "restoring":
                         if self.release_confirmed:
                             self.power_cleanup_confirmed = True
                         else:
@@ -2479,18 +2496,18 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 elif state == "failed" and not status_offline:
                     self.release_target = None
                     self.cancel_intent()
-                    self.status_text.set(detail if action == "blind" else detail + (" " + RECONNECTING if getattr(self, "reconnect_after_exit", False) else " Press Check connection to try again."))
+                    self.status_text.set(detail if action == "blind" else detail + (" " + RECONNECTING if self.reconnect_after_exit else " Press Check connection to try again."))
                 elif self.queued_intent and self.intent_timer is None:
                     self.dispatch_intent()
                 self.update_light_buttons()
             if worker.poll() is not None:
-                if hasattr(self, "recovery"):
+                if self.recovery is not None:
                     self.command_lost("The lighting helper stopped before ownership or a command was confirmed.")
                 if self.pending or self.light_state != "disconnected":
                     self.cancel_intent()
                     self.pending = None
                     self.light_state = "failed"
-                    reconnect = getattr(self, "reconnect_after_exit", False)
+                    reconnect = self.reconnect_after_exit
                     self.status_text.set(RECONNECTING if reconnect else "Lighting helper stopped. Press Check connection to try again.")
                     self.lighting_feedback(RECONNECTING if reconnect else "Lighting unavailable. Press Check connection to try again.")
                 self.worker = None
@@ -2499,13 +2516,13 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 if self.closing:
                     self.finish_close()
                     return
-                if getattr(self, "reconnect_after_exit", False):
+                if self.reconnect_after_exit:
                     self.reconnect_after_exit = False
                     if target is None and not self.ownership_blocked():
                         self.start_worker()  # Read-only acquire; the failed command is never repeated.
                 if target == "original":
                     safe = (
-                        worker.returncode == 0 and getattr(self, "release_confirmed", False)
+                        worker.returncode == 0 and self.release_confirmed
                     )
                     if safe:
                         self.show("original")
@@ -2518,11 +2535,11 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 elif target == "check_connection":
                     self.start_worker(legacy_return=True)
                 self.update_light_buttons()
-        if not self.pending and getattr(self, "queued_intent", None) and self.intent_timer is None:
+        if not self.pending and self.queued_intent and self.intent_timer is None:
             self.dispatch_intent()
         if recovery is not None:
             saved = (recovery.pending, recovery.error, recovery.state["revision"])
-            if saved != getattr(self, "recovery_displayed", None):
+            if saved != self.recovery_displayed:
                 self.recovery_displayed = saved
                 if recovery.error:
                     self.fail_worker("Lighting state could not be saved. Ask at the CSCMS Suite (CII 7015).")
@@ -2535,7 +2552,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.hold = self.root.after(2000, self.return_from_blank)
 
     def return_from_blank(self):
-        page = getattr(self, "blank_advanced_return", None)
+        page = self.blank_advanced_return
         if page:
             self.open_advanced(page)
         else:
@@ -2592,10 +2609,10 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         if self.power_busy() and self.power.phase != "executing":
             self.power.fail("Power action cancelled while the panel is closing.")
         self.closing = reason
-        if getattr(self, "control_bridge", None):
+        if self.control_bridge:
             self.control_bridge.close()
             self.control_bridge = None
-        if getattr(self, "weather_worker", None) and self.weather_worker.poll() is None:
+        if self.weather_worker and self.weather_worker.poll() is None:
             self.weather_worker.kill()
         if self.status_worker and self.status_worker.poll() is None:
             self.status_worker.terminate()
@@ -2612,19 +2629,19 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
 
     def finish_close(self):
         if not self.closed:
-            if getattr(getattr(self, "recovery", None), "pending", False):
+            if getattr(self.recovery, "pending", False):
                 self.root.after(50, self.finish_close)
                 return
-            if getattr(self, "legacy_process", None) is not None or getattr(self, "legacy_previous_pid", None) is not None:
+            if self.legacy_process is not None or self.legacy_previous_pid is not None:
                 self.stop_legacy()
                 self.root.after(50, self.finish_close)
                 return
-            if getattr(self, "preferences", None):
+            if self.preferences:
                 self.preferences.close()
                 if not self.preferences.done.is_set():
                     self.root.after(50, self.finish_close)
                     return
-            if getattr(self, "weather_worker", None):
+            if self.weather_worker:
                 if self.weather_worker.poll() is None:
                     self.weather_worker.kill()
                     self.root.after(50, self.finish_close)
@@ -2650,7 +2667,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                         sys.stderr.write(
                             "Panel journal shutdown failed: " + self.journal.error + "\n"
                         )
-                    if getattr(self, "preferences", None) and self.preferences.error:
+                    if self.preferences and self.preferences.error:
                         sys.stderr.write(
                             "Appearance settings shutdown failed: "
                             + self.preferences.error

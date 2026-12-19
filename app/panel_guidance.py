@@ -13,7 +13,7 @@ import tkinter as tk
 class PanelGuidance:
     def system_contents(self):
         self.health_rendered = None
-        if getattr(self, "support_open", False):
+        if self.support_open:
             return self.support_topic_contents()
 
         def checked(header):
