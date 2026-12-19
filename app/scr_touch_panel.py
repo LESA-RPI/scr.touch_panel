@@ -698,11 +698,33 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         button.config(image=self.icon(icon, self.icon_colour, 24), compound="left", anchor="w", padx=2 * GAP)
         return button
 
-    def note(self, parent, text="", **pack):
-        """Small muted explanation under a control; wraps to its width."""
-        label = self.wrap_label(self.label(parent, text, "small", True))
-        label.pack(fill="x", pady=(GAP // 2, 0), **pack)
+    def text(self, parent, text="", size="body", muted=False, **pack):
+        """A paragraph: wraps to the width it is given."""
+        label = self.wrap_label(self.label(parent, text, size, muted))
+        label.pack(fill="x", **pack)
         return label
+
+    def note(self, parent, text="", **pack):
+        """Small muted explanation under a control."""
+        return self.text(parent, text, "small", True, pady=(GAP // 2, 0), **pack)
+
+    def card(self, parent, bg=None):
+        """A bordered panel: a scene, a step, a slider, a dialog. The caller places it."""
+        return tk.Frame(parent, bg=bg or self.surface, highlightthickness=1, highlightbackground=self.border)
+
+    def card_grid(self, parent, count, columns=2, below=0):
+        """Equal-width cards read left to right, 10 px apart; `below` is the space under each."""
+        grid = tk.Frame(parent, bg=parent.cget("bg"))
+        grid.pack(fill="x")
+        cards = []
+        for index in range(count):
+            row, column = divmod(index, columns)
+            grid.columnconfigure(column, weight=1, uniform="cards")
+            card = self.card(grid)
+            card.grid(row=row, column=column, sticky="nsew", pady=(0, below),
+                      padx=(0, 10) if column < columns - 1 else 0)
+            cards.append(card)
+        return cards
 
     def section(self, parent, title=None, right=None):
         """A titled group. `right` builds a widget for the header's right side."""

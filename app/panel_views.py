@@ -242,146 +242,68 @@ class PanelViews:
         self.rebuild_advanced_detail()
 
     def lighting_contents(self):
-        # The page header already says Lights: tabs first, then one line on how they behave.
-        tabs = self.row_buttons(
-            self.body,
-            [
-                (
-                    label,
-                    lambda key=key: self.choose_lighting_tab(key),
-                    self.lighting_tab == key,
-                )
-                for label, key in LIGHTING_TABS
-            ],
-        )
-        for button, (label, key) in zip(tabs, LIGHTING_TABS):
-            current = self.lighting_tab == key
-            fg, bg = (self.selected_ink, self.accent) if current else (self.ink, self.control)
-            button.config(font=(self.font_family, 17, "bold" if current else "normal"),
-                          fg=fg, bg=bg, highlightbackground=bg, activeforeground=fg)
-        if self.lighting_tab == "white":
-            self.label(self.body, "Whole room · changes apply when you let go.", 16, True).pack(anchor="w", pady=(0, 6))
-        if self.lighting_tab == "white":
-            row = tk.Frame(self.body, bg=self.surface)
-            row.pack(fill="x", pady=(2, 6))
-            preset = self.label(row, PREVIOUS_ON["label"], 17)
-            preset.config(font=(self.font_family, 17, "bold"))
-            preset.pack(side="left", padx=(16, 12), pady=6)
-            self.label(
-                row, PREVIOUS_ON["detail"], 14, True
-            ).pack(side="left")
-            button = self.button(row, "Apply " + PREVIOUS_ON["label"], self.previous_on)
-            button.config(font=(self.font_family, 17), pady=6)
-            button.pack(side="right", padx=12, pady=4)
-            self.light_buttons.append(button)
-            self.slider_group(
-                self.body,
-                "Colour temperature",
-                self.cct,
-                1600,
-                10000,
-                100,
-                "K",
-            )
-            self.slider_group(
-                self.body,
-                "Light level",
-                self.intensity,
-                0,
-                1900,
-                25,
-                "of 1,900",
-            )
-            self.feedback_card(self.body)
-            self.light_feedback_card.pack_configure(side="bottom", before=row)
-        elif self.lighting_tab == "scenes":
-            self.label(
-                self.body, "Choose a room lighting scene.", 16, True
-            ).pack(anchor="w", pady=(2, 8))
-            grid = tk.Frame(self.body, bg=self.bg)
-            grid.pack(fill="x")
-            for index, scene in enumerate(SCENES + (GRADIENT,)):
-                grid.columnconfigure(index % 2, weight=1, uniform="scene")
-                card = tk.Frame(
-                    grid,
-                    bg=self.surface,
-                    highlightthickness=1,
-                    highlightbackground=self.border,
-                )
-                card.grid(
-                    row=index // 2,
-                    column=index % 2,
-                    sticky="nsew",
-                    padx=(0, 10) if index % 2 == 0 else 0,
-                    pady=(0, 10),
-                )
-                self.label(card, scene["label"], 20).pack(
-                    anchor="w", padx=16, pady=(4, 0)
-                )
-                note = self.label(card, scene["detail"], 14, True)
-                self.wrap_label(note).pack(fill="x", padx=16, pady=(0, 6))
-                button = self.button(
-                    card, "Apply scene", lambda name=scene["id"]: self.preset(name)
-                )
-                button.config(font=(self.font_family, 15), pady=5)
-                button.pack(fill="x", padx=16, pady=(0, 8), ipady=3)
-                button._gradient = scene["id"] == "Gradient"
-                self.light_buttons.append(button)
-            self.feedback_card(self.body)
-            self.light_feedback_card.pack_configure(side="bottom", before=grid)
-        elif self.lighting_tab == "programmes":
-            self.programme_buttons = []
-            grid = tk.Frame(self.body, bg=self.bg)
-            grid.pack(fill="x", pady=(4, 8))
-            for column, programme in enumerate(PROGRAMMES):
-                grid.columnconfigure(column, weight=1, uniform="programme")
-                card = tk.Frame(
-                    grid, bg=self.surface, highlightthickness=1,
-                    highlightbackground=self.border,
-                )
-                card.grid(
-                    row=0, column=column, sticky="nsew",
-                    padx=(0, 10) if column == 0 else 0,
-                )
-                self.label(card, programme["label"], 20).pack(
-                    anchor="w", padx=16, pady=(10, 4)
-                )
-                self.wrap_label(self.label(card, programme["detail"], 14, True)).pack(
-                    fill="x", padx=16, pady=(0, 10)
-                )
-                button = self.button(
-                    card, "Start " + programme["label"],
-                    lambda name=programme["id"]: self.programme_command(name),
-                )
-                button.config(font=(self.font_family, 17), pady=8)
-                button.pack(fill="x", padx=16, pady=(0, 12))
-                button._programme = programme["id"]
-                self.programme_buttons.append(button)
-            stop = self.row_buttons(
-                self.body,
-                [("Stop programmes", lambda: self.programme_command("Stop"), False)],
-                height=64,
-            )[0]
-            stop._programme = "Stop"
-            self.programme_buttons.append(stop)
-            self.wrap_label(self.label(
-                self.body,
-                "Live programme status is unavailable. Manual lighting stops programmes before applying.",
-                16, True,
-            )).pack(fill="x", pady=(12, 8))
-            self.feedback_card(self.body)
-            self.light_feedback_card.pack_configure(side="bottom", before=grid)
-        else:
-            self.channels_view()
+        """The page header already says Lights: tabs first, then the tab, with the readback at the bottom."""
+        self.row_buttons(self.body, [(label, lambda key=key: self.choose_lighting_tab(key), self.lighting_tab == key)
+                                     for label, key in LIGHTING_TABS])
+        first = {"white": self.white_light, "scenes": self.scene_cards,
+                 "programmes": self.programme_cards, "channels": self.channels_view}[self.lighting_tab]()
+        self.feedback_card(self.body)
+        self.light_feedback_card.pack_configure(side="bottom", before=first)
         self.update_light_buttons()
 
+    def white_light(self):
+        self.label(self.body, "Whole room · changes apply when you let go.", 16, True).pack(anchor="w", pady=(0, 6))
+        row = tk.Frame(self.body, bg=self.surface)
+        row.pack(fill="x", pady=(2, 6))
+        preset = self.label(row, PREVIOUS_ON["label"], 17)
+        preset.config(font=(self.font_family, 17, "bold"))
+        preset.pack(side="left", padx=(16, 12), pady=6)
+        self.label(row, PREVIOUS_ON["detail"], 14, True).pack(side="left")
+        button = self.button(row, "Apply " + PREVIOUS_ON["label"], self.previous_on)
+        button.config(font=(self.font_family, 17), pady=6)
+        button.pack(side="right", padx=12, pady=4)
+        self.light_buttons.append(button)
+        self.slider_group(self.body, "Colour temperature", self.cct, 1600, 10000, 100, "K")
+        self.slider_group(self.body, "Light level", self.intensity, 0, 1900, 25, "of 1,900")
+        return row
+
+    def scene_cards(self):
+        self.label(self.body, "Choose a room lighting scene.", 16, True).pack(anchor="w", pady=(2, 8))
+        scenes = SCENES + (GRADIENT,)
+        cards = self.card_grid(self.body, len(scenes), below=10)
+        for card, scene in zip(cards, scenes):
+            self.label(card, scene["label"], 20).pack(anchor="w", padx=16, pady=(4, 0))
+            self.text(card, scene["detail"], 14, True, padx=16, pady=(0, 6))
+            button = self.button(card, "Apply scene", lambda name=scene["id"]: self.preset(name))
+            button.config(font=(self.font_family, 15), pady=5)
+            button.pack(fill="x", padx=16, pady=(0, 8), ipady=3)
+            button._gradient = scene["id"] == "Gradient"
+            self.light_buttons.append(button)
+        return cards[0].master
+
+    def programme_cards(self):
+        self.programme_buttons = []
+        cards = self.card_grid(self.body, len(PROGRAMMES))
+        cards[0].master.pack_configure(pady=(4, 8))
+        for card, programme in zip(cards, PROGRAMMES):
+            self.label(card, programme["label"], 20).pack(anchor="w", padx=16, pady=(10, 4))
+            self.text(card, programme["detail"], 14, True, padx=16, pady=(0, 10))
+            button = self.button(card, "Start " + programme["label"],
+                                 lambda name=programme["id"]: self.programme_command(name))
+            button.config(font=(self.font_family, 17), pady=8)
+            button.pack(fill="x", padx=16, pady=(0, 12))
+            button._programme = programme["id"]
+            self.programme_buttons.append(button)
+        stop = self.row_buttons(self.body, [("Stop programmes", lambda: self.programme_command("Stop"), False)],
+                                height=64)[0]
+        stop._programme = "Stop"
+        self.programme_buttons.append(stop)
+        self.text(self.body, "Live programme status is unavailable. Manual lighting stops programmes before applying.",
+                  16, True, pady=(12, 8))
+        return cards[0].master
+
     def slider_group(self, parent, title, variable, low, high, step, unit):
-        group = tk.Frame(
-            parent,
-            bg=self.surface,
-            highlightbackground=self.border,
-            highlightthickness=1,
-        )
+        group = self.card(parent)
         group.pack(fill="x", pady=(0, 6))
         row = tk.Frame(group, bg=self.surface, height=60)
         row.pack(fill="x", padx=20, pady=(6, 0))
@@ -389,49 +311,30 @@ class PanelViews:
         minus_area, plus_area = tk.Frame(row, width=64), tk.Frame(row, width=64)
         plus_area.pack(side="right", fill="y")
         minus_area.pack(side="right", fill="y", padx=(8, 8))
-        minus_area.pack_propagate(False)
-        plus_area.pack_propagate(False)
-        minus = self.button(
-            minus_area, "-", lambda: self.step_slider(variable, low, high, -step)
-        )
-        plus = self.button(
-            plus_area, "+", lambda: self.step_slider(variable, low, high, step)
-        )
-        for button in (minus, plus):
+        for area, text, delta in ((minus_area, "-", -step), (plus_area, "+", step)):
+            area.pack_propagate(False)
+            button = self.button(area, text, lambda delta=delta: self.step_slider(variable, low, high, delta))
             button.config(pady=8)
-        minus.pack(fill="both", expand=True)
-        plus.pack(fill="both", expand=True)
+            button.pack(fill="both", expand=True)
+            self.light_buttons.append(button)
         caption = tk.Frame(row, bg=self.surface)
         caption.pack(side="left", padx=(0, 20))
         self.label(caption, title, 17).pack(anchor="w")
-        self.label(
-            caption, "Min {:,} · Max {:,} {}".format(low, high, unit), 13, True
-        ).pack(anchor="w")
+        self.label(caption, "Min {:,} · Max {:,} {}".format(low, high, unit), 13, True).pack(anchor="w")
         value = self.label(row, size=30)
         value.config(textvariable=variable)
         value.pack(side="left")
         self.label(row, unit, 16, True).pack(side="left", padx=10, anchor="s", pady=12)
-        scale = TouchSlider(
-            group,
-            variable=variable,
-            from_=low,
-            to=high,
-            resolution=step,
-            orient="horizontal",
-            background=self.surface,
-            track=self.control,
-            accent=self.accent,
-            border=self.border,
-            ink=self.ink,
-        )
+        scale = TouchSlider(group, variable=variable, from_=low, to=high, resolution=step, orient="horizontal",
+                            background=self.surface, track=self.control, accent=self.accent,
+                            border=self.border, ink=self.ink)
         scale.pack(fill="x", padx=20, pady=(4, 0))
         self.bind_slider(scale, "cct")
-        self.light_buttons.extend([minus, plus, scale])
+        self.light_buttons.append(scale)
 
     def channels_view(self):
-        self.label(
-            self.body, "Eight room-wide channel percentages · changes apply automatically.", 16, True
-        ).pack(anchor="w", pady=(4, 8))
+        self.label(self.body, "Eight room-wide channel percentages · changes apply automatically.", 16, True
+                   ).pack(anchor="w", pady=(4, 8))
         editor = tk.Frame(self.body, bg=self.bg)
         editor.pack(fill="both", expand=True, pady=14)
         editor.rowconfigure(0, weight=1)
@@ -444,25 +347,13 @@ class PanelViews:
             number = self.label(cell, size=16)
             number.config(textvariable=value)
             number.pack()
-            scale = TouchSlider(
-                cell,
-                variable=value,
-                from_=100,
-                to=0,
-                resolution=1,
-                orient="vertical",
-                background=self.bg,
-                track=self.control,
-                accent=self.accent,
-                border=self.border,
-                ink=self.ink,
-                length=200,
-            )
+            scale = TouchSlider(cell, variable=value, from_=100, to=0, resolution=1, orient="vertical",
+                                background=self.bg, track=self.control, accent=self.accent,
+                                border=self.border, ink=self.ink, length=200)
             scale.pack(fill="both", expand=True)
             self.bind_slider(scale, "channels")
             self.light_buttons.append(scale)
-        self.feedback_card(self.body)
-        self.light_feedback_card.pack_configure(side="bottom", before=editor)
+        return editor
 
     def settings_contents(self, content, key):
         if key == "appearance":
