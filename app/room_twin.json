@@ -1,5 +1,5 @@
 {
- "source": "Project-X docs/research/overview/scene-sess0564-3823.json and config/scr-room-visualization.yaml (positions only); fixtures from ceiling_map.json; wall monitors placed by wall from config/room-context.yaml, approximate.",
+ "source": "Project-X scene and ceiling map (positions only). Lights placed on the ceiling tile grid, fitted to the room with the 111 sensors both files share (under 2 cm). Wall monitors approximate.",
  "room": {
   "length": 10.463,
   "width": 5.075,
@@ -22,44 +22,44 @@
  },
  "fixtures": [
   [
-   0.913,
-   2.146
+   1.71,
+   2.09
   ],
   [
-   0.913,
-   0.92
+   1.71,
+   3.316
   ],
   [
-   3.347,
-   2.146
+   4.144,
+   2.09
   ],
   [
-   3.347,
-   0.92
+   4.144,
+   3.316
   ],
   [
-   5.172,
-   2.146
+   5.969,
+   2.09
   ],
   [
-   5.172,
-   0.92
+   5.969,
+   3.316
   ],
   [
-   7.606,
-   2.146
+   8.403,
+   2.09
   ],
   [
-   7.606,
-   0.92
+   8.403,
+   3.316
   ],
   [
-   2.13,
-   1.533
+   2.927,
+   2.703
   ],
   [
-   6.389,
-   1.533
+   7.186,
+   2.703
   ]
  ],
  "combo": [
@@ -593,5 +593,13 @@
    0.0,
    1.5
   ]
- ]
+ ],
+ "tiles": {
+  "x": 0.797,
+  "y": 1.17,
+  "width": 0.6085,
+  "depth": 0.6132,
+  "columns": 14,
+  "rows": 5
+ }
 }

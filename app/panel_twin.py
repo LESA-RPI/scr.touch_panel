@@ -140,10 +140,18 @@ class PanelTwin:
                                font=(self.font_family, 11))
             canvas.create_text(*p(L, W / 2, H + 0.15), text="Windows", fill=self.muted,
                                font=(self.font_family, 11))
-            # Ceiling lights.
+            # Ceiling: the 2 ft tile grid, and each light filling one tile.
+            g = TWIN["tiles"]
+            gx, gy, gw, gd = g["x"], g["y"], g["width"], g["depth"]
+            grid = blend(wall, self.ink, 0.10)
+            for i in range(g["columns"] + 1):
+                canvas.create_line(*p(gx + i * gw, gy, H), *p(gx + i * gw, gy + g["rows"] * gd, H), fill=grid)
+            for j in range(g["rows"] + 1):
+                canvas.create_line(*p(gx, gy + j * gd, H), *p(gx + g["columns"] * gw, gy + j * gd, H), fill=grid)
+            hw, hd = gw / 2 - .02, gd / 2 - .02
             for (x, y), colour in zip(TWIN["fixtures"], colours):
                 fill = colour or blend(bg, self.ink, 0.15)
-                poly([(x - .3, y - .3, H), (x + .3, y - .3, H), (x + .3, y + .3, H), (x - .3, y + .3, H)],
+                poly([(x - hw, y - hd, H), (x + hw, y - hd, H), (x + hw, y + hd, H), (x - hw, y + hd, H)],
                      fill=fill if show_light else blend(bg, fill, 0.35), outline=edge)
             breathe = 0.5 + 0.5 * math.sin(state["pulse"])
             # Ceiling sensors: coverage on the floor, a dot on the ceiling.
@@ -151,8 +159,8 @@ class PanelTwin:
                 lit = focus == layer or (focus == "ceiling" and layer != "colour")
                 colour = LAYER_COLOURS[layer]
                 for x, y in TWIN[layer]:
-                    if not lit and focus is not None:
-                        continue  # other stops stay clean: only their own sensors show
+                    if not lit:
+                        continue  # each stop shows only its own sensors; the overview shows the room
                     if lit and reach:
                         poly([(x - reach, y - reach * .8), (x + reach, y - reach * .8),
                               (x + reach, y + reach * .8), (x - reach, y + reach * .8)],
@@ -166,7 +174,7 @@ class PanelTwin:
                 (x, y, z), (dx, dy, dz) = kinect["at"], kinect["look"]
                 lit = focus == "kinects"
                 colour = LAYER_COLOURS["kinects"]
-                if not lit and focus is not None:
+                if not lit:
                     continue
                 if lit:
                     reach = z / -dz
@@ -181,7 +189,7 @@ class PanelTwin:
             for x, y, z in TWIN["air"]:
                 lit = focus == "air"
                 colour = LAYER_COLOURS["air"]
-                if not lit and focus is not None:
+                if not lit:
                     continue
                 cx, cy = p(x, y, z)
                 r = (5 + 3 * breathe) if lit else 4
