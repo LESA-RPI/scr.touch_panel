@@ -73,7 +73,7 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
     assert view.restart_button.cget("text") == "Restarting…" and view.restart_button.cget("state") == "disabled"
     for legacy in (view.legacy_button,):
         assert legacy.winfo_ismapped() and legacy.cget("state") == "disabled"
-        assert legacy.cget("text") in ("Legacy", "Open Legacy app")  # reason is in the status line
+        assert legacy.cget("text") in ("Legacy",)  # reason is in the status line
 
     view.room_actions.running = None
     view.recovery.begin_restart()
@@ -83,7 +83,7 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
     blinds = view.system_blind_status_label
     assert blinds.winfo_ismapped() and blinds.winfo_reqwidth() <= blinds.winfo_width()
     for legacy in (view.legacy_button,):
-        assert legacy.cget("state") == "disabled" and legacy.cget("text") in ("Legacy", "Open Legacy app")
+        assert legacy.cget("state") == "disabled" and legacy.cget("text") in ("Legacy",)
         assert legacy.winfo_reqwidth() <= legacy.winfo_width()
 
 

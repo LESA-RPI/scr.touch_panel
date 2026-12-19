@@ -142,10 +142,7 @@ class PanelGuidance:
                         ("Previous step", lambda: self.change_support_step(-1), False),
                         ("Next step", lambda: self.change_support_step(1), False),
                     ],
-                    height=54,
                 )
-                for button in nav:
-                    button.config(font=(self.font_family, 17), pady=8)
                 nav[1].config(state="normal" if self.support_step else "disabled")
                 nav[2].config(
                     state="normal" if self.support_step < len(steps) - 1 else "disabled"
@@ -230,96 +227,51 @@ class PanelGuidance:
 
     def guide_view(self):
         if self.guide_page < 0:
-            self.label(
-                self.body,
-                "Explore the room or learn the controls. Browsing starts no equipment.",
-                17,
-                True,
-            ).pack(anchor="w", pady=(0, 8))
             hub = tk.Frame(self.body, bg=self.bg)
-            hub.pack(fill="both", expand=True, pady=(0, 10))
-            phone = tk.Frame(hub, bg=self.bg, width=240)
-            phone.pack(side="right", fill="y", padx=(24, 0))
-            phone.pack_propagate(False)
-            self.website_qr(phone)
-            topics = tk.Frame(hub, bg=self.bg)
-            topics.pack(side="left", fill="both", expand=True)
+            hub.pack(fill="x")
             for column, (title, section) in enumerate(GUIDE_SECTIONS):
-                topics.columnconfigure(column, weight=1, uniform="guide")
-                group = tk.Frame(topics, bg=self.bg)
-                group.grid(row=0, column=column, sticky="nsew", padx=(0, 20) if column == 0 else 0)
-                heading = self.label(group, title, 20)
-                heading.config(font=(self.font_family, 20, "bold"))
-                heading.pack(anchor="w", pady=(0, 10))
+                hub.columnconfigure(column, weight=1, uniform="guide")
+                group = tk.Frame(hub, bg=self.bg)
+                group.grid(row=0, column=column, sticky="new", padx=(0 if column == 0 else 2 * GAP, 0))
+                group = self.section(group, title)
                 for index, topic in enumerate(DEMO):
-                    if topic["section"] != section:
-                        continue
-                    row = tk.Frame(group, bg=self.bg, height=80)
-                    row.pack(fill="x", pady=(0, 8))
-                    row.pack_propagate(False)
-                    button = self.button(
-                        row, topic["title"] + "  ›\n" + topic["caption"],
-                        lambda index=index: self.choose_guide(index),
-                    )
-                    button.config(
-                        font=(self.font_family, 18), image=self.icon(topic["icon"], self.icon_colour, 24),
-                        compound="left", wraplength=320, justify="left", anchor="w",
-                        bg=self.bg, highlightbackground=self.bg, highlightcolor=self.bg,
-                        padx=12, pady=6,
-                    )
-                    button.pack(fill="both", expand=True)
+                    if topic["section"] == section:
+                        self.link_button(group, topic["title"], topic["icon"],
+                                         lambda index=index: self.choose_guide(index)).pack(fill="x", pady=(0, GAP))
             return
         indices = [i for i, topic in enumerate(DEMO) if topic["section"] == self.guide_section]
         topic = DEMO[self.guide_page]
         position = indices.index(self.guide_page)
         section = dict((key, label) for label, key in GUIDE_SECTIONS)[self.guide_section]
         heading = tk.Frame(self.body, bg=self.bg)
-        heading.pack(fill="x", pady=(0, 12))
+        heading.pack(fill="x", pady=(0, 2 * GAP))
         tk.Label(heading, image=self.icon(topic["icon"], self.icon_colour), bg=self.bg).pack(
-            side="left", padx=(0, 12)
-        )
-        self.label(heading, topic["title"], 27).pack(side="left")
-        self.label(
-            heading, "%s · %d of %d" % (section, position + 1, len(indices)), 15, True
-        ).pack(side="right")
+            side="left", padx=(0, 2 * GAP))
+        self.label(heading, topic["title"], "title").pack(side="left")
+        self.label(heading, "%s · %d of %d" % (section, position + 1, len(indices)), "small", True).pack(side="right")
         flexible = bool(topic.get("map"))
         background = self.surface if flexible else self.bg
-        card = tk.Frame(
-            self.body,
-            bg=background,
-            highlightbackground=self.border,
-            highlightthickness=1 if flexible else 0,
-        )
+        card = tk.Frame(self.body, bg=background, highlightbackground=self.border,
+                        highlightthickness=1 if flexible else 0)
         card.pack(fill="both" if flexible else "x", expand=flexible)
         content = tk.Frame(card, bg=background)
-        content.pack(
-            fill="both" if flexible else "x", expand=flexible,
-            padx=24 if flexible else 0, pady=22 if flexible else 0,
-        )
+        content.pack(fill="both" if flexible else "x", expand=flexible,
+                     padx=3 * GAP if flexible else 0, pady=3 * GAP if flexible else 0)
         if topic.get("map"):
             self.ceiling_map(content)
         else:
             if topic.get("visual"):
                 visual = self.guide_visual(content, topic["visual"])
             for paragraph in topic["text"].split("\n\n"):
-                size = 16 if topic.get("actions") else 17 if topic.get("visual") else 21
-                gap = 4 if topic.get("actions") else 8 if topic.get("visual") else 18
-                self.wrap_label(self.label(content, paragraph, size)).pack(
-                    fill="x", pady=(0, gap)
-                )
+                self.wrap_label(self.label(content, paragraph)).pack(fill="x", pady=(0, 2 * GAP))
         if topic.get("actions"):
-            self.wrap_label(self.label(
-                content, "Applying a scene changes the room lights. Wait for confirmation.", 14, True
-            )).pack(fill="x")
+            self.note(content, "These buttons change the room lights. Wait for the confirmation line.")
             actions = self.row_buttons(
                 content,
                 [("Lights on (Fid)", self.lights_on, False),
                  ("Apply Gradient", lambda: self.apply("gradient", immediate=True), False),
                  ("Open Lighting", lambda: self.open_advanced("lighting"), False)],
-                height=52,
             )
-            for button in actions:
-                button.config(font=(self.font_family, 17), pady=8)
             self.style_guide_link(actions[2])
             actions[1]._gradient = True
             self.light_buttons.extend(actions[:2])
@@ -340,7 +292,6 @@ class PanelGuidance:
                     )
                     for link in topic["links"]
                 ],
-                height=56,
             )
             for button in links:
                 self.style_guide_link(button)
@@ -351,20 +302,11 @@ class PanelGuidance:
                 ("Previous", lambda: self.change_guide(-1), False),
                 ("Next", lambda: self.change_guide(1), False),
             ],
-            height=64,
         )
         self.footer_status.pack_forget()
         navigation = buttons[0].master
         self.guide_footer_navigation = navigation
-        navigation.config(width=654)
-        navigation.pack_configure(side="left", fill="none", anchor="w", pady=8)
-        for column, width in ((0, 300), (2, 180), (4, 150)):
-            navigation.columnconfigure(column, weight=0, uniform="", minsize=width)
-        for button, kind in zip(buttons, ("chevron-left", "chevron-left", "chevron-right")):
-            button.config(
-                image=self.icon(kind, self.ink, 24), compound="left",
-                font=(self.font_family, 17), pady=8,
-            )
+        navigation.pack_configure(pady=GAP)
         buttons[1].config(state="normal" if position else "disabled")
         buttons[2].config(
             state="normal" if position < len(indices) - 1 else "disabled"

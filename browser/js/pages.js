@@ -221,7 +221,7 @@ export function lights(tab) {
 
 // ---------- Guide ----------
 const topics = () => content().guide || [];
-const PAGE_ROUTES = { lighting: '#lights/white', home: '#home', screen: '#settings/screen', system: '#settings/system', clock: '#settings/weather' };
+const PAGE_ROUTES = { lighting: '#lights/white', home: '#home', screen: '#settings/screen', system: '#settings/system', clock: '#settings/weather', about: '#settings/about' };
 function ceilingMap(family) {
   const map = content().ceiling_map;
   if (!map) return '';
@@ -287,11 +287,11 @@ function topicBody(index) {
   return `${paragraphs}${visual}${links ? `<nav class="list">${links}</nav>` : ''}`;
 }
 export function guide(index, device) {
-  const sections = content().guide_sections || [['Room tour', 'room'], ['Control help', 'controls']];
-  const list = sections.map(([title, id]) => `<span class="side-head">${esc(title === 'Control help' ? 'Using the controls' : title)}</span>${topics()
+  const sections = content().guide_sections || [];
+  const list = sections.map(([title, id]) => `<span class="side-head">${esc(title)}</span>${topics()
     .map((t, i) => (t.section === id ? `<a href="#guide/${i}" ${index === i ? 'aria-current="page"' : ''}>${icon(t.icon || 'guide')}<span>${esc(t.title)}</span></a>` : ''))
     .join('')}`).join('');
-  const welcome = `<div class="stack"><h2>Welcome</h2><p>The Smart Conference Room is a research space for lighting and sensing. Pick a topic to explore the room or learn the controls. Reading the guide never changes anything in the room.</p>
+  const welcome = `<div class="stack"><h2>Welcome</h2><p>The Smart Conference Room is a research space for lighting and sensing. Pick a topic: how to use the room, what to do when something is wrong, or what the room is for. Reading the guide never changes anything.</p>
     <p class="muted">Room Wi-Fi: <b>${esc(S().network_name || content().network_name || 'SCR_AP')}</b>. Ask the room host if you need access.</p></div>`;
   const detail = index == null ? welcome : `<article class="topic"><h2>${icon(topics()[index]?.icon || 'guide')}${esc(topics()[index]?.title || '')}</h2>${topicBody(index)}</article>`;
   if (device === 'phone') return index == null ? `<nav class="side list">${list}</nav>${welcome}` : detail;

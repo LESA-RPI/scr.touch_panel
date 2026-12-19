@@ -583,7 +583,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             highlightbackground=self.control,
             highlightcolor=self.control,
             padx=2 * GAP,
-            pady=12,  # with body text: TOUCH tall
+            pady=10,  # with body text: TOUCH tall
             takefocus=True,
         )
         button.bind("<ButtonPress-1>", lambda event: self.show_tip(text), add="+")
@@ -624,6 +624,12 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         if key not in self.icon_cache:
             self.photo(key, panel_icons.control(kind, colour, size))
         return self.icon_cache[key]
+
+    def link_button(self, parent, text, icon, action):
+        """A row that opens a page or topic: icon, words, and a chevron on the right."""
+        button = self.button(parent, text + "  ›", action)
+        button.config(image=self.icon(icon, self.icon_colour, 24), compound="left", anchor="w", padx=2 * GAP)
+        return button
 
     def note(self, parent, text="", **pack):
         """Small muted explanation under a control; wraps to its width."""
@@ -775,7 +781,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             ("Guide", "guide", "guide"), ("Settings", "advanced", "settings"))
 
     def build_rail(self):
-        """One left rail on every page: Home, Lights, Guide, Settings; Legacy kept apart."""
+        """One left rail on every page: Home, Lights, Guide at the top, Settings at the bottom."""
         self.rail = tk.Frame(self.root, bg=self.surface, width=148)
         self.rail.pack(side="left", fill="y")
         self.rail.pack_propagate(False)
@@ -799,16 +805,13 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             button.config(font=(FONT, 16), compound="top", padx=4, pady=10,
                           image=self.icon(icon, self.ink, 30))
             button._rail = (key, icon)
-            button.pack(fill="x", padx=12, pady=(0, 10), ipady=4)
+            if key == "settings":
+                button.pack(side="bottom", fill="x", padx=12, pady=(0, 16), ipady=4)
+            else:
+                button.pack(fill="x", padx=12, pady=(0, 10), ipady=4)
             self.rail_buttons.append(button)
             self.navigation_buttons.append(button)
         self.home_button, self.lights_button, self.guide_button, self.settings_button = self.rail_buttons
-        legacy = self.button(self.rail, "Legacy", lambda: self.show("original"))
-        legacy.config(font=(FONT, 14), compound="top", pady=8, padx=4, bg=self.surface,
-                      highlightbackground=self.border, activebackground=self.pressed_colour(),
-                      image=self.icon("original", self.icon_colour, 22), fg=self.muted)
-        legacy.pack(side="bottom", fill="x", padx=12, pady=(0, 16))
-        self.legacy_button = legacy
 
     def open_settings(self):
         self.open_advanced(getattr(self, "last_settings_page", None) or "screen")
@@ -988,7 +991,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             if button is not None and button.winfo_exists() and button.cget("state") != state:
                 button.config(state=state)
         interlock = self.restart_interlock()
-        text = "Opening" if self.release_target in ("original", "legacy_save") else "Legacy"
+        text = "Opening…" if self.release_target in ("original", "legacy_save") else "Legacy"
         button = getattr(self, "legacy_button", None)
         if button is not None and button.winfo_exists():
             style = "disabled" if interlock else state

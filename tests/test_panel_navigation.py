@@ -147,11 +147,12 @@ def test_pending_legacy_handoff_is_visible_and_cannot_dispatch_more_commands(vie
     requests = []
     view.worker = SimpleNamespace(stdin=StringIO())
     view.request = lambda action: requests.append(action)
+    view.open_advanced("system")
     view.show("original")
     view.root.update()
-    assert view.mode == "room" and view.release_target == "original"
+    assert view.mode == "health" and view.release_target == "original"
     assert requests == ["release"]
-    assert view.legacy_button.cget("text") == "Opening"
+    assert view.legacy_button.cget("text") == "Opening…"
     assert all(button.cget("state") == "disabled" for button in view.navigation_buttons)
     feedback = view.status_text.get()
     for button in view.navigation_buttons:
@@ -159,12 +160,13 @@ def test_pending_legacy_handoff_is_visible_and_cannot_dispatch_more_commands(vie
         button.event_generate("<ButtonPress-1>")
         button.event_generate("<ButtonRelease-1>")
     view.root.update()
-    assert requests == ["release"] and view.mode == "room"
+    assert requests == ["release"] and view.mode == "health"
     assert view.status_text.get() == feedback
     # Simulate confirmed cleanup and child exit; no actual helper exists.
     view.worker = view.release_target = None
     view.show("original")
     view.open_home()
+    view.open_advanced("system")
     view.root.update()
     assert view.body.winfo_ismapped()
     assert view.legacy_button.cget("text") == "Legacy"

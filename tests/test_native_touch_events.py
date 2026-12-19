@@ -31,7 +31,7 @@ def touch(view, button):
 
 @pytest.mark.parametrize("destination", [
     "topic", "next", "previous", "back", "settings-page", "rail-home",
-    "rail-settings", "rail-guide", "legacy", "dock-home",
+    "rail-settings", "rail-guide", "dock-home",
 ])
 def test_rebuilt_buttons_finish_the_real_touch_release(view, destination):
     if destination == "settings-page":
@@ -39,7 +39,7 @@ def test_rebuilt_buttons_finish_the_real_touch_release(view, destination):
         text = "Appearance"
     elif destination == "topic":
         view.choose_guide(-1)
-        text = DEMO[0]["title"] + "  ›\n" + DEMO[0]["caption"]
+        text = DEMO[0]["title"] + "  ›"
     elif destination == "dock-home":
         view.show("original")
         text = "Home"
@@ -47,10 +47,10 @@ def test_rebuilt_buttons_finish_the_real_touch_release(view, destination):
         view.choose_guide(1 if destination == "previous" else 0)
         text = {"next": "Next", "previous": "Previous", "back": "Back to topics",
                 "rail-home": "Home", "rail-settings": "Settings",
-                "rail-guide": "Guide", "legacy": "Legacy"}[destination]
+                "rail-guide": "Guide"}[destination]
     view.root.update()
     touch(view, button_named(view, text))
-    assert view.dock.winfo_ismapped() if destination == "legacy" else view.body.winfo_ismapped()
+    assert view.body.winfo_ismapped()
 
 
 def test_screensaver_remains_wakeable_when_a_handoff_blocks_home(view):

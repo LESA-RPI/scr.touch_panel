@@ -96,7 +96,7 @@ class PanelViews:
         self.advanced_sidebar_buttons = []
         self.advanced_detail = None
         self.advanced_detail_key = None
-        sidebar = tk.Frame(shell, bg=self.bg, width=210)
+        sidebar = tk.Frame(shell, bg=self.bg, width=240)
         self.advanced_sidebar = sidebar
         sidebar.pack_propagate(False)
         sidebar.grid_propagate(False)
@@ -253,7 +253,6 @@ class PanelViews:
                 )
                 for label, key in LIGHTING_TABS
             ],
-            height=54,
         )
         for button, (label, key) in zip(tabs, LIGHTING_TABS):
             current = self.lighting_tab == key

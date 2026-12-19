@@ -112,7 +112,7 @@ class PanelRecovery:
             return {"status": "normal", "can_check": False, "write_blocked": False}
         result = recovery.public()
         if self.mode == "original":
-            result.update(status="legacy", title="Legacy controls are open", detail="The original room app controls the lights. Return Home to use Beta.", can_check=False, write_blocked=True)
+            result.update(status="legacy", title="Legacy is open", detail="The original room app controls the lights. Return Home to use Beta.", can_check=False, write_blocked=True)
         elif self.recovery.pending and not self.recovery.error:
             result.update(status="writing", title="Saving lighting recovery", detail="Controls return after the recovery record is saved.", can_check=False, write_blocked=True)
         elif getattr(self, "legacy_returning", False):
@@ -160,7 +160,13 @@ class PanelRecovery:
             card._grid = buttons[0].master.master
             self.recovery_button, self.restart_button, self.services_button, self.power_cycle_button = buttons[:4]
             self.power_buttons = [(buttons[4], "reboot"), (buttons[5], "shutdown")]
-            self.note(card, "Still stuck? Ask the room host: the room computer may need a restart.")
+            stuck = tk.Frame(card, bg=self.bg)
+            stuck.pack(fill="x", pady=(GAP, 0))
+            self.legacy_button = self.button(stuck, "Legacy", lambda: self.show("original"))
+            self.legacy_button.pack(side="right")
+            self.wrap_label(self.label(stuck, "Still stuck? Try Legacy, the original app; it controls the "
+                                              "same lights, or ask the room host.", "small", True)).pack(
+                side="left", fill="x", expand=True, padx=(0, 2 * GAP))
         else:
             row = tk.Frame(card, bg=self.bg)
             row.pack(anchor="w", pady=(0, GAP))
@@ -494,8 +500,8 @@ class PanelRecovery:
             if self.legacy_process is not None:
                 self.stop_legacy()
             else:
-                self.recovery.mark_uncertain("Legacy could not start. Press Check connection to return control.")
-            self.status_text.set("Legacy could not start. Press Check connection to return control.")
+                self.recovery.mark_uncertain("Legacy could not start. Press Check connection.")
+            self.status_text.set("Legacy could not start. Press Check connection.")
             return False
 
     def signal_legacy(self, signum):

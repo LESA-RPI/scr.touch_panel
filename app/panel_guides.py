@@ -4,47 +4,76 @@ from help_reference import commands as reference_commands
 import json
 from pathlib import Path
 
-GUIDE_SECTIONS = (("Room tour", "room"), ("Control help", "controls"))
+GUIDE_SECTIONS = (("Use the room", "use"), ("Something wrong?", "help"), ("About this room", "room"))
 
 DEMO = (
     {
-        "section": "controls",
-        "title": "Lighting",
+        "section": "use",
+        "title": "Lights on or off",
         "icon": "on",
-        "caption": "White light and saved scenes",
-        "links": [
-            {"label": "Open Lighting", "page": "lighting"},
-            {"label": "Open Home", "page": "home"},
-        ],
-        "text": "Use Lights on and Lights off on Home for everyday lighting.\n\n"
-        "Lights brings White light, Scenes, Programmes and Channels together. Opening a tab does not change the lights.\n\n"
-        "Last confirmed shows the lights' most recent reply and how long ago it came. If a change cannot be confirmed, the panel reads the lights again and controls return. Check connection reads current lighting without changing it; ask the room host if controls stay unavailable.",
+        "caption": "Everyday lighting",
+        "links": [{"label": "Open Home", "page": "home"}],
+        "text": "On Home, tap Lights on for everyday lighting, or Lights off.\n\n"
+        "The button that matches the room is filled in. The line under it says when the lights last confirmed it.",
     },
     {
-        "section": "controls",
-        "title": "Room controls",
+        "section": "use",
+        "title": "Colour and brightness",
+        "icon": "scenes",
+        "caption": "White light, scenes, programmes",
+        "links": [{"label": "Open Lights", "page": "lighting"}],
+        "text": "Open Lights. White light sets warmth and brightness; the lights change when you let go of a slider.\n\n"
+        "Scenes are saved mixes. Fid is everyday lighting; Sat and Dul are colour mixtures; Gradient spreads colour across the room.\n\n"
+        "Programmes (Sun, Circ) change the lights slowly by themselves until you press Stop programmes. Channels set the eight colours directly.",
+    },
+    {
+        "section": "use",
+        "title": "Blinds",
         "icon": "home",
-        "caption": "Lighting, blinds and preferences",
-        "links": [
-            {"label": "Open Home", "page": "home"},
-            {"label": "Open Screen settings", "page": "screen"},
-        ],
-        "text": "Home opens the everyday room page. Opening a page does not change the lights.\n\n"
-        "Lift blinds, Open slats and Close & lower are on Home. Movement is locked by default and requires the blind controls to be connected. Settings → Screen explains availability and saves whether the controls are shown.\n\n"
-        "Settings holds appearance, screen and weather preferences. If equipment controls stay unavailable, ask the room host.",
+        "caption": "Lift, open or close",
+        "links": [{"label": "Open Home", "page": "home"}, {"label": "Open Screen settings", "page": "screen"}],
+        "text": "On Home: Lift blinds raises them, Open slats tilts them open, Close & lower closes them.\n\n"
+        "The panel cannot see where the blinds are, so look at them before pressing again.\n\n"
+        "No blind buttons on Home? Blind movement is locked in Settings → Screen, or the blinds are not connected.",
     },
     {
-        "section": "controls",
-        "title": "Connection & help",
+        "section": "use",
+        "title": "Use your phone",
+        "icon": "about",
+        "caption": "The room website",
+        "links": [{"label": "Open About", "page": "about"}],
+        "text": "Join the room Wi-Fi, then scan the code in Settings → About. The room website controls the same lights as this panel.",
+    },
+    {
+        "section": "help",
+        "title": "Lights don't respond",
         "icon": "health",
-        "caption": "Panel, services and weather",
-        "links": [
-            {"label": "Open System", "page": "system"},
-            {"label": "Open Date & weather", "page": "clock"},
-        ],
-        "text": "The panel and the room-network website control the same lights. Join the room Wi-Fi before opening the website; the guide shows the connection details.\n\n"
-        "The lighting status explains when controls are ready, checking or unconfirmed. Website offline means the page cannot reach the panel. Settings → System shows what is working and what to do.\n\n"
-        "Weather is an outdoor model estimate, separate from indoor measurements. Source details are under Settings → Date & weather.",
+        "caption": "Steps to try, gentlest first",
+        "links": [{"label": "Open System", "page": "system"}],
+        "text": "1. Look at the top right. Checking or Sending means wait a few seconds.\n\n"
+        "2. Settings → System → Check connection. It reads the lights and changes nothing.\n\n"
+        "3. Restart lights (lights stay on, 30 s), then Restart room services (2 min).\n\n"
+        "4. A light still missing: Power-cycle lights. The room is dark for about a minute.\n\n"
+        "5. Still stuck: Settings → System → Legacy, or ask the room host.",
+    },
+    {
+        "section": "help",
+        "title": "Screen black or stuck",
+        "icon": "screen",
+        "caption": "Wake or restart this panel",
+        "links": [{"label": "Open System", "page": "system"}],
+        "text": "A black screen is resting: hold your finger on it for 2 seconds.\n\n"
+        "If the screen ignores touches, open the room website on a phone and press Restart panel. Here it is in Settings → System.\n\n"
+        "If nothing works, ask the room host to unplug the panel for 10 seconds.",
+    },
+    {
+        "section": "help",
+        "title": "Website not working",
+        "icon": "link-off",
+        "caption": "Phone and Wi-Fi",
+        "links": [{"label": "Open About", "page": "about"}],
+        "text": "Your phone must be on the room Wi-Fi; the name and key are in Settings → About.\n\n"
+        "If the website says Offline, the panel may be restarting. Wait a minute, then reload the page.",
     },
     {
         "section": "room",
@@ -68,7 +97,7 @@ DEMO = (
     },
     {
         "section": "room",
-        "title": "Distance & colour sensors",
+        "title": "Sensors",
         "visual": "distance",
         "icon": "sensors",
         "caption": "COMBO, IRMA and Color",
@@ -80,7 +109,7 @@ DEMO = (
     {
         "section": "room",
         "title": "Ceiling map",
-        "icon": "health",
+        "icon": "sensors",
         "caption": "Explore the sensor families",
         "text": "Select a sensor family to see its registered ceiling positions.",
         "map": True,

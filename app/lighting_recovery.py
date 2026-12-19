@@ -206,7 +206,7 @@ class LightingRecovery:
             status = "returning" if self.returning else "writing"
         titles = {"normal": "Lighting ready", "writing": "Changing lighting",
                   "uncertain": "Lighting needs a check", "returning": "Checking lighting connection",
-                  "legacy": "Legacy controls are open"}
+                  "legacy": "Legacy is open"}
         details = {"normal": "Current lighting is preserved.", "writing": "Waiting for lighting to finish saving or changing.",
                    "uncertain": "Press Check connection to read the lights again. Light levels stay as they are.",
                    "returning": "Stopping Sun/Circ and checking current settings. Light levels are kept.",
