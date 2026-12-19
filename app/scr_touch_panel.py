@@ -992,9 +992,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             button.config(text=text, fg=ink, activeforeground=ink, image=self.icon(kind, ink))
 
     def show(self, mode, advanced_page=None):
-        if self.release_target is not None or self.closing or self.power_busy():
-            return
-        if self.legacy_stopping_at is not None:
+        if self.handoff_busy():
             return
         recovery = self.recovery
         if mode == "original":
@@ -1048,8 +1046,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
 
     def update_navigation_buttons(self):
         """Make a pending handoff visible instead of accepting ignored touches."""
-        busy = bool(self.release_target or self.closing or self.power_busy() or self.legacy_stopping_at)
-        state = "disabled" if busy else "normal"
+        state = "disabled" if self.handoff_busy() else "normal"
         for button in getattr(self, "navigation_buttons", []):
             if button is not None and button.winfo_exists() and button.cget("state") != state:
                 button.config(state=state)
@@ -2016,7 +2013,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.emit("idle_timeout_selected", seconds=seconds)
 
     def open_lighting_help(self):
-        if self.release_target or self.closing or self.power_busy() or self.legacy_stopping_at:
+        if self.handoff_busy():
             return
         changed = (self.support_open
                    or self.support_commands_visible or self.support_page != 0 or self.support_step != 0)
@@ -2089,7 +2086,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             )
 
     def start_worker(self, legacy_return=False, check_restart=False):
-        if self.legacy_alive() or self.legacy_stopping_at is not None or self.worker is not None:
+        if self.legacy_active() or self.worker is not None:
             return
         if self.ownership_blocked() and not (legacy_return or check_restart):
             self.lighting_feedback(self.recovery_snapshot().get("detail", "Lighting needs staff attention."))
@@ -2160,7 +2157,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             or not self.worker_ready
         ):
             return False
-        if self.legacy_alive() or self.legacy_stopping_at is not None:
+        if self.legacy_active():
             return False
         light_command = action in ("cct", "channels", "gradient", "programme")
         if (light_command or action == "blind") and self.restart_interlock():
@@ -2208,12 +2205,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         try:
             self.write_helper(item)
         except (IOError, OSError) as error:
-            self.light_state = "failed"
-            if self.recovery is not None:
-                self.command_lost("The controller response was lost. Check the previous operation.")
-            self.cancel_intent()
-            self.status_text.set("Light adapter disconnected: " + str(error))
-            self.pending = None
+            self.fail_worker("Light adapter disconnected: " + str(error),
+                             "The controller response was lost. Check the previous operation.")
             return False
         return True
 
@@ -2230,22 +2223,26 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         if error:
             self.status_text.set("Panel journal unavailable: " + error)
 
-    def fail_worker(self, message):
-        if self.recovery is not None:
-            self.command_lost("Lighting confirmation was lost. Check the previous controller.")
-        self.cancel_intent()
-        self.pending = None
-        self.unsent_request = None
+    def fail_worker(self, message, lost="Lighting confirmation was lost. Check the previous controller."):
+        """The one way a helper failure ends: nothing pending, nothing resent, helper told to stop.
+
+        State changes come first, so a later display error cannot leave a command pending."""
+        self.pending = self.unsent_request = None
         self.light_state = "failed"
         self.worker_ready = False
         self.worker_buffer = ""
-        self.status_text.set(message)
-        self.lighting_feedback(RECONNECTING if self.reconnect_after_exit else "Lighting unavailable. Press Check connection to try again.")
-        if self.worker and not self.worker.stdin.closed:
+        try:
+            self.command_lost(lost)
+        except (RuntimeError, ValueError):
+            pass  # The recovery file keeps its own error; controls stay blocked.
+        if self.worker and self.worker.poll() is None and not self.worker.stdin.closed:
             try:
                 self.worker.stdin.close()
             except (IOError, OSError):
                 pass
+        self.cancel_intent()
+        self.status_text.set(message)
+        self.lighting_feedback(RECONNECTING if self.reconnect_after_exit else "Lighting unavailable. Press Check connection to try again.")
         self.update_light_buttons()
 
     def poll_worker(self):
@@ -2255,21 +2252,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         try:
             self.poll_worker_once()
         except Exception as error:
-            self.light_state = "failed"
-            self.pending = None
-            self.unsent_request = None
-            if self.recovery is not None:
-                try:
-                    self.command_lost("Lighting recovery could not be confirmed. Ask at the CSCMS Suite (CII 7015).")
-                except (RuntimeError, ValueError):
-                    pass
-            self.status_text.set("Lighting stopped responding. No command will be repeated.")
-            worker = self.worker
-            if worker and not worker.stdin.closed:
-                try:
-                    worker.stdin.close()
-                except (IOError, OSError):
-                    pass
+            self.fail_worker("Lighting stopped responding. No command will be repeated.",
+                             "Lighting recovery could not be confirmed. Ask at the CSCMS Suite (CII 7015).")
             self.emit("lighting_recovery_error", detail=str(error)[:240])
         finally:
             if not self.closed:
@@ -2501,17 +2485,14 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                     self.dispatch_intent()
                 self.update_light_buttons()
             if worker.poll() is not None:
-                if self.recovery is not None:
-                    self.command_lost("The lighting helper stopped before ownership or a command was confirmed.")
+                lost = "The lighting helper stopped before ownership or a command was confirmed."
                 if self.pending or self.light_state != "disconnected":
-                    self.cancel_intent()
-                    self.pending = None
-                    self.light_state = "failed"
-                    reconnect = self.reconnect_after_exit
-                    self.status_text.set(RECONNECTING if reconnect else "Lighting helper stopped. Press Check connection to try again.")
-                    self.lighting_feedback(RECONNECTING if reconnect else "Lighting unavailable. Press Check connection to try again.")
+                    self.fail_worker("Lighting helper stopped. Press Check connection to try again.", lost)
+                    if self.reconnect_after_exit:
+                        self.status_text.set(RECONNECTING)
+                else:
+                    self.command_lost(lost)
                 self.worker = None
-                self.unsent_request = None
                 target, self.release_target = self.release_target, None
                 if self.closing:
                     self.finish_close()

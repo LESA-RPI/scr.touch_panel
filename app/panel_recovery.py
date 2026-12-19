@@ -83,6 +83,19 @@ class PanelRecovery:
         # The current write may finish, but no new actuator may start while it is pending.
         return bool(self.restart_interlock() or (recovery and (recovery.error or recovery.pending or recovery.state["status"] != "normal")))
 
+    def legacy_active(self):
+        """Legacy is running or still being closed: Beta must not touch the lights."""
+        return self.legacy_stopping_at is not None or self.legacy_alive()
+
+    def handoff_busy(self):
+        """A controller handoff, close or power action is under way: stay on this page."""
+        return bool(self.release_target or self.closing or self.power_busy()
+                    or self.legacy_stopping_at is not None)
+
+    def light_busy(self):
+        """Anything that must finish before a new light action starts."""
+        return bool(self.pending or self.queued_intent or self.handoff_busy())
+
     def restart_in_progress(self):
         return (self.restart_save_started is not None
                 or getattr(self.room_actions, "running", None) in RESTARTS)
@@ -138,7 +151,9 @@ class PanelRecovery:
         if (result["status"] in ("uncertain", "offline") and not recovery.restart_pending and actions is not None
                 and actions.configured and self.args.live_lights):
             result["detail"] += " If that does not help, press Restart lights."
-        result["can_check"] = bool(result["can_check"] and self.args.live_lights and not self.pending and not self.queued_intent and not self.power_busy() and not self.release_target and not self.closing and (ignore_touch or not self.press_active) and self.mode != "original" and not self.legacy_alive() and self.legacy_stopping_at is None)
+        result["can_check"] = bool(result["can_check"] and self.args.live_lights and not self.light_busy()
+                                  and (ignore_touch or not self.press_active) and self.mode != "original"
+                                  and not self.legacy_active())
         if self.worker and (not self.worker_ready or self.worker.stdin.closed or self.worker.poll() is not None):
             result["can_check"] = False
         return result
@@ -270,11 +285,11 @@ class PanelRecovery:
             return "The room status check is running. Try again when it finishes."
         if self.recovery.error or self.recovery.pending:
             return "Wait for lighting recovery to finish saving or ask at the CSCMS Suite (CII 7015)."
-        if self.mode == "original" or self.legacy_alive() or self.legacy_stopping_at is not None:
+        if self.mode == "original" or self.legacy_active():
             return "Close Legacy first."
         if self.programme in ("Sun", "Circ"):
             return "Press Stop on Sun/Circ first."
-        if self.pending or self.queued_intent or self.release_target or self.closing or self.power_busy():
+        if self.light_busy():
             return "Wait for the current light change to finish."
         if self.light_state == "connecting":
             return "Wait for the lighting connection check to finish."
@@ -400,8 +415,7 @@ class PanelRecovery:
 
     def restore_scene_after_restart(self, restore, revision, deadline):
         if (self.light_state != "ready" or self.ownership_blocked()
-                or self.pending or self.queued_intent or self.release_target or self.closing
-                or self.mode in ("original", "black") or monotonic() > deadline
+                or self.light_busy() or self.mode in ("original", "black") or monotonic() > deadline
                 or self.light_command_revision != revision):
             return
         kind, value = restore
