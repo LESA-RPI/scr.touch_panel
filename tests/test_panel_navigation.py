@@ -449,6 +449,32 @@ def test_lights_page_retains_uncertainty_and_disables_actuators_without_reconnec
     assert view.request_seq == 23 and not worker.stdin.getvalue()
 
 
+@pytest.mark.parametrize("tab, action", [("white", "cct"), ("channels", "channels")])
+def test_cached_lights_page_sliders_rebind_after_navigation(view, tab, action):
+    shared_worker(view)
+    view.lighting_tab = tab
+    view.open_advanced("lighting")
+    view.root.update()
+    lights = view.body
+    sliders = [control for control in view.light_buttons if isinstance(control, panel.TouchSlider)]
+    assert sliders
+    calls = []
+    view.cct_apply = lambda: calls.append("cct")
+    view.channels_apply = lambda: calls.append("channels")
+    for unused in range(4):
+        view.open_home()
+        view.open_advanced("lighting")
+        view.root.update()
+        assert view.body is lights
+        for slider in sliders:
+            assert slider.cget("state") == "normal"
+            slider.on_start()
+            slider.command(str(slider.variable.get()))
+            slider.on_end()
+        assert view.slider_drag is None
+    assert calls and set(calls) == {action}
+
+
 def test_touched_button_drops_hover_colours_after_release(view):
     # X11 leaves the touch pointer on the button; it must not keep its hover look.
     def buttons(widget):

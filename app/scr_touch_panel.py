@@ -2374,9 +2374,11 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                     or response.get("request_id") != self.pending["request_id"]
                 ):
                     continue
-                expected = dict(acquire="ready", return_legacy="ready", check="checked",
-                                release="released").get(self.pending["action"], "completed")
-                if response.get("version") != 1 or response.get("state") not in (expected, "failed"):
+                expected = dict(acquire="ready", return_legacy="ready", check="checked", release="released",
+                                cct="completed", channels="completed", gradient="completed",
+                                programme="completed", blind="completed").get(self.pending["action"])
+                if (expected is None or response.get("version") != 1
+                        or response.get("state") not in (expected, "failed")):
                     self.fail_worker("Invalid lighting reply.")
                     continue
                 completed_request, self.pending = self.pending, None
