@@ -1,8 +1,6 @@
 """Short display-only room guides. No command execution or hardware access."""
 
 from help_reference import commands as reference_commands
-import json
-from pathlib import Path
 
 GUIDE_SECTIONS = (("How to", "use"), ("Something wrong?", "help"), ("Room tour", "room"))
 
@@ -158,8 +156,6 @@ DEMO = (
     },
 )
 
-# A small reference snapshot; Project-X remains the owner of geometry and capture.
-CEILING_MAP = json.loads(Path(__file__).with_name("ceiling_map.json").read_text(encoding="utf-8"))
 
 SUPPORT = (
     (

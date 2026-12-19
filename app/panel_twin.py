@@ -19,6 +19,7 @@ LAYER_COLOURS = {"combo": "#f08a3c", "irma": "#b779e0", "colour": "#39c0b0", "ki
 H = TWIN["room"]["height"]
 PLANE = 1.1   # seated head height (m): where the sensors need to see people
 STEP = 0.2    # cell of the coverage map (m)
+SHADES = (0, 0.16, 0.42, 0.80)  # how strongly 0, 1, 2 and 3+ sensors shade a cell (panel and website)
 # Half-width of each ceiling sensor's view at the plane (m), from its field of view.
 REACH = {"combo": ((H - PLANE) * math.tan(math.radians(24.3)),) * 2,   # 65° diagonal, square 8 × 8
          "irma": ((H - PLANE) * math.tan(math.radians(26)), (H - PLANE) * math.tan(math.radians(20)))}  # 52° × 40°
@@ -53,6 +54,29 @@ def sees(kinect, x, y, z):
         size = math.sqrt(sum(c * c for c in axis))
         ok &= abs(sum(a * b for a, b in zip(d, axis)) / size) <= ahead * size
     return ok
+
+
+def kinect_footprint(kinect):
+    """Where a Kinect's four view edges meet the head-height plane, kept inside the room."""
+    (x, y, z), L, W = kinect["at"], TWIN["room"]["length"], TWIN["room"]["width"]
+    corners = []
+    for rx, ry, rz in kinect_rays(kinect):
+        reach = (z - PLANE) / -rz if rz < 0 else 6
+        corners.append((min(L, max(0, x + rx * reach)), min(W, max(0, y + ry * reach)), PLANE))
+    return corners
+
+
+def web_twin():
+    """The same room, coverage and Kinect views for the website's tour."""
+    return {key: TWIN[key] for key in ("room", "fixtures", "tiles", "furniture", "air", "vents", "combo", "irma", "colour")} | {
+        "plane": PLANE, "step": STEP, "shades": SHADES, "colours": LAYER_COLOURS,
+        "kinects": [{"at": k["at"], "corners": [[round(c, 3) for c in corner] for corner in kinect_footprint(k)]}
+                    for k in TWIN["kinects"]],
+        # One string per row of the plane, one digit per cell: sensors seeing it (0-3, 3 meaning 3+).
+        "coverage": {focus: ["".join(str(min(3, coverage(focus).get((i, j), 0))) for i in range(int(TWIN["room"]["length"] / STEP)))
+                             for j in range(int(TWIN["room"]["width"] / STEP))]
+                     for focus in ("combo", "irma", "kinects")},
+    }
 
 
 @functools.lru_cache(maxsize=None)
@@ -187,7 +211,7 @@ class PanelTwin:
                          outline=edge if whiteboard else "#7fb2e0")
             # Coverage: floor shaded by how many sensors see it (overlap gets stronger).
             colour = LAYER_COLOURS.get(focus)
-            shades = {n: blend(floor, colour, t) for n, t in ((1, 0.16), (2, 0.42), (3, 0.80))} if colour else {}
+            shades = {n: blend(floor, colour, SHADES[n]) for n in (1, 2, 3)} if colour else {}
             for (i, j), n in cells.items():
                 x, y = i * STEP, j * STEP
                 poly([(x, y, PLANE), (x + STEP, y, PLANE), (x + STEP, y + STEP, PLANE), (x, y + STEP, PLANE)],
@@ -236,10 +260,7 @@ class PanelTwin:
                 # Each camera's view: four edges down to the head-height plane, and its outline there.
                 for k in TWIN["kinects"]:
                     x, y, z = k["at"]
-                    corners = []
-                    for rx, ry, rz in kinect_rays(k):
-                        reach = (z - PLANE) / -rz if rz < 0 else 6
-                        corners.append((min(L, max(0, x + rx * reach)), min(W, max(0, y + ry * reach)), PLANE))
+                    corners = kinect_footprint(k)
                     for corner in corners:
                         canvas.create_line(*p(x, y, z), *p(*corner), fill=blend(self.bg, colour, 0.3))
                     poly(corners, fill="", outline=colour, width=2)

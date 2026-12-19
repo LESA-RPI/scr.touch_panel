@@ -224,67 +224,74 @@ export function lights(tab) {
 const topics = () => content().guide || [];
 const STEP_ROUTES = { home: ['#home', 'Go to Home'], lights: ['#lights/white', 'Go to Lights'], system: ['#settings/system', 'Open System'], screen: ['#settings/screen', 'Open Screen'], about: ['#settings/about', 'Open About'], check: ['#settings/system', 'Open System'], 'restart-lights': ['#settings/system', 'Open System'], 'restart-services': ['#settings/system', 'Open System'], 'power-cycle-lights': ['#settings/system', 'Open System'] };
 const PAGE_ROUTES = { lighting: '#lights/white', home: '#home', screen: '#settings/screen', system: '#settings/system', clock: '#settings/weather', about: '#settings/about' };
-function ceilingMap(family) {
-  const map = content().ceiling_map;
-  if (!map) return '';
-  const fam = map.families.find((f) => f.id === family) || map.families[0];
-  const C = 100, cols = map.grid.columns, rows = map.grid.rows, W = cols * C, H = rows * C;
-  const X = (cell, u) => (cell[0] - 1 + u) * C, Y = (cell, v) => (rows - (cell[1] - 1) - v) * C;
-  let grid = '', fx = '', dots = '';
-  for (let r = 0; r <= rows; r++) grid += `<line x1="0" y1="${r * C}" x2="${W}" y2="${r * C}"/>`;
-  for (let c = 0; c <= cols; c++) grid += `<line x1="${c * C}" y1="0" x2="${c * C}" y2="${H}"/>`;
-  for (const f of map.fixtures || []) for (const p of f.positions) {
-    const x = X(p.cell, p.u), y = Y(p.cell, p.v);
-    if (f.kind === 'troffer') fx += `<rect class="fx-troffer" x="${x - 34}" y="${y - 34}" width="68" height="68" rx="4"/>`;
-    else if (f.kind === 'hvac') fx += `<g class="fx-line"><rect x="${x - 22}" y="${y - 22}" width="44" height="44"/><line x1="${x - 14}" y1="${y - 8}" x2="${x + 14}" y2="${y - 8}"/><line x1="${x - 14}" y1="${y + 8}" x2="${x + 14}" y2="${y + 8}"/></g>`;
-    else fx += `<g class="fx-line"><line x1="${x - 9}" y1="${y - 9}" x2="${x + 9}" y2="${y + 9}"/><line x1="${x - 9}" y1="${y + 9}" x2="${x + 9}" y2="${y - 9}"/></g>`;
+// The room tour's picture: the same light schematic as the panel, as SVG.
+// Long side left to right, depth up and to the right; sensor stops shade a plane at
+// seated head height by how many sensors see it (1, 2, 3+).
+function twin(focus) {
+  const T = content().twin;
+  if (!T) return '';
+  const SHADE = T.shades;
+  const { length: L, width: W, height: H, table, door } = T.room, S = 100, DX = 0.5, DY = 0.42, DZ = 0.72;
+  const p = (x, y, z = 0) => [S * (x + y * DX), -S * (y * DY + z * DZ)];
+  const pts = (list) => list.map((q) => p(...q).map((v) => v.toFixed(1)).join(',')).join(' ');
+  const poly = (list, cls, extra = '') => `<polygon class="${cls}" points="${pts(list)}" ${extra}/>`;
+  const label = (x, y, z, t, cls = '', anchor = 'middle') => { const [u, v] = p(x, y, z); return `<text class="${cls}" x="${u.toFixed(0)}" y="${v.toFixed(0)}" text-anchor="${anchor}">${esc(t)}</text>`; };
+  const colour = T.colours[focus] || '';
+  const live = S().twin || {}, colours = live.lights || [];
+  let out = poly([[0, 0], [L, 0], [L, W], [0, W]], 'floor') + poly([[0, W, 0], [L, W, 0], [L, W, H], [0, W, H]], 'wall')
+    + poly([[0, 0, 0], [0, W, 0], [0, W, H], [0, 0, H]], 'wall') + poly([[0, 0, H], [L, 0, H], [L, W, H], [0, W, H]], 'ghost');
+  for (const f of T.furniture) {
+    const [[x0, x1], [y0, y1], [z0, z1]] = f.box, cls = f.kind === 'whiteboard' ? 'board' : 'window';
+    out += x1 - x0 < 0.2 ? poly([[x0 < 1 ? 0 : L, y0, z0], [x0 < 1 ? 0 : L, y1, z0], [x0 < 1 ? 0 : L, y1, z1], [x0 < 1 ? 0 : L, y0, z1]], cls)
+      : poly([[x0, W, z0], [x1, W, z0], [x1, W, z1], [x0, W, z1]], cls);
   }
-  const dark = document.documentElement.dataset.theme === 'dark';
-  fam.positions.forEach((p, i) => {
-    const x = X(p.cell, p.u), y = Y(p.cell, p.v), sel = mapMarker === `${fam.id}:${i}`;
-    dots += `<circle class="hit" cx="${x}" cy="${y}" r="48" data-marker="${fam.id}:${i}"/><circle class="${sel ? 'sel' : ''}" cx="${x}" cy="${y}" r="${sel ? 20 : 13}" fill="${fam.colours[dark ? 'dark' : 'light']}" data-marker="${fam.id}:${i}"/>`;
+  const [x0, x1] = table.x, [y0, y1] = table.y, top = table.top;
+  for (const [x, y] of [[x0 + .15, y0 + .1], [x1 - .15, y0 + .1], [x1 - .15, y1 - .1]]) out += `<polyline class="leg" points="${pts([[x, y, 0], [x, y, top]])}"/>`;
+  const seen = ['combo', 'irma', 'kinects', 'colour'].includes(focus);
+  out += poly([[x0, y0, top], [x1, y0, top], [x1, y1, top], [x0, y1, top]], seen ? 'table outline' : 'table');
+  if (focus === 'colour') for (const [x, y] of T.colour) { const [u, v] = p(x, y); out += `<ellipse cx="${u.toFixed(0)}" cy="${v.toFixed(0)}" rx="${S * .7}" ry="${S * .3}" fill="url(#glow)"/>`; }
+  (T.coverage[focus] || []).forEach((row, j) => [...row].forEach((digit, i) => {
+    const n = Number(digit), x = i * T.step, y = j * T.step, z = T.plane, d = T.step;
+    if (n) out += poly([[x, y, z], [x + d, y, z], [x + d, y + d, z], [x, y + d, z]], 'cell', `fill="${colour}" fill-opacity="${SHADE[n]}"`);
+  }));
+  if (seen) out += poly([[x0, y0, top], [x1, y0, top], [x1, y1, top], [x0, y1, top]], 'table outline');
+  out += `<polyline class="door" points="${pts([[door[0], 0], [door[1], 0]])}"/>`;
+  const g = T.tiles;
+  for (let i = 0; i <= g.columns; i++) out += `<polyline class="tile" points="${pts([[g.x + i * g.width, g.y, H], [g.x + i * g.width, g.y + g.rows * g.depth, H]])}"/>`;
+  for (let j = 0; j <= g.rows; j++) out += `<polyline class="tile" points="${pts([[g.x, g.y + j * g.depth, H], [g.x + g.columns * g.width, g.y + j * g.depth, H]])}"/>`;
+  const hw = g.width / 2 - .02, hd = g.depth / 2 - .02, dim = focus && focus !== 'lights';
+  T.fixtures.forEach(([x, y], i) => {
+    const fill = colours[i] || 'var(--control)';  // the panel's own live colour for this light; off when missing
+    out += poly([[x - hw, y - hd, H], [x + hw, y - hd, H], [x + hw, y + hd, H], [x - hw, y + hd, H]], 'light', `fill="${fill}" ${dim ? 'fill-opacity=".35"' : ''}`);
   });
-  const portrait = matchMedia('(max-width: 760px)').matches;
-  let labels = '', body, box;
-  if (portrait) {
-    const Lm = 64, T = 46;
-    for (let r = 1; r <= cols; r++) labels += `<text x="${Lm - 12}" y="${T + (r - 0.5) * C + 10}" text-anchor="end">R${r}</text>`;
-    for (let c = 1; c <= rows; c++) labels += `<text x="${Lm + (c - 0.5) * C}" y="${T - 14}" text-anchor="middle">C${c}</text>`;
-    body = `<g transform="translate(${Lm + H},${T}) rotate(90)"><g class="grid">${grid}</g>${fx}${dots}</g>`;
-    box = `0 0 ${Lm + H + 6} ${T + W + 6}`;
-  } else {
-    const Lm = 56;
-    for (let c = 1; c <= cols; c++) labels += `<text x="${Lm + (c - 0.5) * C}" y="${H + 38}" text-anchor="middle">R${c}</text>`;
-    for (let r = 1; r <= rows; r++) labels += `<text x="${Lm - 12}" y="${(rows - r + 0.5) * C + 10}" text-anchor="end">C${r}</text>`;
-    body = `<g transform="translate(${Lm},0)"><g class="grid">${grid}</g>${fx}${dots}</g>`;
-    box = `0 -6 ${Lm + W + 6} ${H + 56}`;
+  for (const key of ['combo', 'irma', 'colour']) if (focus === key) for (const [x, y] of T[key]) { const [u, v] = p(x, y, H); out += `<circle cx="${u.toFixed(0)}" cy="${v.toFixed(0)}" r="5" fill="${colour}"/>`; }
+  if (focus === 'kinects') for (const k of T.kinects) {
+    for (const c of k.corners) out += `<polyline class="ray" stroke="${colour}" points="${pts([k.at, c])}"/>`;
+    out += poly(k.corners, 'view', `stroke="${colour}"`);
+    const [u, v] = p(...k.at); out += `<rect x="${u - 10}" y="${v - 6}" width="20" height="12" fill="${colour}" class="device"/>`;
   }
-  let info = `<b>${esc(fam.label)}</b> · ${fam.positions.length} ceiling positions. ${esc(fam.description)}`;
-  if (mapMarker?.startsWith(fam.id + ':')) {
-    const p = fam.positions[Number(mapMarker.split(':')[1])];
-    info = `<b>${esc(fam.label)} · R${p.cell[0]} C${p.cell[1]}</b> · reference ${esc(p.reference_id)}. ${esc(fam.description)}`;
+  if (focus === 'air') {
+    for (const [x, y] of T.vents) out += poly([[x - .25, y - .25, H], [x + .25, y - .25, H], [x + .25, y + .25, H], [x - .25, y + .25, H]], 'vent');
+    for (const q of T.air) { const [u, v] = p(...q); out += `<rect x="${u - 10}" y="${v - 10}" width="20" height="20" fill="${colour}" class="device"/>`; }
   }
-  return `<nav class="seg" aria-label="Sensor family">${map.families.map((f) => `<button data-family="${f.id}" ${f.id === fam.id ? 'aria-current="page"' : ''}><span class="swatch" data-bg="${f.colours[dark ? 'dark' : 'light']}"></span>${esc(f.label)}</button>`).join('')}</nav>
-    <svg class="map" viewBox="${box}" role="img" aria-label="Ceiling sensor map">${body}<g class="labels">${labels}</g></svg>
-    <p>${info}</p>
-    <p class="muted small">${portrait ? 'The door is on the left and the windows are at the bottom.' : 'The door is at the bottom and the windows are on the right.'} Sensor positions come from the room's reference layout. Faint squares mark ceiling lights, striped squares mark air vents, and crosses mark sprinklers.</p>`;
-}
-let mapMarker = null;
-let mapFamily = 'combo';
-export function setMap(family, marker) {
-  if (family !== undefined) mapFamily = family;
-  mapMarker = marker ?? null;
+  out += label(door[0] + .4, -.35, 0, 'Door', 'ink') + label(0, W / 2, -.3, 'Whiteboard', 'ink') + label(L, W / 2, -.3, 'Windows', 'ink');
+  const [, ty] = p(0, 0, -0.7), [, top_] = p(0, W, H + .3), [, rx] = [0, p(L, W)[0]];
+  const swatch = (fill, opacity = 1) => `<svg class="swatch-svg" viewBox="0 0 14 14" aria-hidden="true"><rect width="14" height="14" rx="3" fill="${fill}" fill-opacity="${opacity}"/></svg>`;
+  const legend = T.coverage[focus] ? `<p class="legend small">At seated head height, seen by ${[1, 2, 3].map((n) => `${swatch(colour, SHADE[n])}${n}${n === 3 ? '+' : ''}`).join(' ')} sensors</p>`
+    : focus === 'air' ? `<p class="legend small">${swatch(colour)} Wall monitor: CO₂, temperature, humidity · ${swatch('var(--muted)')} Ceiling air vent</p>`
+    : !focus ? `<p class="legend small muted">10 lights · 40 combo · 18 IRMA · ${T.colour.length} colour · 4 Kinect · 6 air monitors</p>` : '';
+  const status = live.live ? `<p class="legend small"><span class="dot good"></span>Live · ${esc(live.live)}</p>` : '';
+  return `<figure class="twin">${status}<svg viewBox="-20 ${top_.toFixed(0)} ${(rx + 40).toFixed(0)} ${(ty - top_).toFixed(0)}" role="img" aria-label="The room in 3D">
+    <defs><radialGradient id="glow"><stop offset="0" stop-color="${T.colours.colour}" stop-opacity=".8"/><stop offset="1" stop-color="${T.colours.colour}" stop-opacity="0"/></radialGradient></defs>${out}</svg>${legend}</figure>`;
 }
 function topicBody(index) {
   const t = topics()[index];
   if (!t) return '<p class="muted">Topic not found.</p>';
-  const family = { combo: 'combo', irma: 'irma', colour: 'color' }[t.twin];
-  if (family) setMap(family);
   if (t.steps) return `<ol class="steps">${t.steps.map(([text, action]) => `<li><span>${esc(text)}</span>${STEP_ROUTES[action] ? `<a class="btn" href="${STEP_ROUTES[action][0]}">${STEP_ROUTES[action][1]}</a>` : ''}</li>`).join('')}</ol>`;
   const paragraphs = String(t.text || '').split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join('');
   let visual = '';
-  if (family) visual = ceilingMap(mapFamily);
-  if (t.actions) visual = `<div class="chanbar">${(content().channels || []).map((ch) => `<div><i data-bg="${ch.colour}"></i>${esc(ch.label)}</div>`).join('')}</div>
+  if (t.section === 'room') visual = twin(t.twin);
+  if (t.actions) visual += `<div class="chanbar">${(content().channels || []).map((ch) => `<div><i data-bg="${ch.colour}"></i>${esc(ch.label)}</div>`).join('')}</div>
     <p class="muted small">These buttons change the room lights.</p>
     <div class="row wrap"><button class="btn" ${disabled(canLight())} data-cmd="on" data-label="Lights on">Try it: Lights on</button>${L().capabilities?.gradient ? `<button class="btn" ${disabled(canLight())} data-cmd="gradient" data-label="Gradient">Try it: Gradient</button>` : ''}</div>
 `;

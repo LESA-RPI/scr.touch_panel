@@ -35,6 +35,9 @@ def snapshot(panel):
         "busy": busy,
         "can_control": lighting,
         "lighting_recovery": getattr(panel, "recovery_snapshot", lambda: {})(),
+        # The room tour's live picture: the same colours and status line the panel draws.
+        "twin": {"lights": getattr(panel, "twin_colours", lambda: [])(),
+                 "live": getattr(panel, "twin_live", lambda: "")()},
         "can_programme": getattr(panel, "programme_available", lambda: False)(),
         "lights": {
             "capabilities": getattr(panel, "light_capabilities", {}),

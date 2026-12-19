@@ -67,7 +67,7 @@ function nav() {
 
 // ---------- Input ----------
 document.addEventListener('click', async (event) => {
-  const el = event.target.closest('[data-cmd],[data-sheet],[data-pick],[data-pref],[data-step],[data-chanstep],[data-family],[data-marker],[data-copy],[data-dismiss],[data-close]');
+  const el = event.target.closest('[data-cmd],[data-sheet],[data-pick],[data-pref],[data-step],[data-chanstep],[data-copy],[data-dismiss],[data-close]');
   if (!el || el.disabled) return;
   const d = el.dataset;
   if ('close' in d) sheetName = null;
@@ -80,8 +80,7 @@ document.addEventListener('click', async (event) => {
   else if (d.pref) {
     sheetName = null;
     await send(d.pref, { value: JSON.parse(d.value) }, d.label);
-  } else if (d.family) pages.setMap(d.family, null);
-  else if (d.marker) pages.setMap(undefined, d.marker);
+  }
   else if (d.copy !== undefined) {
     try {
       await navigator.clipboard.writeText(d.copy);

@@ -3,7 +3,8 @@
 import argparse
 import json
 from pathlib import Path
-from panel_guides import DEMO, SUPPORT, GUIDE_SECTIONS, CEILING_MAP
+from panel_guides import DEMO, SUPPORT, GUIDE_SECTIONS
+from panel_twin import web_twin
 from design_tokens import THEMES, WEATHER_ACCENTS, css
 from help_reference import reference
 from command_reference import command_tokens
@@ -90,7 +91,7 @@ def content():
         "channels": [{"label": name, "colour": colour} for name, colour in zip(CHANNELS, CHANNEL_COLOURS)],
         "guide": list(DEMO),
         "guide_sections": GUIDE_SECTIONS,
-        "ceiling_map": CEILING_MAP,
+        "twin": web_twin(),
         "help": [
             {
                 "title": title,
