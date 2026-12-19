@@ -124,12 +124,31 @@ def pictures(Panel, folder):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
             os.makedirs(folder, exist_ok=True)
-            pages = [("home", self.open_home), ("lights", self.open_lighting),
-                     ("help", self.open_guide), ("tour", self.open_tour),
-                     ("settings", self.open_settings), ("system", lambda: self.open_advanced("system"))]
+            from panel_guides import DEMO
+            stop = next(i for i, t in enumerate(DEMO) if t.get("chip") == "Combo")
+            topic = next(i for i, t in enumerate(DEMO) if t.get("steps"))
+            pages = [("home", self.open_home), ("lights", self.open_lighting)]
+            pages += [("lights-" + tab, lambda tab=tab: self.choose_lighting_tab(tab))
+                      for tab in ("white", "scenes", "programmes", "channels")]
+            pages += [("help", self.open_guide), ("help-topic", lambda: self.choose_guide(topic)),
+                      ("tour", self.open_tour), ("tour-combo", lambda: self.choose_guide(stop)),
+                      ("settings", self.open_settings)]
+            pages += [("settings-" + page, lambda page=page: self.open_advanced(page))
+                      for page in ("screen", "appearance", "clock", "about")]
+            pages += [("system", lambda: self.open_advanced("system")),
+                      ("system-topic", lambda: self.choose_support(0)),
+                      ("system-back", self.close_support),
+                      ("clock", lambda: self.show("visitor")), ("home-again", self.open_home),
+                      ("confirm", lambda: self.restart_lights_pressed("restart-lights")),
+                      ("confirm-cancelled", self.cancel_dialogs)]
             # Real commands through the real helper first: off, then on, each confirmed by readback.
             steps = [(lambda: self.preset("Off"), "off"), (self.lights_on, "on")]
             self.root.after(8000, lambda: self.command(steps, pages))
+
+        def cancel_dialogs(self):
+            for window in self.root.winfo_children():
+                if hasattr(window, "_buttons"):
+                    window._buttons[0].invoke()  # Cancel
 
         def command(self, steps, pages):
             if not steps:
