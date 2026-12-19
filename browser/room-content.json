@@ -1935,12 +1935,21 @@
     },
     {
       "section": "room",
-      "title": "Sensors in the ceiling",
-      "chip": "Sensors",
+      "title": "Combo sensors",
+      "chip": "Combo",
       "icon": "sensors",
-      "caption": "Where people are, without cameras",
-      "twin": "ceiling",
-      "text": "Two kinds of ceiling sensors measure distance with invisible light: combo boards and sharper depth sensors. Their views overlap, so every seat is seen more than once. They sense shapes, never faces."
+      "caption": "Distance and colour from the ceiling",
+      "twin": "combo",
+      "text": "Forty small boards in the ceiling time pulses of invisible light to measure distance across an 8 × 8 grid, and read the light's colour. Their views overlap, so each seat is seen several times. Shapes, never faces."
+    },
+    {
+      "section": "room",
+      "title": "IRMA depth sensors",
+      "chip": "IRMA",
+      "icon": "sensors",
+      "caption": "A sharper depth view",
+      "twin": "irma",
+      "text": "Eighteen IRMA depth sensors give a finer, wider view of where people sit and stand. Together with the combo boards they let researchers compare cheap and better sensors in the same room."
     },
     {
       "section": "room",
@@ -1949,16 +1958,16 @@
       "icon": "scenes",
       "caption": "One colour sensor per ceiling tile",
       "twin": "colour",
-      "text": "Colour sensors above almost every ceiling tile follow the room's light through the day, showing how daylight, the lights and people change it."
+      "text": "A colour sensor above almost every ceiling tile follows the room's light through the day. Since 2015 they have shown how daylight and the lights mix, and helped cut lighting energy by about half."
     },
     {
       "section": "room",
-      "title": "Cameras as teachers",
-      "chip": "Cameras",
+      "title": "Kinect cameras as teachers",
+      "chip": "Kinect",
       "icon": "screen",
       "caption": "Depth cameras in the corners",
       "twin": "kinects",
-      "text": "Four depth cameras high in the corners cover the room from different angles. They act as teachers for the simpler ceiling sensors."
+      "text": "Four Azure Kinect depth cameras high in the corners see the room from different angles. They track people precisely, as teachers for the simpler ceiling sensors."
     },
     {
       "section": "room",
@@ -1967,7 +1976,7 @@
       "icon": "health",
       "caption": "CO₂, temperature, humidity",
       "twin": "air",
-      "text": "Monitors around the walls read CO₂, temperature and humidity. Motion sensors, door sensors and the power supply complete the picture."
+      "text": "Six wall monitors, beside the whiteboard, by the door, the coat hooks and the window, read CO₂, temperature and humidity. Motion sensors, door sensors and the power supply complete the picture."
     },
     {
       "section": "room",

@@ -15,7 +15,7 @@ import tkinter as tk
 from panel_common import CHANNEL_COLOURS
 
 TWIN = json.loads(Path(__file__).with_name("room_twin.json").read_text(encoding="utf-8"))
-LAYER_COLOURS = {"ceiling": "#f08a3c", "colour": "#39c0b0", "kinects": "#5aa2ea", "air": "#8fd14f"}
+LAYER_COLOURS = {"combo": "#f08a3c", "irma": "#b779e0", "colour": "#39c0b0", "kinects": "#5aa2ea", "air": "#8fd14f"}
 H = TWIN["room"]["height"]
 # Half-width of each ceiling sensor's view on the floor (m), from its field of view.
 REACH = {"combo": (H * math.tan(math.radians(24.3)),) * 2,          # 65° diagonal, square 8 × 8
@@ -29,7 +29,7 @@ def coverage(focus):
     """How many sensors of the stop's kind see each floor cell."""
     L, W = TWIN["room"]["length"], TWIN["room"]["width"]
     cells = {}
-    layers = {"ceiling": ("combo", "irma"), "colour": ("colour",)}.get(focus, ())
+    layers = (focus,) if focus in ("combo", "irma") else ()
     for i in range(int(L / STEP)):
         for j in range(int(W / STEP)):
             x, y = (i + .5) * STEP, (j + .5) * STEP
@@ -150,7 +150,8 @@ class PanelTwin:
                 canvas.create_line(*p(x, y), *p(x, y, H), fill=edge, dash=(2, 4))
             for item in TWIN["furniture"]:
                 (x0, x1), (y0, y1), (z0, z1) = item["box"]
-                fill = blend(wall, self.ink, 0.40) if item["kind"] == "whiteboard" else blend(wall, "#7fb2e0", 0.35)
+                whiteboard = item["kind"] == "whiteboard"
+                fill = blend(wall, self.ink, 0.30) if whiteboard else blend(wall, "#7fb2e0", 0.15)
                 if x1 - x0 < .2:
                     x = 0 if x0 < 1 else L
                     poly([(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)], fill=fill, outline=edge)
@@ -164,14 +165,22 @@ class PanelTwin:
             for (i, j), n in cells.items():
                 x, y = i * STEP, j * STEP
                 poly([(x, y), (x + STEP, y), (x + STEP, y + STEP), (x, y + STEP)], outline="", fill=shades[min(n, 3)])
-            # The meeting table: a light top on legs.
+            # Colour sensors see a soft, narrow patch of light: shown as glows, not hard edges.
+            if focus == "colour":
+                for x, y in TWIN["colour"]:
+                    for r, t in ((0.7, 0.12), (0.45, 0.25), (0.22, 0.45)):
+                        canvas.create_oval(*p(x - r, y - r), *p(x + r, y + r), outline="",
+                                           fill=blend(floor, colour, t))
+            # The meeting table: a light top on legs; an outline over coverage so the map reads through.
             t = room["table"]
             (x0, x1), (y0, y1), top = t["x"], t["y"], t["top"]
             legs = blend(self.bg, self.ink, 0.35)
             for x, y in ((x0 + .15, y0 + .1), (x1 - .15, y0 + .1), (x1 - .15, y1 - .1)):
                 canvas.create_line(*p(x, y), *p(x, y, top), fill=legs, width=2)
             tabletop = blend(self.bg, self.ink, 0.22 if cells else 0.28)
-            poly([(x0, y0, top), (x1, y0, top), (x1, y1, top), (x0, y1, top)], fill=tabletop, outline=legs)
+            seen = bool(cells) or focus == "colour"
+            poly([(x0, y0, top), (x1, y0, top), (x1, y1, top), (x0, y1, top)],
+                 fill="" if seen else tabletop, outline=self.ink if seen else legs, width=2 if seen else 1)
             text((x0 + x1) / 2, (y0 + y1) / 2, top, "Meeting table", self.ink, 12)
             d0, d1 = room["door"]
             canvas.create_line(*p(d0, 0), *p(d1, 0), fill=self.ink, width=3)
@@ -191,8 +200,7 @@ class PanelTwin:
                 poly([(x - hw, y - hd, H), (x + hw, y - hd, H), (x + hw, y + hd, H), (x - hw, y + hd, H)],
                      fill=blend(self.bg, fill, 0.35) if dim else fill, outline=edge)
             # The stop's own sensors, where they really are.
-            layers = {"ceiling": ("combo", "irma"), "colour": ("colour",)}.get(focus, ())
-            for layer in layers:
+            for layer in (focus,) if focus in ("combo", "irma", "colour") else ():
                 for x, y in TWIN[layer]:
                     cx, cy = p(x, y, H)
                     canvas.create_oval(cx - 3, cy - 2, cx + 3, cy + 2, fill=colour, outline="")
