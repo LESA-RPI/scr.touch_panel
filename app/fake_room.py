@@ -20,7 +20,7 @@ from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scr_touch_panel_lights as adapter  # noqa: E402
 
-MASTER = "http://fake-room:11311"
+MASTER = adapter.FAKE_MASTER
 
 
 class FakeRoom:
@@ -91,6 +91,8 @@ def main(argv=None):
     if not sys.platform.startswith("linux"):
         parser.error("The fake room needs Linux (CI, WSL or a Linux desktop).")
     os.environ.update(SCR_FAKE_ROOM="1", SCR_FAKE_SILENT=str(options.silent), ROS_MASTER_URI=MASTER)
+    for name in ("SCR_STATUS_URL", "SCR_ROOM_ACTION_HOST", "SCR_ROOM_ACTION_KEY"):
+        os.environ.pop(name, None)  # nothing from a real deployment reaches the pretend room
     work = tempfile.mkdtemp(prefix="scr-fake-room-")
     key = os.path.join(work, "key")
     open(key, "w").close()
@@ -101,13 +103,17 @@ def main(argv=None):
     panel.RoomActions = lambda host, key_path: real(host, key_path, popen=room_computer)
     if options.pictures:
         panel.Panel = pictures(panel.Panel, options.pictures)
-    return panel.main([
+    code = panel.main([
         "--keep-switcher", "--start-mode", "room", "--live-lights", "--windowed",
         "--theme", options.theme, "--expected-master", MASTER, "--adapter-python", sys.executable,
         "--journal", os.path.join(work, "journal.jsonl"), "--preferences", os.path.join(work, "prefs.json"),
         "--lighting-state", os.path.join(work, "lighting.json"),
         "--room-action-host", "fake@room", "--room-action-key", key,
     ])
+    return code or (1 if options.pictures and not READY else 0)
+
+
+READY = []  # set when the pictures run saw the lights confirmed
 
 
 def pictures(Panel, folder):
@@ -121,11 +127,29 @@ def pictures(Panel, folder):
             pages = [("home", self.open_home), ("lights", self.open_lighting),
                      ("help", self.open_guide), ("tour", self.open_tour),
                      ("settings", self.open_settings), ("system", lambda: self.open_advanced("system"))]
-            self.root.after(8000, lambda: self.visit(pages))
+            # Real commands through the real helper first: off, then on, each confirmed by readback.
+            steps = [(lambda: self.preset("Off"), "off"), (self.lights_on, "on")]
+            self.root.after(8000, lambda: self.command(steps, pages))
+
+        def command(self, steps, pages):
+            if not steps:
+                return self.visit(pages)
+            (send, power), rest = steps[0], steps[1:]
+            send()
+
+            def confirmed():
+                if self.confirmed_power != power or self.light_state != "ready":
+                    print(json.dumps({"command": power, "confirmed": self.confirmed_power,
+                                      "light_state": self.light_state}), flush=True)
+                    return self.close("pictures")  # READY stays empty: the check fails
+                self.command(rest, pages)
+            self.root.after(4000, confirmed)
 
         def visit(self, pages):
             if not pages:
                 print(json.dumps({"pictures": folder, "light_state": self.light_state}), flush=True)
+                if self.light_state == "ready":
+                    READY.append(True)
                 self.close("pictures")
                 return
             (name, show), rest = pages[0], pages[1:]

@@ -41,8 +41,7 @@ class PanelRecovery:
 
     def init_recovery(self):
         path = getattr(self.args, "lighting_state", None)
-        room_actions = self.room_actions
-        if self.args.live_lights and (self.keep_switcher or (room_actions and room_actions.configured)) and not path:
+        if self.args.live_lights and not path:  # any connected launch: uncertainty must survive a restart
             socket = getattr(self.args, "control_socket", None)
             path = (socket + ".lighting.json") if socket else str(Path.home() / ".cache/scr-panel/lighting-ownership.json")
         self.recovery = LightingRecovery(path, background=True)
@@ -109,6 +108,8 @@ class PanelRecovery:
         return None
 
     def legacy_entry_blocker(self):
+        if os.environ.get("SCR_FAKE_ROOM") == "1":
+            return "Legacy talks to the real room, so it is not available in the pretend room."
         restart = self.restart_interlock()
         if restart:
             return restart

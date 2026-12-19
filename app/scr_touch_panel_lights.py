@@ -535,14 +535,17 @@ class Lights(object):
         }
 
 
-def fake_room():
-    """app/fake_room.py sets this: a pretend room for development, never the real one."""
-    return os.environ.get("SCR_FAKE_ROOM") == "1"
+FAKE_MASTER = "http://fake-room:11311"
+
+
+def fake_room(master):
+    """app/fake_room.py sets both: a pretend room for development, never the real one."""
+    return os.environ.get("SCR_FAKE_ROOM") == "1" and master == FAKE_MASTER
 
 
 def service_names(master, caller):
     """The light, blind and sensor services the room advertises."""
-    if fake_room():
+    if fake_room(master):
         from fake_room import FakeRoom
         return FakeRoom.SERVICES
     try:
@@ -648,7 +651,8 @@ def main():
         return 0
     if not args.receipt or not args.parent_pid:
         parser.error("Connected control requires --receipt and --parent-pid")
-    lock = open("/tmp/scr-panel-light-owner.lock", "a")
+    fake = fake_room(args.expected_master)
+    lock = open("/tmp/scr-panel-light-owner%s.lock" % ("-fake" if fake else ""), "a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     journal = ReceiptJournal(args.receipt)
     # Persist both the receipt name and its newly created run directory before
@@ -663,7 +667,7 @@ def main():
 
     signal.signal(signal.SIGALRM, expired)
     deadline = [clock() + 30]
-    if fake_room():
+    if fake:
         from fake_room import FakeRoom
         call = FakeRoom(int(os.environ.get("SCR_FAKE_SILENT", "0"))).call
     else:
@@ -716,7 +720,7 @@ def main():
     finally:
         socket.setdefaulttimeout(10)
     programmes = (StatusProgrammes(args.status_url, can_write, lambda: deadline[0])
-                  if args.status_url else None)
+                  if args.status_url and not fake else None)
     lights = Lights(call, can_write, programmes=programmes,
                     blinds_connected={"/lift_all", "/tilt_all"} <= services,
                     gradient_connected="/sources" in services)
