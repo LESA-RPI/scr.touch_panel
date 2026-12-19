@@ -29,11 +29,8 @@ class PanelGuidance:
         self.diagnostics_rows.pack(fill="x")
         self.diagnostics_empty = self.label(self.diagnostics_rows, "Not checked yet.", muted=True)
         self.diagnostics_entries, self.diagnostics_rows_key = [], None
-        here = tk.Frame(room, bg=self.bg)
-        here.pack(fill="x")
-        self.label(here, "This panel").pack(side="left")
-        self.health_details = self.label(here, muted=True)
-        self.health_details.pack(side="right")
+        here, _, self.health_details = self.value_row(room, "This panel")
+        self.health_details.config(fg=self.muted)
         self.power_label = self.label(here, muted=True)
         self.power_label.pack(side="right", padx=2 * GAP)
         self.system_blind_status_label = self.note(room)
@@ -150,12 +147,7 @@ class PanelGuidance:
             self.diagnostics_empty.pack(anchor="w", pady=6)
         for index, (name, status, text) in enumerate(entries):
             if index == len(self.diagnostics_entries):
-                row = tk.Frame(self.diagnostics_rows, bg=self.bg)
-                heading = self.label(row, size=16)
-                heading.pack(side="left")
-                result = self.label(row, size=16)
-                result.pack(side="right")
-                self.diagnostics_entries.append((row, heading, result))
+                self.diagnostics_entries.append(self.value_row(self.diagnostics_rows, size=16))
             row, heading, result = self.diagnostics_entries[index]
             row.pack(fill="x")
             heading.config(text=name)

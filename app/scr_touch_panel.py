@@ -708,6 +708,15 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         """Small muted explanation under a control."""
         return self.text(parent, text, "small", True, pady=(GAP // 2, 0), **pack)
 
+    def value_row(self, parent, title="", size="body"):
+        """A name on the left, its value on the right. Returns (row, name, value)."""
+        row = tk.Frame(parent, bg=parent.cget("bg"))
+        row.pack(fill="x")
+        name, value = self.label(row, title, size), self.label(row, size=size)
+        name.pack(side="left")
+        value.pack(side="right")
+        return row, name, value
+
     def card(self, parent, bg=None):
         """A bordered panel: a scene, a step, a slider, a dialog. The caller places it."""
         return tk.Frame(parent, bg=bg or self.surface, highlightthickness=1, highlightbackground=self.border)

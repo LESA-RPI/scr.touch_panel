@@ -83,24 +83,9 @@ class PanelViews:
         sidebar.grid_propagate(False)
         sidebar.columnconfigure(0, weight=1)
         for index, (label, page) in enumerate(SETTINGS_PAGES):
-            button = self.button(
-                sidebar,
-                label,
-                lambda page=page: self.open_advanced(page),
-                self.advanced_page == page,
-            )
-            button.config(
-                font=(self.font_family, 17, "bold" if self.advanced_page == page else "normal"),
-                anchor="w",
-                padx=14,
-                pady=14,
-                image=self.icon(
-                    "date" if page == "clock" else page,
-                    self.ink,
-                    24,
-                ),
-                compound="left",
-            )
+            # rebuild_advanced_detail styles the current page and the others.
+            button = self.button(sidebar, label, lambda page=page: self.open_advanced(page))
+            button.config(anchor="w", padx=14, pady=14, compound="left")
             button.grid(row=index, column=0, sticky="ew", pady=(0, 8))
             self.advanced_sidebar_buttons.append((button, page))
         self.rebuild_advanced_detail()
@@ -390,8 +375,7 @@ class PanelViews:
                      "Original contributors are credited in the repository history.",
                      "Source: github.com/LESA-RPI/scr.touch_panel",
                      "Icons: Lucide · lucide.dev"):
-            self.wrap_label(self.label(parent, line, "body", line != "Built by Diyanko Bhowmik")).pack(
-                fill="x", pady=(0, GAP))
+            self.text(parent, line, "body", line != "Built by Diyanko Bhowmik", pady=(0, GAP))
 
     def website_qr(self, parent):
         """QR code for the room website, so visitors can open it on a phone."""
