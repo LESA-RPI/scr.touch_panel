@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import scr_touch_panel as panel
 import panel_remote
 from panel_control import command
-from test_browser_status import status
 
 
 @pytest.fixture
@@ -143,44 +142,3 @@ def test_open_help_topic_tick_does_not_touch_destroyed_overview_widgets(owner):
     owner.update_room_diagnostics = lambda: calls.append("details")
     owner.update_health()
     assert calls == ["resources"]
-
-
-def test_gateway_status_uses_owner_cache_without_another_ros_query(monkeypatch):
-    now = [100.0]
-    monkeypatch.setattr(status.time, "monotonic", lambda: now[0])
-    monkeypatch.setattr(status, "host_status", lambda: {"temperature_c": 50})
-    monkeypatch.setattr(status, "bounded_graph", lambda master: pytest.fail("Gateway must use the owner's existing observation"))
-    value = {"available": True, "room_diagnostics": {
-        "state": "available", "services": [{"name": "TOF", "state": "listed"}],
-        "age_s": 40.0, "observed_at": "2026-10-30T12:00:00+00:00"}}
-    source = SimpleNamespace(read=lambda: value)
-    snapshot = status.Snapshot("Website host", master="http://approved-room-master", controller=source)
-    snapshot.collect()
-    room = snapshot.read()["room"]
-    assert room["state"] == "available" and room["observation_age_s"] == 40
-    assert room["services"] == [{"name": "Time-of-flight", "state": "advertised"}]
-    now[0] = 150
-    value["available"] = False
-    snapshot.collect()
-    result = snapshot.read()
-    assert result["room"]["state"] == "unavailable"
-    assert result["room"]["services"] == room["services"]
-    assert result["room"]["observed_at"] == room["observed_at"]
-    assert result["room"]["observation_age_s"] == 90
-    assert result["host"]["temperature_c"] == 50
-
-
-@pytest.mark.parametrize("reply", [
-    {"available": False},
-    {"available": True},
-    {"available": True, "room_diagnostics": {"state": "available", "services": [], "age_s": None}},
-    {"available": True, "room_diagnostics": {"state": "available", "services": [], "age_s": float("nan"), "observed_at": "date"}},
-])
-def test_unavailable_or_invalid_owner_never_falls_back_to_ros(monkeypatch, reply):
-    monkeypatch.setattr(status, "host_status", lambda: {})
-    monkeypatch.setattr(status, "bounded_graph", lambda master: pytest.fail("No fallback room query is permitted"))
-    source = SimpleNamespace(read=lambda: reply)
-    snapshot = status.Snapshot("Website host", master="http://approved-room-master", controller=source)
-    snapshot.collect()
-    room = snapshot.read()["room"]
-    assert room["state"] == "unavailable" and room["observation_age_s"] is None

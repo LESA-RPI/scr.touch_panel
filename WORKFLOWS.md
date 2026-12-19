@@ -205,8 +205,8 @@ with `--preferences PATH`. Overrides include `--font`, `--temperature-unit c` (o
 
 Run compatible releases as the same user. In `~/.config/scr-browser-status/deployment.env`, set
 `SCR_WEB_CONTROL_SOCKET` to the same absolute path, `SCR_WEB_BIND` to the verified interface and
-`SCR_WEB_CLIENTS` to the trusted subnet. Optional: `SCR_WEB_PORT` (8768), `SCR_WEB_LABEL` (Cabinet Pi),
-and `SCR_WEB_MASTER` for observation without a socket. Connected weather and diagnostics come from the panel.
+`SCR_WEB_CLIENTS` to the trusted subnet. Optional: `SCR_WEB_PORT` (8768). Weather and diagnostics come
+from the panel.
 Everyone on the allowlist can control the room. Keep the subnet explicit and never forward the site publicly.
 Restart only the owned website unit (`systemctl --user restart scr-browser-status.service`) after selecting
 its release. It restarts on failure after 15 seconds. Check controller availability and receipts with a

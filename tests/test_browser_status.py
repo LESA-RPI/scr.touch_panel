@@ -7,8 +7,6 @@ from pathlib import Path
 import socket
 import threading
 import time
-from unittest.mock import patch
-from xmlrpc.server import SimpleXMLRPCServer
 
 import pytest
 
@@ -19,69 +17,11 @@ status = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(status)
 
 
-def test_graph_calls_only_master_state_and_preserves_unknown_results():
-    methods = []
-    master = SimpleXMLRPCServer(("127.0.0.1", 0), logRequests=False)
-
-    def graph(caller):
-        methods.append(("getSystemState", caller))
-        return [
-            1,
-            "",
-            [
-                [],
-                [],
-                [[name, ["existing-server"]] for name in status.GROUPS["Lighting"]],
-            ],
-        ]
-
-    master.register_function(graph, "getSystemState")
-    thread = threading.Thread(target=master.serve_forever, daemon=True)
-    thread.start()
-    try:
-        result = status.service_graph("http://127.0.0.1:%d" % master.server_address[1])
-        assert methods == [("getSystemState", "scr_browser_status")]
-        assert result[0] == {"name": "Lighting", "state": "advertised"}
-        assert result[1]["state"] == "not_advertised"
-    finally:
-        master.shutdown()
-        master.server_close()
-        thread.join(timeout=2)
-
-
-def test_failure_retains_original_observation_age():
-    snapshot = status.Snapshot("Cabinet Pi", "http://127.0.0.1:11311")
-    with (
-        patch.object(status, "host_status", return_value={}),
-        patch.object(
-            status,
-            "bounded_graph",
-            return_value=[{"name": "Lighting", "state": "advertised"}],
-        ),
-    ):
-        snapshot.collect()
-    snapshot.graph_time -= 100
-    with (
-        patch.object(status, "host_status", return_value={}),
-        patch.object(status, "bounded_graph", side_effect=OSError),
-    ):
-        snapshot.collect()
-    value = snapshot.read()
-    assert value["room"]["state"] == "unavailable"
-    assert value["room"]["services"][0]["state"] == "advertised"
-    assert value["room"]["observation_age_s"] >= 100
-    assert value["sample_age_s"] < 1
-
-
 @pytest.fixture
 def server():
-    snapshot = status.Snapshot("Test host")
-    with patch.object(status, "host_status", return_value={}):
-        snapshot.collect()
     instance = status.RoomServer(("127.0.0.1", 0), status.Handler)
     instance.allowed_clients = status.client_network("127.0.0.0/8")
     instance.expected_host = "%s:%d" % instance.server_address
-    instance.snapshot = snapshot
     thread = threading.Thread(target=instance.serve_forever, daemon=True)
     thread.start()
     yield instance
@@ -101,41 +41,36 @@ def request(server, method, path, headers=None, body=None):
 
 
 def test_http_boundary_and_cache(server):
-    with patch.object(
-        server.snapshot,
-        "collect",
-        side_effect=AssertionError("HTTP must not poll room"),
+    code, body, headers = request(server, "GET", "/api/controller")
+    assert code == 200 and json.loads(body)["available"] is False
+    assert headers["Cache-Control"] == "no-store"
+    assert "Access-Control-Allow-Origin" not in headers
+    assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+    code, image, headers = request(server, "GET", "/logo.jpg")
+    assert code == 200 and image.startswith(b"\xff\xd8")
+    assert headers["Content-Type"] == "image/jpeg"
+    code, image, headers = request(server, "GET", "/icons/cloud-moon-light.png")
+    assert code == 200 and image.startswith(b"\x89PNG\r\n\x1a\n")
+    assert headers["Content-Type"] == "image/png"
+    code, icon, headers = request(server, "GET", "/icons/lightbulb.svg")
+    assert code == 200 and b"<svg" in icon
+    assert headers["Content-Type"] == "image/svg+xml"
+    for method in ("POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
+        assert request(server, method, "/api/controller")[0] == 405
+    for path in (
+        "/../README.md",
+        "/api/status",
+        "/deployment.env",
+        "/icons/../serve.py",
+        "/icons/not-listed.svg",
+        "/icons/LICENSE",
     ):
-        code, body, headers = request(server, "GET", "/api/status")
-        assert code == 200 and json.loads(body)["read_only"] is True
-        assert headers["Cache-Control"] == "no-store"
-        assert "Access-Control-Allow-Origin" not in headers
-        assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
-        code, image, headers = request(server, "GET", "/logo.jpg")
-        assert code == 200 and image.startswith(b"\xff\xd8")
-        assert headers["Content-Type"] == "image/jpeg"
-        code, image, headers = request(server, "GET", "/icons/cloud-moon-light.png")
-        assert code == 200 and image.startswith(b"\x89PNG\r\n\x1a\n")
-        assert headers["Content-Type"] == "image/png"
-        code, icon, headers = request(server, "GET", "/icons/lightbulb.svg")
-        assert code == 200 and b"<svg" in icon
-        assert headers["Content-Type"] == "image/svg+xml"
-        for method in ("POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
-            assert request(server, method, "/api/status")[0] == 405
-        for path in (
-            "/../README.md",
-            "/api/status?master=http://other",
-            "/deployment.env",
-            "/icons/../serve.py",
-            "/icons/not-listed.svg",
-            "/icons/LICENSE",
-        ):
-            assert request(server, "GET", path)[0] == 404
-        assert request(server, "GET", "/api/status", {"Host": "foreign.test"})[0] == 403
-        assert (
-            request(server, "GET", "/api/status", {"Origin": "http://foreign.test"})[0]
-            == 403
-        )
+        assert request(server, "GET", path)[0] == 404
+    assert request(server, "GET", "/api/controller", {"Host": "foreign.test"})[0] == 403
+    assert (
+        request(server, "GET", "/api/controller", {"Origin": "http://foreign.test"})[0]
+        == 403
+    )
 
 
 def test_trickled_request_has_absolute_deadline(server):
@@ -157,7 +92,7 @@ def test_trickled_request_has_absolute_deadline(server):
         # The healthy request must finish while the slow socket remains open.
         healthy = http.client.HTTPConnection(*server.server_address, timeout=1)
         try:
-            healthy.request("GET", "/api/status")
+            healthy.request("GET", "/api/controller")
             assert healthy.getresponse().status == 200
         finally:
             healthy.close()
@@ -175,23 +110,15 @@ def test_explicit_network_configuration():
     for value in ("0.0.0.0", "8.8.8.8", "224.0.0.1"):
         with pytest.raises(ValueError):
             status.private_address(value)
-    for value in (
-        "https://192.168.1.5:11311",
-        "http://192.168.1.5:11311/path",
-        "http://user:secret@192.168.1.5:11311",
-        "http://192.168.1.5:11311?redirect=x",
-    ):
-        with pytest.raises(ValueError):
-            status.master_url(value)
 
 
 def test_client_subnet_rejects_other_peers_and_forwarded_headers(server):
-    assert request(server, "GET", "/api/status")[0] == 200
+    assert request(server, "GET", "/api/controller")[0] == 200
     server.allowed_clients = status.client_network("192.168.0.0/24")
     with pytest.raises(
         (http.client.RemoteDisconnected, ConnectionResetError, ConnectionAbortedError)
     ):
-        request(server, "GET", "/api/status", {"X-Forwarded-For": "192.168.0.20"})
+        request(server, "GET", "/api/controller", {"X-Forwarded-For": "192.168.0.20"})
     assert not server.verify_request(None, ("192.168.1.20", 1234))
     assert server.verify_request(None, ("192.168.0.20", 1234))
     for value in ("0.0.0.0/0", "8.8.8.0/24", "192.168.0.28/24"):

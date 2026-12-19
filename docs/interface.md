@@ -22,7 +22,7 @@ reuses its receipt while retained. A different payload with the same ID is refus
 | `409` | Stale revision, ID conflict or owner refusal. The HTTP relay also uses it for failure before sending. |
 | `503` | Receipt unavailable or unexpected error. Treat the outcome as unknown. |
 
-The HTTP relay exposes `GET /api/controller` (adds `csrf`), `GET /api/status` (observation)
+The HTTP relay exposes `GET /api/controller` (adds `csrf`)
 and `POST /api/command` (same envelope, bounded application/json). It enforces the allowlist,
 exact Host, matching Origin when supplied on reads, and mandatory matching Origin and
 `X-SCR-Token` on commands. The allowlist grants access to all clients in the subnet.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SCR browser interface with read-only diagnostics and an optional panel gateway.
+"""SCR browser interface: static pages and an optional gateway to the panel owner.
 
 Python 3.11+, no installed dependencies.
 
@@ -8,29 +8,17 @@ Author: Diyanko Bhowmik, with Codex assistance. No control adapter is imported.
 
 import argparse
 import datetime as dt
-import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
 import secrets
 import hmac
 from pathlib import Path
-import shutil
 import socket
-import subprocess
 import sys
 import threading
-import time
-from urllib.parse import urlsplit
-import xmlrpc.client
 
 ROOT = Path(__file__).resolve().parent
-GROUPS = {
-    "Lighting": {"/get_lights", "/get_sources", "/cct_all"},
-    "Blinds": {"/get_blinds", "/lift_all", "/tilt_all"},
-    "Environment": {"/get_temp", "/get_rh"},
-    "Time-of-flight": {"/get_distances", "/get_distances_all"},
-}
 ASSETS = {
     "/": ("index.html", "text/html"),
     "/tokens.css": ("tokens.css", "text/css"),
@@ -91,24 +79,6 @@ def private_address(value):
     return str(address)
 
 
-def master_url(value):
-    parsed = urlsplit(value)
-    if (
-        parsed.scheme != "http"
-        or not parsed.hostname
-        or parsed.username
-        or parsed.password
-        or parsed.query
-        or parsed.fragment
-        or parsed.path not in ("", "/")
-    ):
-        raise ValueError("Use an approved http://PRIVATE_IP:PORT room master")
-    private_address(parsed.hostname)
-    if parsed.port is None or not 1 <= parsed.port <= 65535:
-        raise ValueError("The room master needs an explicit port")
-    return value
-
-
 def client_network(value):
     network = ipaddress.IPv4Network(value, strict=True)
     private_address(str(network.network_address))
@@ -144,212 +114,6 @@ class RoomServer(ThreadingHTTPServer):
     def verify_request(self, request, client_address):
         # Use the socket peer, never a caller-supplied forwarding header.
         return ipaddress.IPv4Address(client_address[0]) in self.allowed_clients
-
-
-def host_status():
-    """Resources belong to this server host, not every room computer."""
-    result = {
-        "memory_available_mib": None,
-        "memory_total_mib": None,
-        "uptime_s": None,
-        "temperature_c": None,
-        "power": "unavailable",
-    }
-    try:
-        memory = {
-            line.split(":")[0]: int(line.split()[1])
-            for line in Path("/proc/meminfo").read_text().splitlines()
-        }
-        result.update(
-            memory_available_mib=memory["MemAvailable"] // 1024,
-            memory_total_mib=memory["MemTotal"] // 1024,
-        )
-        result["uptime_s"] = float(Path("/proc/uptime").read_text().split()[0])
-    except (OSError, ValueError, KeyError):
-        pass
-    try:
-        result["temperature_c"] = (
-            float(Path("/sys/class/thermal/thermal_zone0/temp").read_text()) / 1000
-        )
-    except (OSError, ValueError):
-        pass
-    disk = shutil.disk_usage(Path.cwd().anchor or "/")
-    result.update(
-        disk_available_gib=round(disk.free / 2**30, 1),
-        disk_used_percent=round(100 * disk.used / disk.total, 1),
-    )
-    utility = shutil.which("vcgencmd")
-    if utility:
-        try:
-            reply = subprocess.run(
-                [utility, "get_throttled"],
-                capture_output=True,
-                text=True,
-                timeout=2,
-                check=True,
-            )
-            flags = int(reply.stdout.strip().split("=")[1], 16)
-            result["power"] = (
-                "warning_now"
-                if flags & 1
-                else "warning_earlier" if flags & 0x10000 else "no_warning"
-            )
-        except (OSError, ValueError, IndexError, subprocess.SubprocessError):
-            pass
-    return result
-
-
-def service_graph(master):
-    """Only getSystemState; no ROS node, service call, registration or publisher."""
-    parsed = urlsplit(master)
-    connection = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=2)
-    request = xmlrpc.client.dumps(
-        ("scr_browser_status",), methodname="getSystemState"
-    ).encode()
-    try:
-        connection.request(
-            "POST", "/", body=request, headers={"Content-Type": "text/xml"}
-        )
-        response = connection.getresponse()
-        body = response.read(262145)
-        if (
-            response.status != 200
-            or len(body) > 262144
-            or b"<!DOCTYPE" in body.upper()
-            or b"<!ENTITY" in body.upper()
-        ):
-            raise ValueError("Unusable service graph")
-        values, _ = xmlrpc.client.loads(body)
-        result = values[0]
-        if result[0] != 1:
-            raise ValueError("Service graph refused")
-        services = result[2][2]
-        names = {name for name, providers in services if providers}
-        return [
-            {
-                "name": name,
-                "state": (
-                    "advertised"
-                    if required <= names
-                    else "partial" if required & names else "not_advertised"
-                ),
-            }
-            for name, required in GROUPS.items()
-        ]
-    finally:
-        connection.close()
-
-
-def bounded_graph(master):
-    # A socket timeout alone does not bound a peer that continually trickles data.
-    result = subprocess.run(
-        [sys.executable, "-B", str(Path(__file__).resolve()), "--probe-master", master],
-        capture_output=True,
-        text=True,
-        timeout=4,
-        check=True,
-    )
-    return json.loads(result.stdout)
-
-
-class Snapshot:
-    def __init__(
-        self, label, master=None, controller=None
-    ):
-        self.label, self.master = label, master
-        self.controller = controller
-        self.lock = threading.Lock()
-        self.data = None
-        self.sample_time = self.graph_time = None
-        self.last_graph = None
-        self.last_graph_utc = None
-
-    def collect(self):
-        host = host_status()
-        graph = {"state": "unconfigured", "observed_at": None, "services": []}
-        graph_time = self.graph_time
-        if self.controller is not None:
-            graph["state"] = "unavailable"
-            try:
-                owner = self.controller.read()
-                room = owner.get("room_diagnostics")
-                if owner.get("available") is not True or not isinstance(room, dict):
-                    raise ValueError("Panel room diagnostics unavailable")
-                state, services = room.get("state"), room.get("services")
-                age, observed = room.get("age_s"), room.get("observed_at")
-                if state not in ("available", "unavailable", "unconfigured") or not isinstance(services, list) or len(services) > 20:
-                    raise ValueError("Invalid panel service observation")
-                if any(not isinstance(row, dict) or not isinstance(row.get("name"), str)
-                       or not 1 <= len(row["name"]) <= 60 or row.get("state") not in ("listed", "missing")
-                       for row in services) or len({row["name"] for row in services}) != len(services):
-                    raise ValueError("Invalid panel service rows")
-                if age is None:
-                    if services or observed is not None or state == "available":
-                        raise ValueError("Undated panel service observation")
-                elif type(age) not in (int, float) or not 0 <= age < 1e15 or not isinstance(observed, str) or not 1 <= len(observed) <= 80:
-                    raise ValueError("Invalid panel service age")
-                else:
-                    self.last_graph = [
-                        {"name": "Time-of-flight" if row["name"] == "TOF" else row["name"],
-                         "state": "advertised" if row["state"] == "listed" else "not_advertised"}
-                        for row in services
-                    ]
-                    graph_time, self.last_graph_utc = time.monotonic() - age, observed
-                graph["state"] = state
-            except (OSError, ValueError, TypeError, AttributeError):
-                pass  # An unavailable owner never triggers another ROS check.
-            graph.update(services=self.last_graph or [], observed_at=self.last_graph_utc)
-        elif self.master:
-            try:
-                self.last_graph = bounded_graph(self.master)
-                graph_time, self.last_graph_utc = time.monotonic(), utc()
-                graph["state"] = "available"
-            except (OSError, ValueError, subprocess.SubprocessError):
-                graph["state"] = "unavailable"
-            graph.update(
-                services=self.last_graph or [], observed_at=self.last_graph_utc
-            )
-        data = {
-            "version": 1,
-            "read_only": True,
-            "host_label": self.label,
-            "sampled_at": utc(),
-            "host": host,
-            "room": graph,
-        }
-        with self.lock:
-            self.data, self.sample_time, self.graph_time = (
-                data,
-                time.monotonic(),
-                graph_time,
-            )
-
-    def read(self):
-        with self.lock:
-            result = dict(self.data)
-            result["sample_age_s"] = max(
-                0, round(time.monotonic() - self.sample_time, 1)
-            )
-            result["room"] = dict(result["room"])
-            result["room"]["observation_age_s"] = (
-                None
-                if self.graph_time is None
-                else max(0, round(time.monotonic() - self.graph_time, 1))
-            )
-            return result
-
-    def run(self, stopped):
-        while not stopped.wait(30):
-            try:
-                self.collect()
-            except Exception as error:
-                # Keep the dated previous sample; clients mark it stale. Never stop sampling.
-                print(
-                    "%s status sample failed: %r" % (utc(), error),
-                    file=sys.stderr,
-                    flush=True,
-                )
-                continue
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -449,12 +213,6 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(
                 200, json.dumps(value, allow_nan=False).encode(), "application/json"
             )
-        elif path == "/api/status":
-            self.respond(
-                200,
-                json.dumps(self.server.snapshot.read(), allow_nan=False).encode(),
-                "application/json",
-            )
         elif path in ASSETS:
             filename, content_type = ASSETS[path]
             try:
@@ -539,15 +297,6 @@ def main():
         help="Trusted IPv4 subnet in CIDR form; required for room-network hosting",
     )
     parser.add_argument("--port", type=int, default=8768)
-    parser.add_argument(
-        "--label",
-        default="Dashboard host",
-        help="Public host label; no private experiment metadata",
-    )
-    parser.add_argument(
-        "--master", help="Approved private ROS master URL; omit for host-only status"
-    )
-    parser.add_argument("--probe-master", help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
         args.bind = private_address(args.bind)
@@ -556,13 +305,8 @@ def main():
             raise ValueError(
                 "The bind address must belong to the explicit allowed client subnet"
             )
-        if not 1 <= args.port <= 65535 or not 1 <= len(args.label) <= 60:
-            raise ValueError("Use port 1..65535 and a host label of 1..60 characters")
-        if args.master:
-            args.master = master_url(args.master)
-        if args.probe_master:
-            print(json.dumps(service_graph(master_url(args.probe_master))))
-            return
+        if not 1 <= args.port <= 65535:
+            raise ValueError("Use port 1..65535")
     except ValueError as error:
         parser.error(str(error))
     controller = None
@@ -572,16 +316,10 @@ def main():
         if not Path(args.panel_control_socket).is_absolute():
             parser.error("Panel socket path must be absolute")
         controller = Controller(args.panel_control_socket)
-    snapshot = Snapshot(args.label, args.master, controller=controller)
-    snapshot.collect()
     server = RoomServer((args.bind, args.port), Handler)
     server.allowed_clients = allowed
     server.expected_host = "%s:%d" % server.server_address
-    server.snapshot = snapshot
     server.controller = controller
-    stopped = threading.Event()
-    worker = threading.Thread(target=snapshot.run, args=(stopped,), daemon=True)
-    worker.start()
     print("Room interface: http://" + server.expected_host, flush=True)
     try:
         server.serve_forever()
@@ -589,8 +327,6 @@ def main():
         pass
     finally:
         server.server_close()
-        stopped.set()
-        worker.join(timeout=5)
 
 
 if __name__ == "__main__":
