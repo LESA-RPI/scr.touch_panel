@@ -93,75 +93,82 @@ DEMO = (
     {
         "section": "room",
         "title": "A room that senses itself",
+        "chip": "Overview",
         "icon": "home",
         "caption": "One room, one living picture",
         "twin": None,
-        "text": "A working 10.5 × 5 m meeting room at LESA, the Lighting Enabled Systems & Applications Center at Rensselaer. "
-        "Tunable lights, ceiling sensors, depth cameras and air monitors all feed one picture of the room.",
+        "text": "A working meeting room at LESA, the Lighting Enabled Systems & Applications Center at Rensselaer. "
+        "Its lights, sensors and cameras come together in one living picture of the room.",
     },
     {
         "section": "room",
         "title": "Light you can tune",
+        "chip": "Lights",
         "icon": "on",
         "caption": "Ten lights, eight colour channels",
         "twin": "lights",
         "actions": True,
-        "text": "Ten ceiling lights mix eight colour channels, from deep blue to red, into any white or colour. "
-        "The room in the picture shows the lights as they are now.",
+        "text": "Ten ceiling lights mix eight colours into any white or colour. "
+        "The picture shows them as they are right now.",
     },
     {
         "section": "room",
-        "title": "40 sensor boards",
+        "title": "Sensors in the ceiling",
+        "chip": "Boards",
         "icon": "sensors",
         "caption": "Distance and colour from the ceiling",
         "twin": "combo",
-        "text": "Each small board times reflected light across an 8 × 8 grid to measure distance, and reads the colour of the light. "
-        "They see shapes and heights, never pictures of faces.",
+        "text": "Small boards in the ceiling measure distance with invisible light and read the colour of the room. "
+        "They see shapes and heights, never faces.",
     },
     {
         "section": "room",
         "title": "Depth sensors",
+        "chip": "Depth",
         "icon": "sensors",
-        "caption": "18 IRMA Matrix sensors",
+        "caption": "A sharper view of people",
         "twin": "irma",
-        "text": "Eighteen IRMA Matrix sensors measure depth across 25 × 20 points each, up to 5 m away, "
-        "a sharper view of where people stand and sit.",
+        "text": "Depth sensors in the ceiling give a sharper view of where people stand and sit."
     },
     {
         "section": "room",
         "title": "The colour of light",
+        "chip": "Colour",
         "icon": "scenes",
         "caption": "One colour sensor per ceiling tile",
         "twin": "colour",
-        "text": "A colour sensor above almost every ceiling tile has watched the room's light since 2015. "
-        "Together they show how light and people change the room.",
+        "text": "A colour sensor above almost every ceiling tile follows the room's light, "
+        "showing how daylight, lamps and people change it."
     },
     {
         "section": "room",
         "title": "Cameras as teachers",
+        "chip": "Cameras",
         "icon": "screen",
-        "caption": "Four Azure Kinect depth cameras",
+        "caption": "Depth cameras in the corners",
         "twin": "kinects",
-        "text": "Four Azure Kinect depth cameras sit high in the corners and track body positions. "
-        "Researchers use them to check what the low-cost ceiling boards get right.",
+        "text": "Depth cameras high in the corners follow how people move. "
+        "They act as teachers for the simpler ceiling sensors."
     },
     {
         "section": "room",
         "title": "Air and comfort",
+        "chip": "Air",
         "icon": "health",
         "caption": "CO₂, temperature, humidity",
         "twin": "air",
-        "text": "Six wall monitors read CO₂, temperature and humidity: two by the whiteboard, two by the window, "
-        "one on the long wall and one by the rack door. Motion sensors, door contacts and the power strip complete the picture.",
+        "text": "Monitors around the walls read CO₂, temperature and humidity. "
+        "Motion sensors, door sensors and the power supply complete the picture."
     },
     {
         "section": "room",
         "title": "The big question",
+        "chip": "Why",
         "icon": "about",
         "caption": "What the room is for",
         "twin": None,
-        "text": "Can low-cost ceiling sensors count and locate people in a real room, and how would we know? "
-        "About ten hours of real meetings have been recorded so far, from one person to a crowd of fifteen.",
+        "text": "Can small, low-cost sensors in the ceiling understand how a room is used, and light it better, "
+        "while respecting the people in it? Everything here helps answer that.",
     },
 )
 

@@ -246,23 +246,8 @@ class PanelGuidance:
 
     def guide_view(self):
         sections = [(title, key) for title, key in GUIDE_SECTIONS if key in self.FAMILIES[self.guide_family]]
-        if self.guide_page < 0 and self.guide_family == "tour":
-            # Story cards fill the page: big icon, title, one line.
-            grid = tk.Frame(self.body, bg=self.bg)
-            grid.pack(fill="both", expand=True, pady=(0, 2 * GAP))
-            stories = [i for i, topic in enumerate(DEMO) if topic["section"] == "room"]
-            for n, index in enumerate(stories):
-                topic = DEMO[index]
-                columns = 4 if len(stories) > 4 else 2
-                grid.columnconfigure(n % columns, weight=1, uniform="tour")
-                grid.rowconfigure(n // columns, weight=1, uniform="tour")
-                card = self.button(grid, "%s\n%s" % (topic["title"], topic["caption"]),
-                                   lambda index=index: self.choose_guide(index))
-                card.config(image=self.icon(topic["icon"], self.ink, 48), compound="top",
-                            font=(self.font_family, TEXT["body"]), justify="center", pady=2 * GAP,
-                            wraplength=240)
-                card.grid(row=n // columns, column=n % columns, sticky="nsew", padx=GAP // 2, pady=GAP // 2)
-            return
+        if self.guide_family == "tour":
+            return self.tour_view()
         if self.guide_page < 0:
             hub = tk.Frame(self.body, bg=self.bg)
             hub.pack(fill="x")
@@ -306,39 +291,50 @@ class PanelGuidance:
                 words.pack(side="left", fill="x", expand=True, pady=GAP + 4)
             self.guide_footer(indices, position)
             return
-        # A tour stop: the live room picture, then the story in two lines.
-        self.twin_view(self.body, topic.get("twin"), 240 if topic.get("actions") else 430)
-        content = tk.Frame(self.body, bg=self.bg)
-        content.pack(fill="x", pady=(2 * GAP, 0))
-        self.wrap_label(self.label(content, topic["text"])).pack(fill="x", pady=(0, GAP))
+        self.guide_footer(indices, position)
+
+    def tour_view(self):
+        """One page: the live room on top, chips to explore it, one short story."""
+        stops = [i for i, topic in enumerate(DEMO) if topic["section"] == "room"]
+        if self.guide_page not in stops:
+            self.guide_page, self.guide_section = stops[0], "room"
+        topic = DEMO[self.guide_page]
+        self.twin_view(self.body, topic["twin"], 200 if topic.get("actions") else 330)
+        chips = self.row_buttons(self.body, [(DEMO[i]["chip"], lambda i=i: self.choose_guide(i), False)
+                                             for i in stops])
+        chips[0].master.pack_configure(pady=(GAP, 2 * GAP))
+        for i, chip in zip(stops, chips):
+            if i == self.guide_page:
+                chip.config(bg=self.accent, fg=self.selected_ink, activebackground=self.accent_pressed,
+                            activeforeground=self.selected_ink, highlightbackground=self.accent,
+                            font=(self.font_family, TEXT["body"], "bold"))
+        self.label(self.body, topic["title"], "heading").pack(anchor="w")
+        self.wrap_label(self.label(self.body, topic["text"], muted=True)).pack(fill="x", pady=(GAP // 2, GAP))
         if topic.get("actions"):
             actions = self.row_buttons(
-                content,
+                self.body,
                 [("Lights on (Fid)", self.lights_on, False),
                  ("Show Gradient", lambda: self.apply("gradient", immediate=True), False),
                  ("Go to Lights  ›", lambda: self.open_advanced("lighting"), False)],
             )
             actions[1]._gradient = True
             self.light_buttons.extend(actions[:2])
-            self.feedback_card(content, padding=0)
+            self.feedback_card(self.body, padding=0)
             self.update_light_buttons()
-        self.guide_footer(indices, position)
+        self.guide_footer(stops, stops.index(self.guide_page))
 
     def guide_footer(self, indices, position):
-        everything = "All help topics" if self.guide_family == "help" else "All tour stops"
-        buttons = self.row_buttons(
-            self.footer,
-            [(everything, lambda: self.choose_guide(-1), False),
-             ("Previous", lambda: self.change_guide(-1), False),
-             ("Next", lambda: self.change_guide(1), False)],
-        )
+        items = [("Previous", lambda: self.change_guide(-1), False), ("Next", lambda: self.change_guide(1), False)]
+        if self.guide_family == "help":
+            items.insert(0, ("All help topics", lambda: self.choose_guide(-1), False))
+        buttons = self.row_buttons(self.footer, items)
         self.footer_status.pack_forget()
-        navigation = buttons[0].master
-        self.guide_footer_navigation = navigation
-        navigation.pack_configure(pady=GAP)
-        buttons[1].config(state="normal" if position else "disabled")
-        buttons[2].config(state="normal" if position < len(indices) - 1 else "disabled")
-        for button, kind in zip(buttons, ("chevron-left", "chevron-left", "chevron-right")):
+        self.guide_footer_navigation = buttons[0].master
+        self.guide_footer_navigation.pack_configure(pady=GAP)
+        previous, following = buttons[-2:]
+        previous.config(state="normal" if position else "disabled")
+        following.config(state="normal" if position < len(indices) - 1 else "disabled")
+        for button, kind in zip(buttons, ["chevron-left"] * (len(buttons) - 1) + ["chevron-right"]):
             colour = self.muted if button.cget("state") == "disabled" else self.ink
             button.config(image=self.icon(kind, colour, 24), compound="left")
 

@@ -1917,6 +1917,7 @@
     {
       "section": "room",
       "title": "A room that senses itself",
+      "chip": "Overview",
       "icon": "home",
       "caption": "One room, one living picture",
       "twin": null,
@@ -1925,6 +1926,7 @@
     {
       "section": "room",
       "title": "Light you can tune",
+      "chip": "Lights",
       "icon": "on",
       "caption": "Ten lights, eight colour channels",
       "twin": "lights",
@@ -1934,6 +1936,7 @@
     {
       "section": "room",
       "title": "40 sensor boards",
+      "chip": "Boards",
       "icon": "sensors",
       "caption": "Distance and colour from the ceiling",
       "twin": "combo",
@@ -1942,6 +1945,7 @@
     {
       "section": "room",
       "title": "Depth sensors",
+      "chip": "Depth",
       "icon": "sensors",
       "caption": "18 IRMA Matrix sensors",
       "twin": "irma",
@@ -1950,6 +1954,7 @@
     {
       "section": "room",
       "title": "The colour of light",
+      "chip": "Colour",
       "icon": "scenes",
       "caption": "One colour sensor per ceiling tile",
       "twin": "colour",
@@ -1958,6 +1963,7 @@
     {
       "section": "room",
       "title": "Cameras as teachers",
+      "chip": "Cameras",
       "icon": "screen",
       "caption": "Four Azure Kinect depth cameras",
       "twin": "kinects",
@@ -1966,6 +1972,7 @@
     {
       "section": "room",
       "title": "Air and comfort",
+      "chip": "Air",
       "icon": "health",
       "caption": "CO₂, temperature, humidity",
       "twin": "air",
@@ -1974,6 +1981,7 @@
     {
       "section": "room",
       "title": "The big question",
+      "chip": "Why",
       "icon": "about",
       "caption": "What the room is for",
       "twin": null,

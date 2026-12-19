@@ -1,7 +1,8 @@
-"""Room tour: an isometric digital twin of the room drawn on one Tk canvas.
+"""Room tour: a live 3D picture of the room on one Tk canvas.
 
-The lights show their confirmed colour; the layer a tour stop is about pulses gently.
-Positions are a snapshot from Project-X (room_twin.json); nothing here reads sensors.
+The long side of the room runs left to right, depth recedes up and to the right.
+Lights show their confirmed colour; the layer being explained glows and breathes.
+Positions are a Project-X snapshot (room_twin.json); nothing here reads sensors.
 """
 
 import json
@@ -12,145 +13,184 @@ import tkinter as tk
 from panel_common import CHANNEL_COLOURS
 
 TWIN = json.loads(Path(__file__).with_name("room_twin.json").read_text(encoding="utf-8"))
-LAYERS = ("lights", "combo", "irma", "colour", "kinects", "air")
-LAYER_COLOURS = {"combo": "#e0823d", "irma": "#b46ad6", "colour": "#3fb5a6",
-                 "kinects": "#5b9bd5", "air": "#8cc152"}
+LAYER_COLOURS = {"combo": "#f08a3c", "irma": "#b779e0", "colour": "#39c0b0",
+                 "kinects": "#5aa2ea", "air": "#8fd14f"}
+
+
+def rgb(colour):
+    return [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+
+
+def blend(a, b, t):
+    """Colour t of the way from a to b (Tk has no transparency)."""
+    return "#%02x%02x%02x" % tuple(round(x + (y - x) * t) for x, y in zip(rgb(a), rgb(b)))
 
 
 def mix(values):
     """Approximate colour of a light from its eight channel levels (0-100)."""
     total = sum(values) or 1
-    rgb = [0.0, 0.0, 0.0]
-    for value, colour in zip(values, CHANNEL_COLOURS):
-        for i in range(3):
-            rgb[i] += int(colour[1 + 2 * i:3 + 2 * i], 16) * value / total
-    peak = max(rgb) or 1
-    level = 0.35 + 0.65 * min(1.0, max(values) / 100)
-    return "#%02x%02x%02x" % tuple(int(min(255, c / peak * 255 * level)) for c in rgb)
+    out = [sum(rgb(c)[i] * v for v, c in zip(values, CHANNEL_COLOURS)) / total for i in range(3)]
+    peak = max(out) or 1
+    level = 0.45 + 0.55 * min(1.0, max(values) / 100)
+    return "#%02x%02x%02x" % tuple(int(min(255, c / peak * 255 * level)) for c in out)
 
 
 def kelvin(cct, level):
-    """Rough white-point colour for a colour temperature."""
     warm = max(0.0, min(1.0, (cct - 2000) / 5000))
-    r, g, b = 255, 190 + 55 * warm, 120 + 135 * warm
-    k = 0.35 + 0.65 * min(1.0, level / 1900)
-    return "#%02x%02x%02x" % (int(r * k), int(g * k), int(b * k))
+    k = 0.45 + 0.55 * min(1.0, level / 1900)
+    return "#%02x%02x%02x" % (int(255 * k), int((190 + 55 * warm) * k), int((120 + 135 * warm) * k))
 
 
 class PanelTwin:
     def twin_colours(self):
-        """One colour per fixture from the confirmed room lighting."""
+        """One colour per light from the confirmed room lighting."""
         fixtures = TWIN["fixtures"]
         if getattr(self, "confirmed_power", None) == "off":
-            return ["#2a2a2a"] * len(fixtures)
+            return [None] * len(fixtures)
         intent = getattr(self, "room_intent", None)
         if getattr(self, "confirmed_scene", None) == "Gradient" or (intent and intent[0] == "gradient"):
             length = TWIN["room"]["length"]
-            return ["#%02x%02x%02x" % tuple(int(127 + 127 * math.sin(x / length * 6.2 + p)) for p in (0, 2.1, 4.2))
+            return ["#%02x%02x%02x" % tuple(int(140 + 115 * math.sin(x / length * 6.2 + p)) for p in (0, 2.1, 4.2))
                     for x, _ in fixtures]
         if intent and intent[0] == "channels":
             return [mix(intent[1]["values"])] * len(fixtures)
         if intent and intent[0] == "cct":
             return [kelvin(intent[1]["cct"], intent[1]["intensity"])] * len(fixtures)
-        return ["#ffd9a0"] * len(fixtures)  # confirmed on, colour unknown: warm white
+        return ["#ffdca8"] * len(fixtures)  # on, exact colour unknown: warm white
 
-    def twin_view(self, parent, focus, height=430):
-        """Draw the room; `focus` is the layer this stop is about (or None for all)."""
+    def twin_live(self):
+        """One line of what the room is doing now, from readings the panel already has."""
+        parts = []
+        power = getattr(self, "confirmed_power", None)
+        if power in ("on", "off"):
+            scene = getattr(self, "confirmed_scene", None)
+            parts.append("Lights " + power + (" · " + scene if power == "on" and scene else ""))
+        status = getattr(getattr(self, "room_actions", None), "status", None) or {}
+        if isinstance(status.get("lights_answering"), int):
+            parts.append("%d of 10 lights answering" % status["lights_answering"])
+        watts = (status.get("power") or {}).get("watts") if isinstance(status.get("power"), dict) else None
+        if isinstance(watts, (int, float)):
+            parts.append("Room power %d W" % watts)
+        return "  ·  ".join(parts)
+
+    def twin_view(self, parent, focus, height=360):
+        """Draw the room; `focus` is the layer being explained (None: everything, quietly)."""
         canvas = tk.Canvas(parent, height=height, bg=self.bg, highlightthickness=0, bd=0)
         canvas.pack(fill="x")
         room = TWIN["room"]
         L, W, H = room["length"], room["width"], room["height"]
-        state = {"pulse": 0, "job": None}
+        DX, DY, DZ = 0.55, 0.33, 0.78  # oblique projection: depth goes up-right
+        state = {"pulse": 0.0, "job": None}
 
         def draw(event=None):
             width = canvas.winfo_width()
             if width < 200:
                 return
             canvas.delete("all")
-            s = min((width - 40) / (L * 0.92 + W * 0.5), (height - 30) / (L * 0.12 + W * 0.42 + H * 0.8))
-            ox = (width - (L * 0.92 + W * 0.5) * s) / 2
-            oy = 12 + (L * 0.12 + W * 0.42 + H * 0.8) * s
+            s = min((width - 24) / (L + W * DX), (height - 58) / (W * DY + H * DZ))
+            ox = (width - (L + W * DX) * s) / 2
+            oy = height - 26
 
             def p(x, y, z=0.0):
-                return ox + s * (x * 0.92 + y * 0.5), oy - s * (x * 0.12 + y * 0.42 + z * 0.8)
+                return ox + s * (x + y * DX), oy - s * (y * DY + z * DZ)
 
             def poly(points, **style):
                 return canvas.create_polygon([c for q in points for c in p(*q)], **style)
 
-            quiet = self.border
-            # Floor, the two far walls, ceiling outline.
-            poly([(0, 0), (L, 0), (L, W), (0, W)], fill=self.surface, outline=quiet)
-            poly([(0, W, 0), (L, W, 0), (L, W, H), (0, W, H)], fill=self.bg, outline=quiet)
-            poly([(0, 0, 0), (0, W, 0), (0, W, H), (0, 0, H)], fill=self.bg, outline=quiet)
-            for corner in ((L, 0), (L, W), (0, 0)):
-                canvas.create_line(*p(*corner), *p(*corner, H), fill=quiet, dash=(3, 4))
-            canvas.create_line(*p(0, 0, H), *p(L, 0, H), *p(L, W, H), fill=quiet, dash=(3, 4))
-            # Door gap on the near wall and the long table.
-            d0, d1 = room["door"]
-            canvas.create_line(*p(d0, 0), *p(d1, 0), fill=self.bg, width=5)
-            canvas.create_text(*p((d0 + d1) / 2, -0.35), text="Door", fill=self.muted,
-                               font=(self.font_family, 12))
+            bg, edge = self.surface, self.border
+            live = self.twin_live()
+            if live:
+                canvas.create_oval(14, 10, 24, 20, fill=self.good, outline="")
+                canvas.create_text(32, 15, text="Live  " + live, anchor="w", fill=self.ink,
+                                   font=(self.font_family, 13))
+            floor = blend(self.bg, self.ink, 0.06)
+            wall = blend(self.bg, self.ink, 0.03)
+            # Shell: floor, back and left walls, ceiling outline.
+            poly([(0, 0), (L, 0), (L, W), (0, W)], fill=floor, outline=edge)
+            poly([(0, W, 0), (L, W, 0), (L, W, H), (0, W, H)], fill=wall, outline=edge)
+            poly([(0, 0, 0), (0, W, 0), (0, W, H), (0, 0, H)], fill=wall, outline=edge)
+            poly([(0, 0, H), (L, 0, H), (L, W, H), (0, W, H)], fill="", outline=edge, dash=(2, 4))
+            for x, y in ((L, 0), (L, W)):
+                canvas.create_line(*p(x, y), *p(x, y, H), fill=edge, dash=(2, 4))
+            # Light pools on the floor, then the table above them.
+            colours = self.twin_colours()
+            show_light = focus in (None, "lights")
+            for (x, y), colour in zip(TWIN["fixtures"], colours):
+                if colour and show_light:
+                    glow = blend(floor, colour, 0.28 if focus == "lights" else 0.14)
+                    canvas.create_oval(*p(x - 0.75, y - 0.75), *p(x + 0.75, y + 0.75), fill=glow, outline="")
             t = room["table"]
             (x0, x1), (y0, y1), top = t["x"], t["y"], t["top"]
-            poly([(x0, y0, top), (x1, y0, top), (x1, y1, top), (x0, y1, top)], fill=self.control, outline=quiet)
-            for x, y in ((x0, y0), (x1, y0)):
-                canvas.create_line(*p(x, y, 0), *p(x, y, top), fill=quiet)
-            # Lights: ceiling tiles in their confirmed colour, a soft cone below when on.
-            on = getattr(self, "confirmed_power", None) != "off"
-            for (x, y), colour in zip(TWIN["fixtures"], self.twin_colours()):
-                if on and focus in (None, "lights"):
-                    poly([(x - .3, y - .3, H), (x + .3, y - .3, H), (x + .9, y + .5, 0), (x - .9, y - .5, 0)],
-                         fill=colour, outline="", stipple="gray12")
+            poly([(x0, y0, 0), (x1, y0, 0), (x1, y0, top), (x0, y0, top)], fill=blend(bg, self.ink, 0.10), outline="")
+            poly([(x0, y0, top), (x1, y0, top), (x1, y1, top), (x0, y1, top)], fill=blend(bg, self.ink, 0.18),
+                 outline=edge)
+            canvas.create_text(*p((x0 + x1) / 2, (y0 + y1) / 2, top), text="Meeting table",
+                               fill=self.muted, font=(self.font_family, 11))
+            # Door in the near wall; wall names for orientation.
+            d0, d1 = room["door"]
+            canvas.create_line(*p(d0, 0), *p(d1, 0), fill=self.ink, width=3)
+            canvas.create_text(*p((d0 + d1) / 2, 0), text="Door", anchor="n", fill=self.ink,
+                               font=(self.font_family, 12))
+            canvas.create_text(*p(0, W / 2, H + 0.15), text="Whiteboard", fill=self.muted,
+                               font=(self.font_family, 11))
+            canvas.create_text(*p(L, W / 2, H + 0.15), text="Windows", fill=self.muted,
+                               font=(self.font_family, 11))
+            # Ceiling lights.
+            for (x, y), colour in zip(TWIN["fixtures"], colours):
+                fill = colour or blend(bg, self.ink, 0.15)
                 poly([(x - .3, y - .3, H), (x + .3, y - .3, H), (x + .3, y + .3, H), (x - .3, y + .3, H)],
-                     fill=colour, outline=quiet, tags="lights")
-            # Sensors: the focused layer is bright and breathing; the rest are faint dots.
-            grow = 1 + 0.35 * math.sin(state["pulse"] / 3)
-            for layer in ("combo", "irma", "colour"):
-                lit = focus in (None, layer)
-                r = (4 if lit else 2) * (grow if focus == layer else 1)
+                     fill=fill if show_light else blend(bg, fill, 0.35), outline=edge)
+            breathe = 0.5 + 0.5 * math.sin(state["pulse"])
+            # Ceiling sensors: coverage on the floor, a dot on the ceiling.
+            for layer, reach in (("combo", 0.64), ("irma", 1.0), ("colour", 0.0)):
+                lit = focus == layer
+                colour = LAYER_COLOURS[layer]
                 for x, y in TWIN[layer]:
+                    if lit and reach:
+                        poly([(x - reach, y - reach * .8), (x + reach, y - reach * .8),
+                              (x + reach, y + reach * .8), (x - reach, y + reach * .8)],
+                             fill=blend(floor, colour, 0.10 + 0.12 * breathe), outline=blend(floor, colour, 0.5))
                     cx, cy = p(x, y, H)
-                    canvas.create_oval(cx - r, cy - r * .6, cx + r, cy + r * .6,
-                                       fill=LAYER_COLOURS[layer] if lit else quiet, outline="", tags=layer)
-                    if focus == layer and layer != "colour":
-                        half = 0.9 if layer == "combo" else 1.2
-                        poly([(x - half, y - half * .6, 0), (x + half, y - half * .6, 0),
-                              (x + half, y + half * .6, 0), (x - half, y + half * .6, 0)],
-                             outline=LAYER_COLOURS[layer], fill="", dash=(2, 3))
+                    r = (3.5 + 2.5 * breathe) if lit else (2.5 if focus is None else 1.5)
+                    canvas.create_oval(cx - r, cy - r * .7, cx + r, cy + r * .7, outline="",
+                                       fill=colour if lit or focus is None else blend(bg, colour, 0.35))
+            # Kinect cameras in the corners, with their view down to the floor.
             for kinect in TWIN["kinects"]:
                 (x, y, z), (dx, dy, dz) = kinect["at"], kinect["look"]
-                lit = focus in (None, "kinects")
+                lit = focus == "kinects"
+                colour = LAYER_COLOURS["kinects"]
+                if lit:
+                    reach = z / -dz
+                    tx, ty = x + dx * reach, y + dy * reach
+                    side = (-dy * 1.3, dx * 1.3)
+                    poly([(x, y, z), (tx + side[0], ty + side[1]), (tx - side[0], ty - side[1])],
+                         fill=blend(floor, colour, 0.12 + 0.10 * breathe), outline=blend(floor, colour, 0.6))
                 cx, cy = p(x, y, z)
-                canvas.create_rectangle(cx - 6, cy - 4, cx + 6, cy + 4,
-                                        fill=LAYER_COLOURS["kinects"] if lit else quiet, outline="")
-                if focus == "kinects":
-                    reach = 3.2 * grow / 1.2
-                    for spread in (-0.45, 0.45):
-                        ex, ey = dx - dy * spread, dy + dx * spread
-                        canvas.create_line(cx, cy, *p(x + ex * reach, y + ey * reach, max(0, z + dz * reach)),
-                                           fill=LAYER_COLOURS["kinects"], dash=(4, 3))
+                fill = colour if lit or focus is None else blend(bg, colour, 0.35)
+                canvas.create_rectangle(cx - 7, cy - 4, cx + 7, cy + 4, fill=fill, outline="")
+            # Air monitors on the walls.
             for x, y, z in TWIN["air"]:
-                lit = focus in (None, "air")
-                r = (6 if lit else 3) * (grow if focus == "air" else 1)
+                lit = focus == "air"
+                colour = LAYER_COLOURS["air"]
                 cx, cy = p(x, y, z)
-                canvas.create_rectangle(cx - r, cy - r, cx + r, cy + r,
-                                        fill=LAYER_COLOURS["air"] if lit else quiet, outline="")
-                if focus == "air":
-                    canvas.create_text(cx, cy - r - 10, text="CO₂ · °C · %", fill=self.ink,
-                                       font=(self.font_family, 11))
+                r = (5 + 3 * breathe) if lit else 4
+                if lit:
+                    canvas.create_oval(cx - 3 * r, cy - 3 * r, cx + 3 * r, cy + 3 * r, outline=colour,
+                                       width=1, dash=(2, 3))
+                canvas.create_rectangle(cx - r, cy - r, cx + r, cy + r, outline="",
+                                        fill=colour if lit or focus is None else blend(bg, colour, 0.35))
 
         def animate():
             state["job"] = None
-            if not canvas.winfo_exists():
-                return
-            state["pulse"] += 1
-            draw()
-            state["job"] = canvas.after(140, animate)
+            if canvas.winfo_exists():
+                state["pulse"] += 0.6
+                draw()
+                state["job"] = canvas.after(250, animate)
 
         canvas.bind("<Configure>", draw)
         canvas.bind("<Destroy>", lambda event: state["job"] and canvas.after_cancel(state["job"]))
         if focus not in (None, "lights"):
-            state["job"] = canvas.after(140, animate)
+            state["job"] = canvas.after(250, animate)
         canvas._draw, canvas._colours = draw, None
         self.twin_canvas = canvas
         return canvas
@@ -160,7 +200,7 @@ class PanelTwin:
         canvas = getattr(self, "twin_canvas", None)
         if canvas is None or not canvas.winfo_exists():
             return
-        colours = (getattr(self, "confirmed_power", None), tuple(self.twin_colours()))
+        colours = (self.twin_live(), tuple(self.twin_colours()))
         if colours != canvas._colours:
             canvas._colours = colours
             canvas._draw()
