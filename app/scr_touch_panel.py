@@ -634,7 +634,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
     def section(self, parent, title=None, right=None):
         """A titled group. `right` builds a widget for the header's right side."""
         frame = tk.Frame(parent, bg=parent.cget("bg"))
-        frame.pack(fill="x", pady=(0, 3 * GAP))
+        frame.pack(fill="x", pady=(0, 2 * GAP))
         if title:
             header = tk.Frame(frame, bg=frame.cget("bg"))
             header.pack(fill="x", pady=(0, GAP))
@@ -674,6 +674,22 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
         if note:
             self.note(frame, note)
         return menu
+
+    def action_grid(self, parent, items, columns=2):
+        """Buttons with a one-line note under each, read left to right, top to bottom."""
+        grid = tk.Frame(parent, bg=parent.cget("bg"))
+        grid.pack(fill="x")
+        buttons = []
+        for index, (text, action, note) in enumerate(items):
+            row, column = divmod(index, columns)
+            grid.columnconfigure(column, weight=1, uniform="actions")
+            cell = tk.Frame(grid, bg=grid.cget("bg"))
+            cell.grid(row=row, column=column, sticky="nsew", padx=(0 if column == 0 else GAP, 0), pady=(0, GAP))
+            button = self.button(cell, text, action)
+            button.pack(fill="x")
+            self.note(cell, note)
+            buttons.append(button)
+        return buttons
 
     def row_buttons(self, parent, items, height=TOUCH):
         row = tk.Frame(parent, bg=parent.cget("bg"), height=height)
@@ -971,14 +987,12 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             if button is not None and button.winfo_exists() and button.cget("state") != state:
                 button.config(state=state)
         interlock = self.restart_interlock()
-        legacy = "Opening" if self.release_target in ("original", "legacy_save") else "Legacy"
-        fallback = "Open Legacy app"
-        for name, text in (("legacy_button", legacy), ("original_fallback_button", fallback)):
-            button = getattr(self, name, None)
-            if button is not None and button.winfo_exists():
-                style = "disabled" if interlock else state
-                if button.cget("text") != text or button.cget("state") != style:
-                    button.config(text=text, state=style)
+        text = "Opening" if self.release_target in ("original", "legacy_save") else "Legacy"
+        button = getattr(self, "legacy_button", None)
+        if button is not None and button.winfo_exists():
+            style = "disabled" if interlock else state
+            if button.cget("text") != text or button.cget("state") != style:
+                button.config(text=text, state=style)
         destination = self.current_destination()
         for button in getattr(self, "rail_buttons", []):
             key, icon = button._rail
@@ -1809,7 +1823,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelClassic, PanelReco
             observed, observed_at = ssh_observation
         return {
             "state": state,
-            "services": sensor_summary(getattr(self, "room_services", [])) + ssh_rows,
+            # The room computer's own check covers the same services; show one list, not two.
+            "services": ssh_rows or sensor_summary(getattr(self, "room_services", [])),
             "observed_at": observed_at,
             "age_s": None if observed is None else max(0, monotonic() - observed),
             "checking": checking,

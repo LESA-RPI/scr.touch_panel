@@ -31,6 +31,13 @@ class PanelGuidance:
         self.diagnostics_rows.pack(fill="x")
         self.diagnostics_empty = self.label(self.diagnostics_rows, "Not checked yet.", muted=True)
         self.diagnostics_entries, self.diagnostics_rows_key = [], None
+        here = tk.Frame(room, bg=self.bg)
+        here.pack(fill="x")
+        self.label(here, "This panel").pack(side="left")
+        self.health_details = self.label(here, muted=True)
+        self.health_details.pack(side="right")
+        self.power_label = self.label(here, muted=True)
+        self.power_label.pack(side="right", padx=2 * GAP)
         self.system_blind_status_label = self.note(room)
         self.diagnostics_message = self.note(room)
         self.update_blind_buttons()
@@ -41,28 +48,12 @@ class PanelGuidance:
 
         self.recovery_contents(self.section(self.body, "Fix a problem", topics))
 
-        def facts(header):
-            box = tk.Frame(header, bg=self.bg)
-            self.health_details = self.label(box, size="small", muted=True)
-            self.health_details.pack(side="right")
-            self.power_label = self.label(box, size="small", muted=True)
-            self.power_label.pack(side="right", padx=2 * GAP)
-            return box
-
-        panel = self.section(self.body, "This panel", facts)
-        reboot, shutdown, legacy = self.row_buttons(panel, [
-            ("Restart panel", lambda: self.confirm_power("reboot"), False),
-            ("Shut down", lambda: self.confirm_power("shutdown"), False),
-            ("Open Legacy app", lambda: self.show("original"), False),
-        ])
-        self.power_buttons = [(reboot, "reboot"), (shutdown, "shutdown")]
-        self.original_fallback_button = legacy
         self.poll_power()
         self.update_health()
 
     def support_topic_contents(self):
         """One help topic at a time, with an obvious way back to System."""
-        self.power_buttons, self.original_fallback_button = [], None
+        self.power_buttons = []
         back = self.button(self.body, "‹  Back to System", self.close_support)
         back.config(font=(self.font_family, 17), pady=10)
         back.pack(anchor="w", pady=(0, 10))
@@ -190,6 +181,9 @@ class PanelGuidance:
         for label, text in ((self.diagnostics_message, detail), (self.diagnostics_age, observed)):
             if label.cget("text") != text:
                 label.config(text=text)
+        message = self.diagnostics_message  # an empty note takes no space
+        if bool(detail) != bool(message.winfo_manager()):
+            message.pack(fill="x", pady=(GAP // 2, 0)) if detail else message.pack_forget()
         colour = self.warning if data["state"] == "unavailable" else self.ink
         if self.diagnostics_message.cget("fg") != colour:
             self.diagnostics_message.config(fg=colour)
@@ -214,7 +208,7 @@ class PanelGuidance:
                 result.pack(side="right")
                 self.diagnostics_entries.append((row, heading, result))
             row, heading, result = self.diagnostics_entries[index]
-            row.pack(fill="x", pady=3)
+            row.pack(fill="x")
             heading.config(text=name)
             result.config(
                 text=text or ("Listed" if status == "listed" else "Missing"),

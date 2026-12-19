@@ -8,6 +8,7 @@ SSH_ORIGINAL_COMMAND (or argv for a manual run). Nothing free-form is accepted.
   status          read-only facts: lights, light service, ROS, Status, memory, power
   restart-lights  restart the light service; power-cycle the lights outlet first
                   only when a light is off the network
+  power-cycle-lights  restart-lights, always switching the lights outlet off and on
   restart-services  restart every room service (ROS and Status) to free the memory
                   their tmux server leaks; refused if anything else is in use
 
@@ -275,8 +276,8 @@ def begin(name):
     return lock, stamp
 
 
-def restart_lights():
-    held = begin("restart-lights")
+def restart_lights(power=False):
+    held = begin("power-cycle-lights" if power else "restart-lights")
     if not held:
         return
     lock, stamp = held
@@ -308,10 +309,10 @@ def restart_lights():
 
         phase = "checking which lights answer"
         missing = sorted(set(lights()) - set(answering()))
-        if missing:
+        if missing or power:
             phase = "switching the lights outlet off"
-            say(step="power", detail="%d light(s) off the network. Turning the lights off and on; "
-                                     "the room goes dark for about a minute." % len(missing))
+            say(step="power", detail="Turning the ceiling lights off and on at the power strip; "
+                                     "the room goes dark for about a minute.")
             pdu.switch(LIGHTS_OUTLET, False)
             outlet_on = not pdu.wait(LIGHTS_OUTLET, False)
             if outlet_on:
@@ -366,10 +367,14 @@ def restart_lights():
                     "The light service could not be confirmed. Ask the room host."))
 
     if len(up) == 10 and passes and passes[0] == passes[1]:
-        return say(result="done", lights_answering=10, power_cycled=bool(missing),
+        return say(result="done", lights_answering=10, power_cycled=bool(missing or power),
                    detail="Lights restarted; all 10 answer.")
-    return say(result="partial", lights_answering=len(up), power_cycled=bool(missing),
+    return say(result="partial", lights_answering=len(up), power_cycled=bool(missing or power),
                detail="Light service restarted; %d of 10 lights answer." % len(up))
+
+
+def power_cycle_lights():
+    restart_lights(power=True)
 
 
 def restart_services():
@@ -422,7 +427,8 @@ def restart_services():
     return say(result="done", memory=memory(), detail="Room services restarted; all lights answer.")
 
 
-VERBS = {"status": status, "restart-lights": restart_lights, "restart-services": restart_services}
+VERBS = {"status": status, "restart-lights": restart_lights, "power-cycle-lights": power_cycle_lights,
+         "restart-services": restart_services}
 
 
 def main():

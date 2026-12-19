@@ -11,7 +11,7 @@ FONT = "Cantarell"
 # The panel's whole design system: four text styles, one spacing step, one touch height.
 # Pages use these names; only the clock, weather and Home's two big light buttons go larger.
 TEXT = {"title": 25, "heading": 20, "body": 17, "small": 14}
-GAP = 8      # between related items; sections are 3 × GAP apart
+GAP = 8      # between related items; sections are 2 × GAP apart
 TOUCH = 56   # every button row and selector
 CHANNELS = ("Blue 1", "Blue 2", "Blue 3", "Lime", "Amber", "Orange", "Red 1", "Red 2")
 CHANNEL_COLOURS = (
@@ -47,6 +47,8 @@ PAGE_REFERENCES = (
     "recovery_button",
     "restart_button",
     "services_button",
+    "power_cycle_button",
+    "power_buttons",
     "home_blind_row",
     "weather_symbol",
     "weather_symbol_size",

@@ -11,8 +11,8 @@ import os
 import subprocess
 from time import monotonic
 
-VERBS = {"status": 30, "restart-lights": 330, "restart-services": 480}  # verb: timeout in seconds
-RESTARTS = ("restart-lights", "restart-services")
+VERBS = {"status": 30, "restart-lights": 330, "power-cycle-lights": 330, "restart-services": 480}  # seconds
+RESTARTS = ("restart-lights", "power-cycle-lights", "restart-services")
 STATUS_EVERY_S = 300
 
 

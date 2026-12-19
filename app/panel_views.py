@@ -96,7 +96,7 @@ class PanelViews:
         self.advanced_sidebar_buttons = []
         self.advanced_detail = None
         self.advanced_detail_key = None
-        sidebar = tk.Frame(shell, bg=self.bg, width=250)
+        sidebar = tk.Frame(shell, bg=self.bg, width=210)
         self.advanced_sidebar = sidebar
         sidebar.pack_propagate(False)
         sidebar.grid_propagate(False)
@@ -503,12 +503,15 @@ class PanelViews:
             blinds = self.blind_state()
             if blinds["connected"]:
                 self.setting(content, "Blind movement", [("Allowed", True), ("Locked", False)],
-                             self.blinds_enabled, self.choose_blinds_enabled, blinds["reason"])
+                             self.blinds_enabled, self.choose_blinds_enabled)
             self.setting(content, "Blinds on Home", [("Shown", "disabled"), ("Hidden", "hidden")],
                          self.blinds_display, self.choose_blinds_display,
                          None if blinds["connected"] else BLINDS_UNAVAILABLE)
 
-    def about_contents(self, parent):
+    def about_contents(self, page):
+        self.website_qr(page)
+        parent = tk.Frame(page, bg=self.bg)
+        parent.pack(side="left", fill="both", expand=True, anchor="n")
         self.label(parent, "Smart Conference Room", "title").pack(anchor="w")
         self.label(parent, "Touch panel · " + VERSION + (" · build " + BUILD_COMMIT if BUILD_COMMIT else ""),
                    "body", True).pack(anchor="w", pady=(0, 3 * GAP))
@@ -516,8 +519,8 @@ class PanelViews:
                      "Original contributors are credited in the repository history.",
                      "Source: github.com/LESA-RPI/scr.touch_panel",
                      "Icons: Lucide · lucide.dev"):
-            self.label(parent, line, "body", line != "Built by Diyanko Bhowmik").pack(anchor="w", pady=(0, GAP))
-        self.website_qr(parent)
+            self.wrap_label(self.label(parent, line, "body", line != "Built by Diyanko Bhowmik")).pack(
+                fill="x", pady=(0, GAP))
 
     def website_qr(self, parent):
         """QR code for the room website, so visitors can open it on a phone."""
@@ -531,7 +534,7 @@ class PanelViews:
         except tk.TclError:
             image = None
         card = tk.Frame(parent, bg=parent.cget("bg"))
-        card.place(relx=1.0, rely=0.0, anchor="ne")
+        card.pack(side="right", anchor="n", padx=(3 * GAP, 0))
         network = self.label(
             card,
             "1. Join Wi-Fi: " + ROOM_NETWORK_NAME if ROOM_NETWORK_NAME

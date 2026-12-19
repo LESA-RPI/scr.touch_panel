@@ -71,7 +71,7 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
     chip = view.connection_badge
     assert chip.cget("text") == "Restarting" and chip.cget("fg") == panel.THEMES[theme]["warning"]
     assert view.restart_button.cget("text") == "Restarting…" and view.restart_button.cget("state") == "disabled"
-    for legacy in (view.legacy_button, view.original_fallback_button):
+    for legacy in (view.legacy_button,):
         assert legacy.winfo_ismapped() and legacy.cget("state") == "disabled"
         assert legacy.cget("text") in ("Legacy", "Open Legacy app")  # reason is in the status line
 
@@ -82,7 +82,7 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
     assert view.connection_text.get() == "Check needed"
     blinds = view.system_blind_status_label
     assert blinds.winfo_ismapped() and blinds.winfo_reqwidth() <= blinds.winfo_width()
-    for legacy in (view.legacy_button, view.original_fallback_button):
+    for legacy in (view.legacy_button,):
         assert legacy.cget("state") == "disabled" and legacy.cget("text") in ("Legacy", "Open Legacy app")
         assert legacy.winfo_reqwidth() <= legacy.winfo_width()
 
@@ -111,8 +111,8 @@ def test_contextual_status_opens_visible_lighting_recovery_without_a_room_action
     assert view.recovery_button.cget("text") == "Check connection"
     assert view.recovery_button.cget("state") == "normal"
     assert button(view, "Restart panel").winfo_ismapped()
-    assert button(view, "Shut down").winfo_ismapped()
-    assert button(view, "Open Legacy app").winfo_ismapped()
+    assert button(view, "Shut down panel").winfo_ismapped()
+    assert button(view, "Power-cycle lights").winfo_ismapped()
     assert not worker.stdin.getvalue()
     view.worker = None
 
