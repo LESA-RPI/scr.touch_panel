@@ -1,23 +1,38 @@
 name: Tests
-on: [push, pull_request]
+on: [push, workflow_dispatch]
 permissions:
   contents: read
+  actions: read  # the last run's pictures, to show what changed
 jobs:
-  pytest:
+  check:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: tests, arguments: ''}
+          - {name: pictures, arguments: pictures}
+          - {name: poke, arguments: poke}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
       - run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb fonts-cantarell
       - run: python -m pip install pytest -r app/requirements.txt
-      - run: xvfb-run -a -s "-screen 0 1280x800x24" python check.py --pictures
+      - run: xvfb-run -a -s "-screen 0 1280x800x24" python check.py ${{ matrix.arguments }}
+      - name: Compare with the last good run
+        if: matrix.name == 'pictures'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh run list --workflow Tests --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          test -z "$last" || gh run download "$last" -n panel-pictures -D check-previous || true
+          python tests/walk.py compare check-previous check-pictures
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.name == 'pictures'
         with:
           name: panel-pictures
           path: check-pictures/

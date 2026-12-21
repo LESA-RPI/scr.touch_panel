@@ -231,6 +231,9 @@ a room computer with canned replies, so every button works without the room. `--
 lights off the network to try the recovery screens. It needs Linux (a Linux desktop or WSL with
 `python3-tk`); the tests use the same `FakeRoom`.
 
-`python check.py` runs every test; `python check.py tests/test_tour.py` runs some; `python check.py
---pictures` also saves each page into `check-pictures/` (needs a display, or `xvfb-run -a`). CI runs
-`check.py --pictures` on every push and keeps the pictures as the run's `panel-pictures` artifact.
+`python check.py` runs every test; `python check.py tests/test_tour.py` runs some. Two more checks use
+the pretend room and need a display (or `xvfb-run -a`): `python check.py pictures` draws every page into
+`check-pictures/`, and `python check.py poke` taps at random while the light helper dies and lights drop
+out, then expects the panel to recover by itself. A failed poke prints its seed; `python check.py poke 45
+SEED` repeats it. CI runs all three on every push and lists the pages that changed in the run's summary,
+with before and after pictures in the `panel-pictures` download.

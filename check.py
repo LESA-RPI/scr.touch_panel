@@ -1,33 +1,31 @@
 """Check everything before a commit: python check.py
 
-    python check.py                 all tests: panel, website, shared content, room actions
+    python check.py                      all tests: panel, website, shared content, room actions
     python check.py tests/test_tour.py   only these tests (any pytest arguments)
-    python check.py --pictures      also draw every page in the fake room (Linux, see WORKFLOWS.md)
+    python check.py pictures             draw every page of the panel into check-pictures/
+    python check.py poke                 tap at random while the pretend room breaks; it must recover
 
-CI runs the same command, so a green check here means a green check there.
+Pictures and poke use the pretend room, so they need Linux with a display (see WORKFLOWS.md).
+CI runs all three side by side, so a green check here means a green check there.
 """
 import os
 import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+WALKS = {"pictures": ["pictures", "check-pictures"], "poke": ["poke"]}
 
 
 def main(argv):
-    pictures = "--pictures" in argv
-    tests = [a for a in argv if a != "--pictures"] or ["tests", "-q"]
-    # Test files go in the checkout, so a locked-down system temp folder never breaks the check.
-    scratch = ["--basetemp", os.path.join(ROOT, ".check-tmp")]
-    steps = [("Tests", [sys.executable, "-m", "pytest", "-p", "no:cacheprovider"] + scratch + tests)]
-    if pictures:
-        steps.append(("Pictures", [sys.executable, os.path.join("app", "fake_room.py"), "--pictures", "check-pictures"]))
-    for name, command in steps:
-        print("== %s: %s" % (name, " ".join(command)), flush=True)
-        if subprocess.call(command, cwd=ROOT) != 0:
-            print("== %s FAILED" % name)
-            return 1
-    print("== All checks passed" + (" · pictures in check-pictures/" if pictures else ""))
-    return 0
+    if argv and argv[0] in WALKS:
+        command = [sys.executable, os.path.join("tests", "walk.py")] + WALKS[argv[0]] + argv[1:]
+    else:
+        # Test files go in the checkout, so a locked-down system temp folder never breaks the check.
+        command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--basetemp",
+                   os.path.join(ROOT, ".check-tmp")] + (argv or ["tests", "-q"])
+    failed = subprocess.call(command, cwd=ROOT)
+    print("== FAILED" if failed else "== Passed")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

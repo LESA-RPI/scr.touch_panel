@@ -2,11 +2,10 @@
 
     python app/fake_room.py                    open the panel against ten simulated lights
     python app/fake_room.py --silent 2         two lights off the network (try the recovery screens)
-    python app/fake_room.py --pictures DIR     draw every page into DIR and close (used by check.py)
 
 Linux only (the panel talks to its helper over pipes). Nothing here reaches the real room:
 the helper answers from FakeRoom, and room actions answer with canned replies.
-The tests use the same FakeRoom, so what you try here is what they check.
+The tests and tests/walk.py use the same room, so what you try here is what they check.
 """
 import argparse
 import json
@@ -82,143 +81,35 @@ def room_computer(command, **kwargs):
     return subprocess.Popen([sys.executable, "-c", body], **kwargs)
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--silent", type=int, default=0, help="lights off the network (0-10)")
-    parser.add_argument("--pictures", metavar="DIR", help="draw every page into DIR, then close")
-    parser.add_argument("--theme", default="light", choices=["light", "dark", "auto"])
-    options = parser.parse_args(argv)
+def run(panel_class=None, theme="light", silent=0):
+    """Open the panel against the pretend room. A check passes its own Panel subclass (tests/walk.py)."""
     if not sys.platform.startswith("linux"):
-        parser.error("The fake room needs Linux (CI, WSL or a Linux desktop).")
-    os.environ.update(SCR_FAKE_ROOM="1", SCR_FAKE_SILENT=str(options.silent), ROS_MASTER_URI=MASTER)
+        sys.exit("The fake room needs Linux (CI, WSL or a Linux desktop).")
+    os.environ.update(SCR_FAKE_ROOM="1", SCR_FAKE_SILENT=str(silent), ROS_MASTER_URI=MASTER)
     for name in ("SCR_STATUS_URL", "SCR_ROOM_ACTION_HOST", "SCR_ROOM_ACTION_KEY"):
         os.environ.pop(name, None)  # nothing from a real deployment reaches the pretend room
     work = tempfile.mkdtemp(prefix="scr-fake-room-")
-    key = os.path.join(work, "key")
+    key, settings = os.path.join(work, "key"), os.path.join(work, "settings.json")
     open(key, "w").close()
-    with open(os.path.join(work, "prefs.json"), "w") as stream:
-        json.dump({"theme": options.theme, "idle_timeout": 0}, stream)
+    with open(settings, "w") as stream:
+        json.dump({"theme": theme, "idle_timeout": 0}, stream)
 
     import room_actions
     import scr_touch_panel as panel
     real = room_actions.RoomActions
-    panel.RoomActions = lambda host, key_path: real(host, key_path, popen=room_computer)
-    if options.pictures:
-        panel.Panel = pictures(panel.Panel, options.pictures)
-    code = panel.main([
+    panel.RoomActions = lambda host, key_path: real(host, key_path, popen=lambda *a, **k: room_computer(*a, **k))
+    panel.Panel = panel_class or panel.Panel
+    return panel.main([
         "--live-lights", "--windowed", "--expected-master", MASTER,
-        "--journal", os.path.join(work, "journal.jsonl"), "--preferences", os.path.join(work, "prefs.json"),
+        "--journal", os.path.join(work, "journal.jsonl"), "--preferences", settings,
         "--lighting-state", os.path.join(work, "lighting.json"),
         "--room-action-host", "fake@room", "--room-action-key", key,
     ])
-    return code or (1 if options.pictures and not READY else 0)
-
-
-READY = []  # set when the pictures run saw the lights confirmed
-
-
-def pictures(Panel, folder):
-    """A Panel that visits each page once the lights are read, saves it, then closes."""
-    from PIL import ImageGrab
-    import time
-    import weather
-    from panel_common import light_problem
-
-    class Pictures(Panel):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            os.makedirs(folder, exist_ok=True)
-            from panel_guides import DEMO
-            stop = next(i for i, t in enumerate(DEMO) if t.get("chip") == "Combo")
-            topic = next(i for i, t in enumerate(DEMO) if t.get("steps"))
-            pages = [("home", self.open_home), ("lights", self.open_lighting)]
-            pages += [("lights-" + tab, lambda tab=tab: self.choose_lighting_tab(tab))
-                      for tab in ("white", "scenes", "programmes", "channels")]
-            pages += [("help", self.open_guide), ("help-topic", lambda: self.choose_guide(topic)),
-                      ("tour", self.open_tour), ("tour-combo", lambda: self.choose_guide(stop)),
-                      ("settings", self.open_settings)]
-            pages += [("settings-" + page, lambda page=page: self.open_advanced(page))
-                      for page in ("screen", "appearance", "clock", "about")]
-            pages += [("system", lambda: self.open_advanced("system")),
-                      ("system-topic", lambda: self.choose_support(0)),
-                      ("system-commands", lambda: (self.choose_support(2), self.toggle_support_commands())),
-                      ("system-commands-step", lambda: self.change_support_step(1)),
-                      ("system-commands-one", lambda: (self.choose_support(1), self.toggle_support_commands())),
-                      ("system-back", self.close_support),
-                      ("clock", lambda: self.show("visitor")), ("home-again", self.open_home),
-                      ("confirm", lambda: self.restart_lights_pressed("restart-lights")),
-                      ("confirm-cancelled", self.cancel_dialogs)]
-            pages += [("dark-" + name, show) for name, show in
-                      [("home", lambda: (self.choose("theme", "dark"), self.sample_weather(), self.open_home()))]
-                      + [page for page in pages if page[0] in (
-                          "lights-white", "lights-programmes", "help-topic", "tour-combo", "settings-screen",
-                          "system", "clock")]]
-            pages += [("problem-home", lambda: (self.problem(), self.open_home())),
-                      ("problem-system", lambda: self.open_advanced("system")),
-                      ("problem-cleared", self.problem_over),
-                      ("legacy-strip", lambda: (setattr(self, "mode", "original"), self.render())),
-                      ("home-last", lambda: (setattr(self, "mode", "room"), self.render()))]
-            # Real commands through the real helper first: off, then on, each confirmed by readback.
-            steps = [(lambda: self.preset("Off"), "off"), (self.lights_on, "on")]
-            self.root.after(8000, lambda: self.command(steps, pages))
-
-        def sample_weather(self):
-            today = time.strftime("%Y-%m-%d")
-            self.weather_reading = weather.validate({
-                "temperature_f": 41, "condition": "Partly cloudy", "code": 2, "sunrise": today + "T07:00",
-                "sunset": today + "T17:00", "model_time": today + "T12:00", "feels_like_f": 36,
-                "high_f": 45, "low_f": 30, "rain_chance": 20})
-            self.weather_good = time.monotonic()
-
-        def problem(self):
-            self.light_problem = light_problem({"silent": [[0, 0], [0, 2]]})
-            self.recovery.state.update(status="uncertain")
-
-        def problem_over(self):
-            self.light_problem = ""
-            self.recovery.state.update(status="normal")
-            self.update_light_buttons()
-
-        def cancel_dialogs(self):
-            for window in self.root.winfo_children():
-                if hasattr(window, "_buttons"):
-                    window._buttons[0].invoke()  # Cancel
-
-        def command(self, steps, pages):
-            if not steps:
-                return self.visit(pages)
-            (send, power), rest = steps[0], steps[1:]
-            send()
-
-            def confirmed():
-                if self.confirmed_power != power or self.light_state != "ready":
-                    print(json.dumps({"command": power, "confirmed": self.confirmed_power,
-                                      "light_state": self.light_state}), flush=True)
-                    return self.close("pictures")  # READY stays empty: the check fails
-                self.command(rest, pages)
-            self.root.after(4000, confirmed)
-
-        def visit(self, pages):
-            if not pages:
-                print(json.dumps({"pictures": folder, "light_state": self.light_state}), flush=True)
-                if self.light_state == "ready":
-                    READY.append(True)
-                self.close("pictures")
-                return
-            (name, show), rest = pages[0], pages[1:]
-            show()
-            self.root.update()
-
-            def save():
-                r = self.root
-                box = (r.winfo_rootx(), r.winfo_rooty(), r.winfo_rootx() + r.winfo_width(),
-                       r.winfo_rooty() + r.winfo_height())
-                ImageGrab.grab(box).save(os.path.join(folder, name + ".png"))
-                self.visit(rest)
-            self.root.after(700, save)
-
-    return Pictures
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--silent", type=int, default=0, help="lights off the network (0-10)")
+    parser.add_argument("--theme", default="light", choices=["light", "dark", "auto"])
+    options = parser.parse_args()
+    sys.exit(run(theme=options.theme, silent=options.silent))
