@@ -208,18 +208,18 @@ def test_read_only_initial_acquire_failure_keeps_original_fallback_available(rec
     assert recoverable.recovery.state["status"] == "normal"
     recoverable.light_state = "failed"
     destinations = []
-    monkeypatch.setattr(recoverable, "render", lambda: destinations.append(recoverable.mode))
+    monkeypatch.setattr(recoverable, "render", lambda: destinations.append(recoverable.page))
     monkeypatch.setattr(recoverable, "cancel_hold", lambda: None)
     monkeypatch.setattr(recoverable, "update_navigation_buttons", lambda: None)
-    recoverable.show("original")
-    assert destinations == ["original"]
+    recoverable.show("legacy")
+    assert destinations == ["legacy"]
     assert recoverable.recovery.state["status"] == "legacy"
 
 
 def test_legacy_can_reopen_after_failed_return(recoverable):
     recoverable.recovery.mark_uncertain("Previous lighting ownership is unresolved.")
-    recoverable.show("original")
-    assert recoverable.mode == "original"
+    recoverable.show("legacy")
+    assert recoverable.page == "legacy"
     assert recoverable.recovery_snapshot()["write_blocked"]
 
 
@@ -340,7 +340,7 @@ def test_legacy_waits_for_preserving_release_and_successful_helper_exit(recovera
     worker, starts = live_helper(view), []
     monkeypatch.setattr(select, "select", lambda *unused: ([], [], []))
     monkeypatch.setattr(view, "start_legacy", lambda: starts.append("child") or True)
-    view.show("original")
+    view.show("legacy")
     assert view.pending["action"] == "release" and not starts
     view.worker_buffer = json.dumps({"version": 1, "request_id": view.pending["request_id"],
                                     "state": "released", "preserved": preserved}) + "\n"
@@ -366,9 +366,9 @@ def test_open_starts_exactly_one_child_after_checkpoint(recoverable, monkeypatch
 
     monkeypatch.setattr(subprocess, "Popen", popen)
     view.legacy_paths()[1].write_bytes(b"old log\n")
-    view.show("original")
-    view.show("original")
-    assert view.mode == "original" and len(calls) == 1
+    view.show("legacy")
+    view.show("legacy")
+    assert view.page == "legacy" and len(calls) == 1
     argv, options = calls[0]
     assert argv == ["classic-python", "-u", "-B", str(Path(panel.__file__).with_name("run_original.py")),
                     "--classic-dir", view.args.classic_dir]
@@ -383,7 +383,7 @@ def test_home_and_self_exit_stop_group_and_reap_before_helper(recoverable, monke
     view = recoverable
     child, events = LegacyChild(), []
     view.legacy_process = child
-    view.mode = "original"
+    view.page = "legacy"
     view.recovery.enter_legacy()
     # Windows also exercises the POSIX contract using fakes.
     monkeypatch.setattr(panel_recovery.os, "killpg", lambda pid, sig: events.append((pid, sig)), raising=False)
@@ -392,7 +392,7 @@ def test_home_and_self_exit_stop_group_and_reap_before_helper(recoverable, monke
     if self_exit:
         child.returncode = 1
     else:
-        view.show("room")
+        view.show("home")
     view.poll_legacy()
     assert events[0] == (child.pid, signal.SIGTERM)
     if not self_exit:
@@ -405,7 +405,7 @@ def test_home_and_self_exit_stop_group_and_reap_before_helper(recoverable, monke
         child.returncode = -9 if force else 0
         view.poll_legacy()
     assert events[-1] == ("helper", True, {"legacy_return": True})
-    assert view.mode == "room" and view.legacy_process is None
+    assert view.page == "home" and view.legacy_process is None
     assert not view.legacy_paths()[0].exists()
 
 
@@ -428,7 +428,7 @@ def test_startup_stops_previous_process_before_return(recoverable, monkeypatch, 
         pid = None
         view.poll_legacy()
     assert events[-1] == ("helper", {"legacy_return": True})
-    assert view.mode == "room"
+    assert view.page == "home"
 
 
 def test_upgrade_can_stop_validated_old_boot_process_without_own_group(recoverable, monkeypatch):
@@ -513,13 +513,13 @@ def test_legacy_input_waits_for_background_handoff_save(recoverable, monkeypatch
 
     monkeypatch.setattr(guard, "_persist", stalled)
     rendered = []
-    monkeypatch.setattr(recoverable, "render", lambda: rendered.append(recoverable.mode))
+    monkeypatch.setattr(recoverable, "render", lambda: rendered.append(recoverable.page))
     monkeypatch.setattr(recoverable, "cancel_hold", lambda: None)
     monkeypatch.setattr(recoverable, "update_navigation_buttons", lambda: None)
     try:
-        recoverable.show("original")
+        recoverable.show("legacy")
         assert entered.wait(1)
-        assert recoverable.mode == "room" and not rendered
+        assert recoverable.page == "home" and not rendered
         assert recoverable.release_target == "legacy_save"
         if timed_out:
             recoverable.legacy_save_started -= 11
@@ -530,12 +530,12 @@ def test_legacy_input_waits_for_background_handoff_save(recoverable, monkeypatch
     assert guard.settled.wait(2)
     REAL_POLL_WORKER(recoverable)
     if timed_out:
-        recoverable.show("original")
+        recoverable.show("legacy")
         assert guard.settled.wait(2)
         REAL_POLL_WORKER(recoverable)
-        assert rendered == ["original"] and recoverable.mode == "original"
+        assert rendered == ["legacy"] and recoverable.page == "legacy"
     else:
-        assert rendered == ["original"] and recoverable.mode == "original"
+        assert rendered == ["legacy"] and recoverable.page == "legacy"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Linux helper pipe")
@@ -754,9 +754,9 @@ def test_legacy_entry_path_and_remote_commands_share_restart_interlock(recoverab
     else:
         view.recovery.begin_restart()
     blocker = view.restart_interlock()
-    view.show("original")
-    assert view.mode == "room" and view.messages[-1] == blocker
-    assert view.mode == "room" and view.release_target is None
+    view.show("legacy")
+    assert view.page == "home" and view.messages[-1] == blocker
+    assert view.page == "home" and view.release_target is None
     finish_room_action(view)
 
 

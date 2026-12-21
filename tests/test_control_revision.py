@@ -58,10 +58,10 @@ def test_timing_event_keeps_revision_and_command_dispatches_only_once(journalled
     assert durable is False
     command = envelope("on", revision=revision)
     receipt = dispatch(bridge, owner, command)
-    assert receipt["ok"] and owner.calls == ["room"]
+    assert receipt["ok"] and owner.calls == ["home"]
     assert snapshot(owner)["revision"] != revision
     assert dispatch(bridge, owner, command) == receipt
-    assert owner.calls == ["room"]
+    assert owner.calls == ["home"]
     assert [event["sequence"] for event, _, _ in owner.records] == [
         raw_sequence + 1, raw_sequence + 2
     ]

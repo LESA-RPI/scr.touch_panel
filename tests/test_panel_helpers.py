@@ -13,7 +13,7 @@ from panel_common import Job
 
 def test_resource_failure_removes_current_power_claim_until_a_new_reading():
     state = bare_panel()
-    state.mode, state.theme, state.health_rendered, state.muted = "health", "light", None, "muted"
+    state.page, state.theme, state.health_rendered, state.muted = "system", "light", None, "muted"
     state.refresh_resources = lambda: None
     state.health_details = SimpleNamespace(config=lambda **value: None)
     power = {}
@@ -51,7 +51,7 @@ def test_power_checkpoint_cannot_claim_acceptance_after_journal_failure():
     with pytest.raises(OSError, match="unavailable"):
         state.emit("power_requested", operation="reboot")
     # Ordinary UI events can report the fault without crashing navigation.
-    state.emit("mode_changed", target="room")
+    state.emit("page_opened")
     assert "unavailable" in state.status_text.value
 
 
@@ -90,7 +90,7 @@ def test_persistent_close_shortcuts_use_the_guarded_original_legacy_path(reason)
     calls = []
     view.show = calls.append
     view.close(reason)
-    assert calls == ["original"] and view.closing is None
+    assert calls == ["legacy"] and view.closing is None
 
 
 def test_a_background_job_reports_its_result_or_its_problem_once():

@@ -16,7 +16,7 @@ def test_restart_lights_dialog_requires_confirmation_and_rechecks_the_slot(view)
     view.recovery.path = None
     started = []
     view.room_actions.start = lambda verb: started.append(verb) or True
-    view.open_advanced("system")
+    view.open_page("system")
 
     def open_dialog():
         view.restart_button.invoke()
@@ -47,7 +47,7 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
     view.choose("theme", theme)
     view.room_actions = fake_room_actions(configured=True, running="status", progress="",
                                         result=None, rows=list)
-    view.open_advanced("system")
+    view.open_page("system")
     view.root.update()
     assert (view.root.winfo_width(), view.root.winfo_height()) == (1280, 800)
     assert view.restart_button.winfo_ismapped() and view.restart_button.cget("state") == "disabled"
@@ -77,7 +77,7 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
 @pytest.mark.parametrize("origin,remembered", [("home", "topic"), ("system", "commands")])
 def test_contextual_status_opens_visible_lighting_recovery_without_a_room_action(view, origin, remembered):
     worker = shared_worker(view)
-    view.open_advanced("system")
+    view.open_page("system")
     view.choose_support(3)
     if remembered == "commands":
         view.support_step, view.support_commands_visible = 1, True
@@ -91,7 +91,7 @@ def test_contextual_status_opens_visible_lighting_recovery_without_a_room_action
     view.update_connection_badges()
     view.connection_badge.invoke()
     view.root.update()
-    assert view.mode == "health" and view.advanced_page == "system"
+    assert view.page == "system"
     assert not view.support_open and not view.support_commands_visible
     assert (view.support_page, view.support_step) == (0, 0)
     assert view.recovery_button.winfo_ismapped()
@@ -113,7 +113,7 @@ def test_home_and_system_blind_status_follow_connection_permission_and_busy_stat
     assert view.blind_status_label.cget("text") == "Not connected"
     view.root.update()
     assert not any(control.winfo_ismapped() for control in controls), "one line, no dead buttons"
-    view.open_advanced("system")
+    view.open_page("system")
     assert view.system_blind_status_label.cget("text") == "Blinds · Not connected"
     view.adapter_metadata({"blinds_connected": True})
     view.tick()
@@ -145,7 +145,7 @@ def test_home_and_system_blind_status_follow_connection_permission_and_busy_stat
     assert view.recovery_label.cget("text") == BLINDS_UNCONFIRMED
     assert view.recovery_label.winfo_height() >= view.recovery_label.winfo_reqheight()
     assert all(button.cget("state") == "normal" for button, _, _ in view.home_power_buttons)
-    view.open_advanced("system")
+    view.open_page("system")
     view.root.update()
     assert view.system_blind_status_label.cget("text") == BLINDS_UNCONFIRMED
     assert view.system_blind_status_label.winfo_height() >= view.system_blind_status_label.winfo_reqheight()
@@ -174,7 +174,7 @@ def test_system_shows_room_health_inline_and_checks_without_room_requests(view):
     view.room_diagnostics = lambda: data
     view.refresh_status = refresh
     view.request = view.start_worker = blocked
-    view.open_advanced("system")
+    view.open_page("system")
     view.root.update()
     assert view.diagnostics_rows.winfo_ismapped()
     texts = [w.cget("text") for w in widgets(view.diagnostics_rows) if isinstance(w, panel.tk.Label) and w.winfo_ismapped()]
@@ -199,7 +199,7 @@ def test_system_shows_room_health_inline_and_checks_without_room_requests(view):
     view.update_health()
     assert view.diagnostics_check.cget("text") == "Check now"
     view.open_home()
-    view.open_advanced("system")
+    view.open_page("system")
     view.root.update()
     view.update_health()  # Reopening must not access destroyed labels.
 
@@ -210,7 +210,7 @@ def test_unobserved_room_health_never_invents_missing_services(view):
         "detail": "No approved room master is configured.",
         "observed_at": None, "age_s": None, "services": [],
     }
-    view.open_advanced("system")
+    view.open_page("system")
     view.update_health()
     view.root.update()
     assert view.diagnostics_age.cget("text") == "Not checked yet"
@@ -221,7 +221,7 @@ def test_unobserved_room_health_never_invents_missing_services(view):
 
 
 def test_help_topic_opens_on_its_own_and_returns_to_system(view):
-    view.open_advanced("system")
+    view.open_page("system")
     view.choose_support(1)
     view.root.update()
     assert view.support_open and not view.diagnostics_rows.winfo_exists() or not view.diagnostics_rows.winfo_ismapped()
@@ -238,7 +238,7 @@ def test_restart_room_services_is_on_system_and_runs_weekly_only_when_quiet(view
                                         status={"services_age_days": 8}, progress="", reachable=True,
                                         start=lambda verb: started.append(verb) or True)
     view.recovery.path = None
-    view.open_advanced("system")
+    view.open_page("system")
     view.root.update()
     assert view.services_button.winfo_ismapped() and view.services_button.cget("state") == "normal"
 

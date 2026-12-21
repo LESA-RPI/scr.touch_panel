@@ -57,7 +57,7 @@ def test_nothing_is_replaced_while_someone_uses_the_room(pi):
     os.utime(pi.log)
     with pytest.raises(SystemExit, match="last two minutes"):
         deploy.install(pi.new, False, False)
-    pi.state = dict(pi.state, mode="original")
+    pi.state = dict(pi.state, page="legacy")
     with pytest.raises(SystemExit, match="Legacy"):
         deploy.install(pi.new, True, False)
     assert not pi.switched

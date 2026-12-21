@@ -12,7 +12,7 @@ from helpers import panel, REAL_POLL_WORKER, REAL_START_WEATHER, shared_worker
 
 
 def test_blind_permissions_appear_when_helper_connects_on_open_settings(view):
-    view.open_advanced("screen")
+    view.open_page("screen")
     view.root.update()
     def choices():
         def walk(widget):
@@ -35,8 +35,8 @@ def test_blind_permissions_appear_when_helper_connects_on_open_settings(view):
 
 
 def test_weather_refresh_runs_off_home_at_the_existing_interval(view, monkeypatch):
-    view.open_advanced("system")
-    assert view.mode == "health"
+    view.open_page("system")
+    assert view.page == "system"
     view.args.weather_latitude, view.args.weather_longitude, view.args.timezone = 42, -73, "America/New_York"
     view.start_weather = REAL_START_WEATHER.__get__(view)
     asked = []
@@ -62,26 +62,26 @@ def test_home_and_tools_come_back_after_legacy_idle_and_blank_display(view, them
         assert [child for child in view.main.winfo_children() if child not in (header, view.footer)] == [view.body]
 
     for unused in range(3):
-        view.show("original")
+        view.show("legacy")
         view.root.update()
         assert view.root.state() == "withdrawn"
         assert view.dock.winfo_height() == 144 and view.legacy_home.winfo_ismapped()
         view.legacy_home.invoke()
         whole()
-        assert view.mode == "room"
-        view.open_advanced("lighting")
-        view.show("black")
+        assert view.page == "home"
+        view.open_page("lights")
+        view.show("blank")
         view.root.update()
         assert not view.rail.winfo_ismapped() and view.body.winfo_width() == view.main.winfo_width()
         view.return_from_blank()
         whole()
-        assert view.advanced_page == "lighting"
-        view.show("visitor")
+        assert view.page == "lights"
+        view.show("saver")
         view.root.update()
         assert not view.rail.winfo_ismapped()
         view.return_from_idle()
         whole()
-        assert view.mode == "room"
+        assert view.page == "home"
 
 
 def test_pending_legacy_handoff_is_visible_and_cannot_dispatch_more_commands(view):
@@ -89,10 +89,10 @@ def test_pending_legacy_handoff_is_visible_and_cannot_dispatch_more_commands(vie
     requests = []
     view.worker = SimpleNamespace(stdin=StringIO())
     view.request = lambda action: requests.append(action)
-    view.open_advanced("system")
-    view.show("original")
+    view.open_page("system")
+    view.show("legacy")
     view.root.update()
-    assert view.mode == "health" and view.release_target == "original"
+    assert view.page == "system" and view.release_target == "legacy"
     assert requests == ["release"]
     assert view.legacy_button.cget("text") == "Opening…"
     assert all(button.cget("state") == "disabled" for button in view.navigation_buttons)
@@ -102,13 +102,13 @@ def test_pending_legacy_handoff_is_visible_and_cannot_dispatch_more_commands(vie
         button.event_generate("<ButtonPress-1>")
         button.event_generate("<ButtonRelease-1>")
     view.root.update()
-    assert requests == ["release"] and view.mode == "health"
+    assert requests == ["release"] and view.page == "system"
     assert view.status_text.get() == feedback
     # Simulate confirmed cleanup and child exit; no actual helper exists.
     view.worker = view.release_target = None
-    view.show("original")
+    view.show("legacy")
     view.open_home()
-    view.open_advanced("system")
+    view.open_page("system")
     view.root.update()
     assert view.body.winfo_ismapped()
     assert view.legacy_button.cget("text") == "Legacy"
@@ -120,7 +120,7 @@ def test_connection_check_waits_for_real_touch_release_and_rechecks_readiness(
     view, busy_before_release
 ):
     shared_worker(view)
-    view.open_advanced("system")
+    view.open_page("system")
     view.root.update()
     requests = []
     view.request = lambda action: requests.append(action) or True
@@ -145,7 +145,7 @@ def test_connection_check_waits_for_real_touch_release_and_rechecks_readiness(
 
 
 def test_unchanged_controls_and_recovery_do_not_schedule_geometry_work(view, monkeypatch):
-    view.open_advanced("system")
+    view.open_page("system")
     view.root.update()
     view.update_light_buttons()
     changes = []
@@ -185,7 +185,7 @@ def test_home_highlight_tracks_trusted_confirmation_across_navigation(view, them
         view.update_light_buttons()
         assert all(button.cget("bg") == view.control for button, _, _ in view.home_power_buttons)
         view.pending = None
-    view.open_advanced("lighting")
+    view.open_page("lights")
     view.open_home()
     view.root.update()
     assert [button.cget("bg") for button, _, _ in view.home_power_buttons] == [view.control, view.accent]
@@ -205,7 +205,7 @@ def test_programme_cards_keep_their_start_and_stop_actions_after_navigation(view
     requests = []
     view.programme_command = requests.append
     for unused in range(2):
-        view.open_advanced("programmes")
+        view.open_lighting("programmes")
         view.root.update()
         assert len(view.programme_buttons) == 3
         for button in view.programme_buttons:
@@ -220,7 +220,7 @@ def test_warm_white_preset_only_applies_explicitly_and_keeps_lighting_guards(vie
     shared_worker(view)
     requests = []
     view.request = lambda action, arguments=None: requests.append((action, arguments)) or True
-    view.open_advanced("white")
+    view.open_lighting()
     view.root.update()
     apply, = [button for button in view.light_buttons
               if isinstance(button, panel.tk.Button) and button.cget("text") == "Apply Warm white"]
@@ -247,12 +247,12 @@ def test_warm_white_preset_only_applies_explicitly_and_keeps_lighting_guards(vie
 def test_lighting_tabs_keep_uncertain_recovery_and_controls_inside_the_view(view, theme, tab):
     view.choose("theme", theme)
     worker = shared_worker(view)
-    view.open_advanced("lighting")
+    view.open_page("lights")
     view.choose_lighting_tab(tab)
     view.root.update()
     assert view.lighting_tab == tab  # "scenes" is also an older Channels navigation alias.
     view.open_home()
-    view.open_advanced("lighting")
+    view.open_page("lights")
     view.root.update()
     view.recovery.mark_uncertain("A previous test result was not confirmed")
     view.light_state = "failed"
@@ -283,9 +283,9 @@ def test_lights_page_and_home_keep_one_acquired_owner_without_hardware_work(view
     requests = []
     view.request = lambda action, arguments=None: requests.append((action, arguments))
     for unused in range(4):
-        view.open_advanced("lighting")
+        view.open_page("lights")
         view.root.update()
-        assert view.advanced_page == "lighting" and view.body.winfo_ismapped()
+        assert view.page == "lights" and view.body.winfo_ismapped()
         assert not view.dock.winfo_ismapped()
         assert view.worker is worker and view.worker.pid == 7301
         assert view.worker_ready and view.light_state == "ready"
@@ -293,7 +293,7 @@ def test_lights_page_and_home_keep_one_acquired_owner_without_hardware_work(view
         assert (view.confirmed_light, view.confirmed_at, view.confirmed_power, view.confirmed_scene) == confirmed
         view.home_button.invoke()
         view.root.update()
-        assert view.mode == "room"
+        assert view.page == "home"
         assert view.worker is worker and view.release_target is None
     assert requests == []  # No acquire, release, setter or programme action.
 
@@ -317,14 +317,14 @@ def test_sent_command_completes_once_after_switching_lights_page_and_home(view, 
         return original_emit(event, **values)
 
     view.emit = emit
-    view.open_advanced("lighting")
+    view.open_page("lights")
     view.root.update()
-    assert view.advanced_page == "lighting" and view.body.winfo_ismapped()
+    assert view.page == "lights" and view.body.winfo_ismapped()
     assert view.pending is pending and view.worker is worker
     assert view.queued_intent is None and view.intent_timer is None
     view.open_home()
     view.root.update()
-    assert view.pending is pending and view.worker is worker and view.mode == "room"
+    assert view.pending is pending and view.worker is worker and view.page == "home"
     monkeypatch.setattr(select, "select", lambda *args: ([], [], []))
     reply = json.dumps({"version": 1, "request_id": "shared:23", "state": "completed",
                         "fixtures": 10, "words": [1000] * 8}) + "\n"
@@ -342,9 +342,9 @@ def test_sent_command_completes_once_after_switching_lights_page_and_home(view, 
 def test_lights_page_retains_uncertainty_and_disables_actuators_without_reconnecting(view):
     worker = shared_worker(view)
     view.light_state = "failed"
-    view.open_advanced("lighting")
+    view.open_page("lights")
     view.root.update()
-    assert view.advanced_page == "lighting" and view.worker is worker
+    assert view.page == "lights" and view.worker is worker
     assert view.light_state == "failed" and view.light_changes_requested
     assert view.light_buttons
     assert all(button.cget("state") == "disabled" for button in view.light_buttons)
@@ -360,14 +360,14 @@ def test_lights_page_retains_uncertainty_and_disables_actuators_without_reconnec
 def test_lights_page_sliders_work_after_navigation(view, tab, action):
     shared_worker(view)
     view.lighting_tab = tab
-    view.open_advanced("lighting")
+    view.open_page("lights")
     view.root.update()
     calls = []
     view.cct_apply = lambda: calls.append("cct")
     view.channels_apply = lambda: calls.append("channels")
     for unused in range(4):
         view.open_home()
-        view.open_advanced("lighting")
+        view.open_page("lights")
         view.root.update()
         sliders = [control for control in view.light_buttons if isinstance(control, TouchSlider)]
         assert sliders

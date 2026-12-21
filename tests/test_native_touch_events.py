@@ -23,13 +23,13 @@ def touch(view, button):
 ])
 def test_rebuilt_buttons_finish_the_real_touch_release(view, destination):
     if destination == "settings-page":
-        view.open_advanced("clock")
+        view.open_page("clock")
         text = "Appearance"
     elif destination == "topic":
         view.choose_guide(-1)
         text = DEMO[0]["title"] + "  ›"
     elif destination == "dock-home":
-        view.show("original")
+        view.show("legacy")
         text = "Home"
     else:
         view.choose_guide(1 if destination == "previous" else 0)
@@ -42,20 +42,20 @@ def test_rebuilt_buttons_finish_the_real_touch_release(view, destination):
 
 
 def test_screensaver_remains_wakeable_when_a_handoff_blocks_home(view):
-    view.show("visitor")
+    view.show("saver")
     view.root.update()
-    view.release_target = "original"
+    view.release_target = "legacy"
     touch(view, button(view, "Touch anywhere for the lights"))
-    assert view.idle_active and view.mode == "visitor"
+    assert view.page == "saver"
     view.release_target = None
     touch(view, button(view, "Touch anywhere for the lights"))
-    assert not view.idle_active and view.mode == "room"
+    assert view.page == "home"
 
 
 @pytest.mark.parametrize("outcome", ["ready", "failed"])
 def test_delayed_connection_check_stays_visible_and_navigation_responds(view, outcome):
     shared_worker(view)
-    view.open_advanced("system")
+    view.open_page("system")
     view.root.update()
     requests = []
 
@@ -75,7 +75,7 @@ def test_delayed_connection_check_stays_visible_and_navigation_responds(view, ou
     assert "Reading" in view.recovery_label.cget("text")
     assert view.connection_badge.cget("text") == "Checking"
     touch(view, view.home_button)
-    assert view.mode == "room" and view.body.winfo_ismapped()
+    assert view.page == "home" and view.body.winfo_ismapped()
     if outcome == "failed":
         view.fail_worker("The helper disconnected during the read")
     else:
@@ -84,13 +84,13 @@ def test_delayed_connection_check_stays_visible_and_navigation_responds(view, ou
         view.update_recovery_view()
     view.root.update()
     touch(view, view.guide_button)
-    assert view.mode == "guide" and requests == ["check"]
+    assert view.page in ("help", "tour") and requests == ["check"]
     view.worker = None
 
 
 def test_real_check_then_sun_request_keeps_navigation_responsive(view):
     shared_worker(view)
-    view.open_advanced("system")
+    view.open_page("system")
     view.root.update()
     requests = []
 
@@ -112,7 +112,7 @@ def test_real_check_then_sun_request_keeps_navigation_responsive(view):
     assert view.pending["action"] == "programme"
     touch(view, view.home_button)
     touch(view, view.guide_button)
-    assert view.mode == "guide" and len(requests) == 2
+    assert view.page in ("help", "tour") and len(requests) == 2
     view.worker = None
 
 
@@ -121,7 +121,7 @@ def test_pending_check_clears_uncertain_handoff_only_after_bounded_success(view)
     view.worker = None
     view.recovery.mark_uncertain("Legacy handoff did not confirm a preserved release.")
     view.light_state = "failed"
-    view.open_advanced("system")
+    view.open_page("system")
     view.root.update()
     requests = []
 
@@ -160,7 +160,7 @@ def test_real_check_reports_helper_start_failure_without_sticking_checking(view,
     view.args.live_lights = True
     view.args.journal, view.args.expected_master = "unused-test-receipt", "unused-test-master"
     view.light_state = "disconnected"
-    view.open_advanced("system")
+    view.open_page("system")
     view.root.update()
     monkeypatch.setattr(subprocess, "Popen", unavailable)
     touch(view, view.recovery_button)
@@ -168,7 +168,7 @@ def test_real_check_reports_helper_start_failure_without_sticking_checking(view,
     assert "unavailable" in view.light_message.lower()
     assert view.recovery_button.cget("text") == "Check connection"
     touch(view, view.home_button)
-    assert view.mode == "room" and view.body.winfo_ismapped()
+    assert view.page == "home" and view.body.winfo_ismapped()
 
 
 def test_real_check_shows_checking_during_slow_helper_startup(view):
@@ -180,7 +180,7 @@ def test_real_check_shows_checking_during_slow_helper_startup(view):
         view.light_state = "connecting"
 
     view.start_worker = slow_launcher
-    view.open_advanced("system")
+    view.open_page("system")
     view.root.update()
     button = view.recovery_button
     touch(view, button)
@@ -190,6 +190,6 @@ def test_real_check_shows_checking_during_slow_helper_startup(view):
     assert "Reading" in view.recovery_label.cget("text")
     assert view.connection_badge.cget("text") == "Checking"
     touch(view, view.home_button)
-    assert view.mode == "room" and view.body.winfo_ismapped()
+    assert view.page == "home" and view.body.winfo_ismapped()
     assert not worker.stdin.getvalue()
     view.worker = None

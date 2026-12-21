@@ -17,7 +17,7 @@ class PanelScreensaver:
         set_changed(self.idle_digits, digits)
         set_changed(self.idle_period, period)
 
-    def screensaver_view(self):
+    def saver_view(self):
         top = self.fixed(self.body, height=76, fill="x", padx=28, pady=(28, 0))
         if self.artwork:
             tk.Label(top, image=self.artwork, bg="white", bd=0).pack(
@@ -161,7 +161,7 @@ class PanelScreensaver:
         )
 
     def update_weather(self, force=False):
-        if self.mode != "visitor" and (self.mode != "room" or self.advanced_page):
+        if self.page not in ("home", "saver"):
             return
         now = datetime.datetime.now()
         earlier = self.weather_is_earlier()

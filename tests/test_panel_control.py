@@ -117,7 +117,7 @@ def test_remote_light_action_is_blocked_when_owner_busy_uncertain_legacy_or_stud
     sent = []
     monkeypatch.setattr(panel_remote, "blockers", lambda panel: {"lights": ""})
     owner = SimpleNamespace(
-        idle_active=False,
+        page="home",
         lights_on=lambda: sent.append("existing owner"),
         emit=lambda *a, **kw: None,
         activity=lambda *a: None,
@@ -191,9 +191,9 @@ def test_blinds_need_permission_and_a_connection():
     for field, value in [
         ("pending", {}),
         ("queued_intent", True),
-        ("release_target", "original"),
+        ("release_target", "legacy"),
         ("closing", True),
-        ("mode", "original"),
+        ("page", "legacy"),
     ]:
         previous = getattr(state, field)
         setattr(state, field, value or True)
@@ -233,24 +233,31 @@ def test_remote_blind_action_uses_owner_readiness_and_never_bypasses_setting(
     assert calls == ["lift"]
 
 
-@pytest.mark.parametrize("mode", ["room", "guide", "settings", "health", "about", "advanced", "visitor"])
-def test_remote_lighting_uses_current_owner_without_changing_beta_page(remote_owner, mode):
-    remote_owner.mode = mode
+@pytest.mark.parametrize("page", ["home", "lights", "help", "screen", "system"])
+def test_remote_lighting_uses_current_owner_without_changing_beta_page(remote_owner, page):
+    remote_owner.page = page
     assert snapshot(remote_owner)["can"]["on"] == ""
     assert execute(remote_owner, envelope("on"))["ok"]
-    assert remote_owner.calls == [mode]
-    assert remote_owner.mode == mode
+    assert remote_owner.calls == [page]
+    assert remote_owner.page == page
+
+
+def test_a_website_light_command_wakes_the_idle_clock_to_home(remote_owner):
+    remote_owner.page = "saver"
+    remote_owner.show = lambda page: setattr(remote_owner, "page", page)
+    assert execute(remote_owner, envelope("on"))["ok"]
+    assert remote_owner.calls == ["home"]
 
 
 @pytest.mark.parametrize("field,value", [
-    ("mode", "original"),  # a blank screen does not block the website
+    ("page", "legacy"),  # a blank screen does not block the website
     ("pending", {"request_id":"pending"}), ("queued_intent", {"action":"on"}),
-    ("release_target", "original"), ("closing", "exit"), ("press_active", True),
+    ("release_target", "legacy"), ("closing", "exit"), ("press_active", True),
     ("light_state", "failed"), ("light_state", "connecting"),
     ("power_busy", lambda: True),
 ])
 def test_remote_lighting_keeps_safety_locks_on_every_beta_page(remote_owner, field, value):
-    remote_owner.mode = "guide"
+    remote_owner.page = "help"
     setattr(remote_owner, field, value)
     state = snapshot(remote_owner)
     assert state["can"]["on"] and state["lights"]["power"] is None
@@ -276,7 +283,7 @@ def test_extended_lighting_commands_keep_bounded_public_shapes():
 
 
 def test_remote_gradient_and_programme_call_existing_owner_without_navigation(remote_owner):
-    remote_owner.mode = "guide"
+    remote_owner.page = "help"
     remote_owner.light_capabilities = {"gradient": True, "programmes": True}
     remote_owner.programme_blocker = lambda name: ""
     remote_owner.apply = lambda action, **values: remote_owner.calls.append((action, values))
@@ -284,7 +291,7 @@ def test_remote_gradient_and_programme_call_existing_owner_without_navigation(re
     assert execute(remote_owner, envelope("gradient"))["ok"]
     assert execute(remote_owner, envelope("stop"))["ok"]
     assert remote_owner.calls == [("gradient", {"immediate": True}), ("programme", "Stop")]
-    assert remote_owner.mode == "guide"
+    assert remote_owner.page == "help"
 
 
 def test_remote_power_permits_only_reboot(remote_owner):
@@ -319,10 +326,10 @@ def test_weather_snapshot_uses_panel_freshness(remote_owner, monkeypatch, age, o
 
 
 def test_blank_screen_leaves_website_lighting_available(remote_owner):
-    remote_owner.mode = "black"
+    remote_owner.page = "blank"
     assert snapshot(remote_owner)["can"]["on"] == ""
     execute(remote_owner, envelope("on"))
-    assert remote_owner.calls and remote_owner.mode == "black"  # the screen stays blank
+    assert remote_owner.calls and remote_owner.page == "blank"  # the screen stays blank
 
 
 def test_a_website_setting_waits_while_someone_uses_a_panel_dialog(remote_owner):

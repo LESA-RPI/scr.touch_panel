@@ -177,7 +177,7 @@ class PanelHelper:
     def poll_ancillary(self):
         """Power, room status, room actions and weather: one failing never stops the light path."""
         polls = ("poll_power", "poll_room_actions", "poll_weather")
-        if self.mode == "health" and self.resources.answer:
+        if self.page == "system" and self.resources.answer:
             polls = ("update_health",) + polls
         for name in polls:
             try:
@@ -197,7 +197,7 @@ class PanelHelper:
             if recovery.error:
                 self.fail_worker("Lighting handoff could not be saved. Ask at the CSCMS Suite (CII 7015).")
             else:
-                self.show("original")
+                self.show("legacy")
 
     def flush_unsent_request(self):
         """Send a request held back until its recovery checkpoint was saved."""
@@ -388,7 +388,7 @@ class PanelHelper:
         self.blinds_connected = response.get("blinds_connected", previous) is True
         self.programme = response.get("programme", self.programme)
         self.light_problem = light_problem(response, self.light_problem)
-        if previous != self.blinds_connected and self.advanced_page == "screen":
+        if previous != self.blinds_connected and self.page == "screen":
             self.render()
 
     def worker_exited(self, worker):
@@ -409,12 +409,12 @@ class PanelHelper:
             self.reconnect_after_exit = False
             if target is None and not self.ownership_blocked():
                 self.start_worker()  # Read-only acquire; the failed command is never repeated.
-        if target == "original":
+        if target == "legacy":
             safe = (
                 worker.returncode == 0 and self.release_confirmed
             )
             if safe:
-                self.show("original")
+                self.show("legacy")
             else:
                 self.status_text.set(
                     "Lighting release unconfirmed. Check the receipt before switching controllers."

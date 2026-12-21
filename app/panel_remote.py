@@ -46,7 +46,7 @@ def snapshot(panel):
         "timezone": panel.args.timezone,
         "place": panel.args.weather_name,
         "revision": "%s:%s:%s" % (panel.run_id, panel.control_sequence, panel.view_generation),
-        "mode": panel.mode,
+        "page": panel.page,
         "busy": bool(why["idle"]),
         "status": panel.room_status(),
         "can": {name: why[entry.needs] for name, entry in COMMANDS.items()},  # "" or the reason not
@@ -159,7 +159,7 @@ def execute(panel, request):
     why = blockers(panel)[entry.needs]
     if why:
         raise RuntimeError(why)
-    if entry.needs in ("lights", "gradient", "undo") and panel.idle_active:
+    if entry.needs in ("lights", "gradient", "undo") and panel.page == "saver":
         panel.return_from_idle()
     entry.run(panel, args)
     panel.emit(

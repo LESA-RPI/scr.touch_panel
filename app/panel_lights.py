@@ -15,7 +15,7 @@ from time import monotonic
 class PanelLights:
     def lights_blocker(self):
         """Why the lights cannot be changed now, or "": for the buttons, apply() and the website."""
-        if (self.mode == "original" or self.ownership_blocked() or self.release_target or self.closing
+        if (self.page == "legacy" or self.ownership_blocked() or self.release_target or self.closing
                 or self.light_state not in ("ready", "applying")):
             return "Lighting unavailable. Open Settings → System."
         return ""
@@ -142,7 +142,7 @@ class PanelLights:
 
     def slider_released(self, event):
         drag, self.slider_drag = self.slider_drag, None
-        if drag and drag[2] == self.view_generation and self.mode == "room":
+        if drag and drag[2] == self.view_generation and self.page == "lights":
             self.cct_apply() if drag[1] == "cct" else self.channels_apply()
 
     def sliders_follow(self, action, arguments, response):
@@ -198,7 +198,7 @@ class PanelLights:
             self.apply(intent[0], immediate=True, **intent[1])
 
     def blind_state(self):
-        busy = self.light_busy() or self.mode == "original" or self.ownership_blocked()
+        busy = self.light_busy() or self.page == "legacy" or self.ownership_blocked()
         readiness = blind_readiness(
             self.settings["blinds_enabled"],
             bool(
@@ -234,7 +234,7 @@ class PanelLights:
         if not self.light_capabilities.get("programmes"):
             return UNAVAILABLE_LIGHTING
         if (not self.worker_ready or not self.worker or self.worker.poll() is not None
-                or self.pending or self.handoff_busy() or self.mode == "original" or self.ownership_blocked()
+                or self.pending or self.handoff_busy() or self.page == "legacy" or self.ownership_blocked()
                 or self.light_state == "disconnected"
                 or self.light_state == "failed" and (self.light_changes_requested or name != "Stop")):
             return "Programmes are unavailable right now. Open Settings → System."
@@ -295,7 +295,7 @@ class PanelLights:
             and worker is not None and worker.poll() is None and not worker.stdin.closed
             and recovery.state["status"] == "normal"
             and not self.ownership_blocked() and not self.light_busy()
-            and self.mode != "original" and not self.press_active and not self.closed
+            and self.page != "legacy" and not self.press_active and not self.closed
         )
         for button, power, label in self.home_power_buttons:
             if button.winfo_exists():

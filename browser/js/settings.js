@@ -71,11 +71,11 @@ export function sheet(name, acknowledged = false) {
   if (name === 'status') {
     const s = S(), now = status(), here = store.reachable && s.available;
     return `<h2>Room connection</h2><p class="row"><span class="dot ${now.tone}"></span><b>${esc(now.label)}</b></p><p>${esc(now.detail)}</p>
-      ${here && s.mode !== 'original' && L().problem ? `<p class="warn-text">${esc(L().problem)}</p>` : ''}
+      ${here && s.page !== 'legacy' && L().problem ? `<p class="warn-text">${esc(L().problem)}</p>` : ''}
       ${facts([['Lights', lightsNow()], ['Last confirmed', ago(L().confirmed_age_s)], ['Blinds', s.blinds?.reason], ['Programme', L().programme ? `${L().programme} requested` : 'None requested']])}
       ${button('check_connection', 'Check connection', { kind: 'system' })}
       <p class="muted small">Check connection reads the lights again. Light levels stay${now.tone === 'good' ? '' : '; Sun or Circ stops'}.</p>
-      ${here && s.mode === 'original' ? button('home', 'Return the touch panel to Home') : ''}`;
+      ${here && s.page === 'legacy' ? button('home', 'Return the touch panel to Home') : ''}`;
   }
   if (name === 'reboot') {
     return `<h2>Restart panel?</h2><p>This interrupts the touch panel and website. The room computer and its recorders are separate. Stop any recording or experiment first.</p>

@@ -46,7 +46,7 @@ def test_visible_binary_choices_and_longer_menus_save_without_room_requests(view
 
     view.request = view.start_worker = blocked
     view.choose("theme", theme)
-    view.open_advanced("appearance")
+    view.open_page("appearance")
     view.root.update()
     assert "Light from" not in texts(view)
     select(view, "Theme", "Automatic")
@@ -55,12 +55,12 @@ def test_visible_binary_choices_and_longer_menus_save_without_room_requests(view
     assert view.settings["theme"] == "light" and "Light from" not in texts(view)
     select(view, "Touch explanations", "Off")
     assert not view.settings["hints"]
-    view.open_advanced("clock")
+    view.open_page("clock")
     view.root.update()
     select(view, "Time format", "12-hour")
     select(view, "Temperature", "Celsius (°C)")
     assert view.settings["clock_format"] == "12" and view.settings["temperature_unit"] == "c"
-    view.open_advanced("screen")
+    view.open_page("screen")
     view.root.update()
     select(view, "Screen saver", "15 minutes")
     select(view, "Blinds on Home", "Hidden")
@@ -71,7 +71,7 @@ def test_explicit_blind_permission_action_requires_a_connected_adapter(view):
     shared_worker(view)
     requests = []
     view.request = lambda *args: requests.append(args)
-    view.open_advanced("screen")
+    view.open_page("screen")
     view.root.update()
 
     def shown():

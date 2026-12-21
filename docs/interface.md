@@ -34,7 +34,7 @@ state before continuing. The browser never automatically resends a command.
 | Fields | Meaning |
 |---|---|
 | `version`, `app_version`, `build_commit` | Schema 1, shared About version and build identifier. |
-| `session`, `revision`, `mode`, `timezone` | Panel run ID, `session:control_sequence:view_generation`, current panel view and configured timezone. Legacy is `original`, blank screen is `black`, clock view is `visitor`. |
+| `session`, `revision`, `page`, `timezone` | Panel run ID, `session:control_sequence:view_generation`, the page on the panel and configured timezone. Pages are `home`, `lights`, `help`, `tour`, the settings pages `screen`, `appearance`, `clock`, `system`, `about`, then `saver`, `blank` and `legacy`. |
 | `status` | One answer to how the room is, for the header, status dialog and System: `key`, `label`, `icon`, `tone` (`good`, `busy`, `warning`, `off`) and `detail`. |
 | `can` | One entry per controller command: `""` when it may be sent now, otherwise the reason not. `execute()` reads the same rules, so a button and the panel cannot disagree. |
 | `busy` | A touch, a pending or queued change, or a handoff is under way. |
@@ -148,9 +148,9 @@ check before another restart or device change. SSH disconnection does not cancel
 ## Panel journal
 
 `--journal` creates a new mode-0600 JSONL file. Every event has `version: 1`, `event`,
-`panel_run_id`, `sequence`, `boot_id` (nullable), `utc`, `elapsed_s`, `mode`, `recording: false`.
+`panel_run_id`, `sequence`, `boot_id` (nullable), `utc`, `elapsed_s`, `page`, `recording: false`.
 
-- Lifecycle and timing: `panel_opened`, `panel_closed`, `mode_changed` (`target`, `render_ms`),
+- Lifecycle and timing: `panel_opened`, `panel_closed`, `page_opened` (`render_ms`),
   `slow_ui_callback` (`callback`, `duration_ms`, `delay_ms`).
 - Settings: `setting_changed` (`key`, `value`).
 - Dispatch and results: `light_requested` (`request`), `light_result` (`result`), `browser_command`

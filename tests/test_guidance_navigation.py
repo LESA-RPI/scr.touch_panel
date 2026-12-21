@@ -7,8 +7,7 @@ from scr_touch_panel_lights import PRESETS
 from helpers import shared_worker, widgets
 
 
-PAGES = {"home": ("room", None), "lights": ("room", "lighting"), "system": ("health", "system"),
-         "screen": ("settings", "screen"), "about": ("about", "about")}
+PAGES = ("home", "lights", "system", "screen", "about")
 
 
 @pytest.mark.parametrize("index", [i for i, topic in enumerate(DEMO) if topic.get("steps")])
@@ -22,19 +21,18 @@ def test_help_step_buttons_open_pages_and_return_to_same_topic(view, index):
         button = [w for w in widgets(view.body) if w.winfo_class() == "Button" and w.cget("text") == label][0]
         button.invoke()
         view.root.update()
-        mode, page = PAGES[action]
-        assert view.mode == mode and getattr(view, "advanced_page", None) == page
+        assert view.page == action
         view.open_guide()
         view.root.update()
-        assert view.mode == "guide" and view.guide_page == index
+        assert view.page == "help" and view.guide_page == index
     view.choose_guide(index)
     view.open_home()
     view.guide_button.invoke()
     view.root.update()
-    assert view.mode == "guide" and view.guide_page == index
+    assert view.page == "help" and view.guide_page == index
     view.guide_button.invoke()
     view.root.update()
-    assert view.mode == "guide" and view.guide_page == -1
+    assert view.page == "help" and view.guide_page == -1
     view.choose_guide(index)
     view.root.update()
     all_topics, = [w for w in widgets(view.footer)
@@ -47,12 +45,12 @@ def test_help_step_buttons_open_pages_and_return_to_same_topic(view, index):
 def test_tour_is_its_own_rail_item(view):
     view.tour_button.invoke()
     view.root.update()
-    assert view.mode == "guide" and view.guide_family == "tour" and view.page_title.cget("text") == "Room tour"
+    assert view.page == "tour" and view.page_title.cget("text") == "Room tour"
     stop = next(i for i, topic in enumerate(DEMO) if topic["section"] == "room")
     view.choose_guide(stop)
     view.guide_button.invoke()
     view.root.update()
-    assert view.guide_family == "help" and view.guide_page == -1
+    assert view.page == "help" and view.guide_page == -1
 
 
 def test_tour_light_actions_use_the_shared_requests(view):
@@ -74,7 +72,7 @@ def test_tour_light_actions_use_the_shared_requests(view):
     assert lighting not in view.light_buttons and lighting.winfo_height() >= 44
     lighting.invoke()
     view.root.update()
-    assert view.advanced_page == "lighting"
+    assert view.page == "lights"
     assert len(requests) == 2  # The adjacent page link never sends a lighting command.
     view.worker = None
 

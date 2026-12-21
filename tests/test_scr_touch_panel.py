@@ -194,7 +194,7 @@ def test_latest_touch_intent_is_copied_serialized_and_cancelled_before_release(
 
     state = bare_panel()
     state.root = Scheduler()
-    state.mode, state.light_state = "room", "ready"
+    state.page, state.light_state = "home", "ready"
     state.status_text = SimpleNamespace(set=lambda value: None)
     sent = []
 
@@ -230,7 +230,7 @@ def test_latest_touch_intent_is_copied_serialized_and_cancelled_before_release(
     state.cancel_intent()
     state.root.fire()
     assert len(sent) == 2
-    state.release_target = "original"
+    state.release_target = "legacy"
     state.apply("channels", values=[40] * 8)
     assert state.queued_intent is None
     state.release_target, state.light_state = None, "ready"
@@ -247,19 +247,19 @@ def test_latest_touch_intent_is_copied_serialized_and_cancelled_before_release(
     # A failed helper can still be doing EOF cleanup. Never uncover legacy
     # actuator controls until that exact child has exited.
     state.closed, state.closing = False, None
-    state.mode, state.release_target = "room", None
+    state.page, state.release_target = "home", None
 
     pipe = SimpleNamespace(closed=False)
     pipe.close = lambda: setattr(pipe, "closed", True)
     state.worker = SimpleNamespace(stdin=pipe, poll=lambda: None)
-    state.show("original")
-    assert state.mode == "room" and state.release_target == "original" and pipe.closed
+    state.show("legacy")
+    assert state.page == "home" and state.release_target == "legacy" and pipe.closed
 
 
 
 def test_button_intents_dispatch_without_slider_delay_but_stay_serialized():
     state = bare_panel()
-    state.mode, state.light_state = "room", "ready"
+    state.page, state.light_state = "home", "ready"
     cancelled, sent = [], []
 
     def delayed(*args):
@@ -310,7 +310,7 @@ def test_slow_resource_read_never_holds_navigation_or_starts_a_second_query():
 
     state = bare_panel()
     state.resources = Job(slow_read)
-    state.mode, state.health_at, state.health_cache = "health", -10, {}
+    state.page, state.health_at, state.health_cache = "system", -10, {}
     state.theme, state.health_rendered = "light", None
     shown = []
     state.health_details = SimpleNamespace(config=lambda **kw: shown.append(kw))
@@ -338,7 +338,7 @@ def test_slow_adapter_initialization_sends_fresh_request_once_and_honors_exit(
     now = [100.0]
     set_clock(monkeypatch, lambda: now[0])
     monkeypatch.setattr(select, "select", lambda *args: ([], [], []))
-    for leave in (None, "original", "close"):
+    for leave in (None, "legacy", "close"):
         now[0] = 100.0
         worker = SimpleNamespace(
             stdin=BytesIO(), stdout=object(), poll=lambda: None, terminate=lambda: None
@@ -353,7 +353,7 @@ def test_slow_adapter_initialization_sends_fresh_request_once_and_honors_exit(
         state.root = SimpleNamespace(after=lambda *args: None)
         state.run_id, state.request_seq, state.last_heartbeat = "trial", 0, 100.0
         state.pending = state.release_target = state.closing = None
-        state.closed, state.mode = False, "room"
+        state.closed, state.page = False, "home"
         state.status_text = SimpleNamespace(set=lambda value: None)
         state.emit = lambda *args, **kwargs: None
         state.cancel_intent = state.update_light_buttons = (
@@ -362,9 +362,9 @@ def test_slow_adapter_initialization_sends_fresh_request_once_and_honors_exit(
         state.start_worker()
         assert state.pending is None and not worker.stdin.getvalue()
         assert not state.request("acquire")
-        if leave == "original":
-            state.show("original")
-            assert state.mode == "room" and state.release_target == "original"
+        if leave == "legacy":
+            state.show("legacy")
+            assert state.page == "home" and state.release_target == "legacy"
         elif leave == "close":
             state.close("signal")
             assert state.closing == "signal" and state.release_target == "close"
@@ -515,7 +515,7 @@ def test_weather_details_are_optional_convert_units_and_reject_invalid_forecasts
 
 def test_idle_guards_and_wake_do_not_dispatch_a_touch(monkeypatch):
     state = bare_panel()
-    state.settings["idle_timeout"], state.mode, state.light_state = 300, "room", "ready"
+    state.settings["idle_timeout"], state.page, state.light_state = 300, "home", "ready"
     for name in (
         "pending",
         "queued_intent",
@@ -526,10 +526,10 @@ def test_idle_guards_and_wake_do_not_dispatch_a_touch(monkeypatch):
     ):
         setattr(state, name, None)
     assert state.idle_eligible()
-    for mode in ("original", "black", "visitor"):
-        state.mode = mode
+    for page in ("legacy", "blank", "saver"):
+        state.page = page
         assert not state.idle_eligible()
-    state.mode = "room"
+    state.page = "home"
     for name in (
         "press_active",
         "pending",
@@ -548,11 +548,10 @@ def test_idle_guards_and_wake_do_not_dispatch_a_touch(monkeypatch):
     state.light_state, state.settings["idle_timeout"] = "ready", 0
     assert not state.idle_eligible()
     state.settings["idle_timeout"], state.last_touch = 300, 0
-    state.idle_active = False
-    shown, restored, deferred = [], [], []
-    def show(mode):
-        shown.append(mode)
-        state.mode, state.idle_active = mode, mode == "visitor"
+    shown, deferred = [], []
+    def show(page):
+        shown.append(page)
+        state.page = page
 
     state.show = show
     state.status_text = SimpleNamespace(set=lambda value: None)
@@ -562,19 +561,15 @@ def test_idle_guards_and_wake_do_not_dispatch_a_touch(monkeypatch):
     assert not shown
     set_clock(monkeypatch, lambda: 300)
     state.update_idle()
-    assert shown == ["visitor"] and state.idle_active
+    assert shown == ["saver"]
     assert state.wake_idle(True) == "break" and not deferred
-    assert state.wake_idle(False) == "break" and state.mode == "visitor"
+    assert state.wake_idle(False) == "break" and state.page == "saver"
     deferred.pop()()
-    assert shown == ["visitor", "room"] and not restored
-    assert not state.idle_active and state.last_touch == 300 and not state.press_active
+    assert shown == ["saver", "home"]
+    assert state.last_touch == 300 and not state.press_active
     assert state.wake_idle(True) is None
-    state.mode = "advanced"
+    state.page = "lights"
     assert state.idle_eligible()
-    state.idle_active, state.idle_return = True, ("room", "lighting")
-    state.open_lighting = lambda: restored.append("lighting")
-    state.return_from_idle()
-    assert shown[-1] == "room" and not restored and not state.idle_active
     assert ago(59) == "just now"
     assert ago(60) == "1 min ago"
     assert ago(3600) == "1 h ago"
@@ -710,7 +705,7 @@ def test_home_power_highlight_uses_confirmed_readback_and_clears_during_changes(
     )
     state.icon = lambda *args: None
     state.accent, state.selected_ink = "confirmed", "page"
-    state.mode, state.worker_ready = "room", True
+    state.page, state.worker_ready = "home", True
     state.worker = SimpleNamespace(poll=lambda: None, stdin=BytesIO())
     state.recovery = SimpleNamespace(restart_pending=False, state={"status": "normal"}, error=None, pending=False)
     state.recovery_snapshot = lambda **kwargs: {
@@ -799,33 +794,34 @@ def test_scene_confirmation_uses_exact_words(monkeypatch):
         assert "Custom eight-channel mix" in feedback["feedback_detail"]
 
 
-def test_advanced_navigation_and_blank_return_preserve_tool_but_idle_opens_home():
+def test_blank_screen_returns_to_its_page_but_idle_opens_home():
     state = bare_panel()
-    state.last_advanced_page, state.release_target, state.closing = "scenes", None, None
-    shown = []
-    state.show = lambda mode, **kw: shown.append((mode, kw))
-    state.open_advanced()
-    assert shown[-1] == ("room", {"advanced_page": "lighting"})
-    assert state.lighting_tab == "channels"
-    state.open_advanced("clock")
-    assert shown[-1] == ("settings", {"advanced_page": "clock"})
-    state.blank_advanced_return, state.blank_return = "screen", "settings"
+    state.render = lambda: None
+    state.emit = lambda *args, **values: None
+    state.status_text = SimpleNamespace(set=lambda value: None)
+    state.args = SimpleNamespace(live_lights=False)
+    state.open_lighting("channels")
+    assert (state.page, state.lighting_tab) == ("lights", "channels")
+    state.open_page("clock")
+    state.show("blank")
     state.return_from_blank()
-    assert shown[-1] == ("settings", {"advanced_page": "screen"})
-    state.idle_active = True
-    state.root = SimpleNamespace(focus_set=lambda: None)
+    assert state.page == "clock"
+    state.open_home()
+    state.open_settings()
+    assert state.page == "clock"  # Settings opens where it was left
+    state.show("saver")
     state.return_from_idle()
-    assert shown[-1] == ("room", {})
-    state.release_target = "original"
-    state.open_advanced("white")
-    assert shown[-1] == ("room", {})
+    assert state.page == "home"
+    state.release_target = "legacy"
+    state.open_lighting()
+    assert (state.page, state.lighting_tab) == ("home", "channels")
 
 
 def journal_panel(journal, path):
     state = bare_panel()
     state.journal, state.args = journal, SimpleNamespace(journal=path)
     state.sequence, state.started = 0, panel.monotonic()
-    state.mode, state.run_id, state.boot_id = "room", "panel-run", None
+    state.page, state.run_id, state.boot_id = "home", "panel-run", None
     state.status_text = SimpleNamespace(
         value="", set=lambda value: setattr(state.status_text, "value", value)
     )
@@ -851,7 +847,7 @@ def test_journal_fsync_does_not_block_emit_and_power_waits_for_durable_ack(
         state.power_checkpoint_saved = False
         state.power_sequence = state.emit("power_requested", operation="reboot")
         assert entered.wait(2)
-        state.emit("mode_changed")  # Returns while fsync remains blocked.
+        state.emit("page_opened")  # Returns while fsync remains blocked.
         state.poll_journal()
         assert not state.power_checkpoint_saved
         journal.close()  # Close requests drainage without joining the writer.
@@ -869,7 +865,7 @@ def test_journal_fsync_does_not_block_emit_and_power_waits_for_durable_ack(
     assert [item["event"] for item in records] == [
         "panel_opened",
         "power_requested",
-        "mode_changed",
+        "page_opened",
     ]
 
 

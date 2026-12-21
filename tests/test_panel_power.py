@@ -143,7 +143,7 @@ class Value:
 @pytest.fixture
 def owner():
     panel = bare_panel()
-    panel.mode, panel.light_state = "health", "ready"
+    panel.page, panel.light_state = "system", "ready"
     panel.worker = object()
     panel.power = PowerActions()
     panel.power.commands = {"reboot": ["fake-reboot"], "shutdown": ["fake-poweroff"]}
@@ -168,7 +168,7 @@ def owner():
         ("pending", {}),
         ("queued_intent", ("cct",)),
         ("light_state", "failed"),
-        ("mode", "original"),
+        ("page", "legacy"),
         ("worker", None),
         ("closing", "signal"),
     ],

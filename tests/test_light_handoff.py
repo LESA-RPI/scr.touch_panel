@@ -124,7 +124,7 @@ def controller(monkeypatch):
     """Run the real owner poller without Tk, processes, sockets or device access."""
     state = bare_panel()
     state.closed, state.closing = False, None
-    state.mode, state.light_state = "room", "connecting"
+    state.page, state.light_state = "home", "connecting"
     state.worker_ready = True
     state.light_capabilities = {}
     state.light_programme, state.light_manual_blocked = None, False
@@ -261,7 +261,7 @@ def test_response_deadline_disables_controls_without_retry(controller, monkeypat
     assert controller.pending is None and not controller.worker_ready
     assert controller.worker is worker  # Retain ownership until the child exits.
     assert controller.scheduled and controller.shown == []
-    controller.release_target = "original"
+    controller.release_target = "legacy"
     worker.poll = lambda: 1
     controller.poll_worker()
     assert controller.worker is None and controller.shown == []
@@ -274,7 +274,7 @@ def test_failed_relaunch_after_confirmed_old_session_keeps_legacy_available(
     controller.worker = None
     controller.release_confirmed = controller.light_changes_requested = True
     controller.cancel_hold = lambda: None
-    controller.render = lambda: controller.shown.append(controller.mode)
+    controller.render = lambda: controller.shown.append(controller.page)
     controller.update_navigation_buttons = lambda: None
 
     def unavailable(*args, **kwargs):
@@ -284,8 +284,8 @@ def test_failed_relaunch_after_confirmed_old_session_keeps_legacy_available(
     controller.start_worker()
     assert controller.worker is None and controller.light_state == "failed"
     assert not controller.light_changes_requested and not controller.release_confirmed
-    panel.Panel.show(controller, "original")
-    assert controller.mode == "original" and controller.shown == ["original"]
+    panel.Panel.show(controller, "legacy")
+    assert controller.page == "legacy" and controller.shown == ["legacy"]
 
 
 def test_helper_starts_without_any_hardware_change(controller, monkeypatch):
@@ -326,7 +326,7 @@ def test_power_requires_release_acknowledgement(controller, acknowledgement, acc
 def test_helper_exit_without_release_never_hands_off_unconfirmed_writes(
     controller, changes_requested
 ):
-    controller.release_target = "original"
+    controller.release_target = "legacy"
     controller.light_changes_requested = changes_requested
     controller.worker.poll = lambda: 1
     controller.poll_worker()
@@ -338,7 +338,7 @@ def test_helper_exit_without_release_never_hands_off_unconfirmed_writes(
 def test_confirmed_release_still_waits_for_exact_helper_to_exit(controller):
     controller.pending["action"] = "release"
     controller.light_changes_requested = True
-    controller.release_target = "original"
+    controller.release_target = "legacy"
     controller.worker_buffer = json.dumps(
         {
             "version": 1,
@@ -353,4 +353,4 @@ def test_confirmed_release_still_waits_for_exact_helper_to_exit(controller):
     controller.worker.poll = lambda: 0
     controller.worker.returncode = 0
     controller.poll_worker()
-    assert controller.worker is None and controller.shown == ["original"]
+    assert controller.worker is None and controller.shown == ["legacy"]

@@ -144,7 +144,7 @@ class PanelRecovery:
     def recovery_snapshot(self, ignore_touch=False):
         recovery = self.recovery
         result = recovery.public()
-        if self.mode == "original":
+        if self.page == "legacy":
             result.update(status="legacy", title="Legacy is open", detail="The original room app controls the lights. Return Home to use Beta.", can_check=False, write_blocked=True)
         elif self.recovery.pending and not self.recovery.error:
             result.update(status="writing", title="Saving lighting recovery", detail="Controls return after the recovery record is saved.", can_check=False, write_blocked=True)
@@ -172,7 +172,7 @@ class PanelRecovery:
                 and actions.configured and self.args.live_lights):
             result["detail"] += " If that does not help, use Restart lights on the touch panel."
         result["can_check"] = bool(result["can_check"] and self.args.live_lights and not self.light_busy()
-                                  and (ignore_touch or not self.press_active) and self.mode != "original"
+                                  and (ignore_touch or not self.press_active) and self.page != "legacy"
                                   and not self.legacy_active())
         if self.worker and (not self.worker_ready or self.worker.stdin.closed or self.worker.poll() is not None):
             result["can_check"] = False
@@ -192,7 +192,7 @@ class PanelRecovery:
         card = tk.Frame(parent, bg=self.bg)
         card.pack(fill="x", pady=(GAP, 0))
         # System always shows its three fixes in one equal row; elsewhere only what helps now.
-        card._system = self.mode == "health"
+        card._system = self.page == "system"
         actions = [self.check_connection_after_release, self.restart_lights_pressed,
                    lambda: self.restart_lights_pressed("restart-services"),
                    lambda: self.restart_lights_pressed("power-cycle-lights"),
@@ -204,7 +204,7 @@ class PanelRecovery:
             self.power_buttons = [(buttons[4], "reboot"), (buttons[5], "shutdown")]
             stuck = tk.Frame(card, bg=self.bg)
             stuck.pack(fill="x", pady=(GAP, 0))
-            self.legacy_button = self.button(stuck, "Legacy", lambda: self.show("original"))
+            self.legacy_button = self.button(stuck, "Legacy", lambda: self.show("legacy"))
             self.legacy_button.pack(side="right")
             # A problem takes over this line, under the buttons, so no touch target ever moves.
             self.recovery_label = self.text(stuck, STUCK, "small", side="left", expand=True, padx=(0, 2 * GAP))
@@ -301,7 +301,7 @@ class PanelRecovery:
             return "The room status check is running. Try again when it finishes."
         if self.recovery.error or self.recovery.pending:
             return "Wait for lighting recovery to finish saving or ask at the CSCMS Suite (CII 7015)."
-        if self.mode == "original" or self.legacy_active():
+        if self.page == "legacy" or self.legacy_active():
             return "Close Legacy first."
         if self.programme in ("Sun", "Circ"):
             return "Press Stop on Sun/Circ first."
@@ -378,12 +378,12 @@ class PanelRecovery:
             self.auto_restart_day = localtime().tm_yday  # one try a night, whatever the outcome
             self.emit("auto_restart", age_days=actions.status.get("services_age_days"))
             self.confirm_restart_lights("restart-services")
-        elif actions.due() and self.mode != "original":
+        elif actions.due() and self.page != "legacy":
             status_started = actions.start("status")
         before = actions.progress
         result = actions.poll()
         if result is None:
-            if status_started or actions.progress != before or self.mode == "health":
+            if status_started or actions.progress != before or self.page == "system":
                 self.refresh_room_views()
             return
         if result["verb"] in RESTARTS:
@@ -422,7 +422,7 @@ class PanelRecovery:
     def refresh_room_views(self):
         self.update_recovery_view()
         rows = self.diagnostics_rows
-        if self.mode == "health" and rows is not None:
+        if self.page == "system" and rows is not None:
             try:
                 if rows.winfo_exists() and rows.winfo_ismapped():
                     self.update_room_diagnostics()
@@ -431,7 +431,7 @@ class PanelRecovery:
 
     def restore_scene_after_restart(self, restore, revision, deadline):
         if (self.light_state != "ready" or self.ownership_blocked()
-                or self.light_busy() or self.mode in ("original", "black") or monotonic() > deadline
+                or self.light_busy() or self.page in ("legacy", "blank") or monotonic() > deadline
                 or self.light_command_revision != revision):
             return
         kind, value = restore
@@ -584,8 +584,7 @@ class PanelRecovery:
             self.legacy_paths()[0].unlink(missing_ok=True)
         except OSError:
             pass  # a read-only card must not keep the panel in Legacy
-        self.mode = "room"
-        self.advanced_page = None
+        self.page = "home"
         self.render()
         self.update_navigation_buttons()
         if self.closing:

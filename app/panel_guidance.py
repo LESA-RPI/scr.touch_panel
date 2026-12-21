@@ -156,41 +156,35 @@ class PanelGuidance:
 
     FAMILIES = {"help": ("use", "help"), "tour": ("room",)}
 
-    def open_guide(self, family="help"):
-        if self.mode == "guide" and self.guide_family == family:
-            self.choose_guide(-1)
-        else:
-            if self.guide_family != family:  # each family remembers nothing of the other
-                self.guide_family, self.guide_page = family, -1
-            self.show("guide")
+    def open_guide(self, page="help"):
+        """Back to the topic last read here; a second press goes to the start."""
+        kept = self.guide_page >= 0 and DEMO[self.guide_page]["section"] in self.FAMILIES[page]
+        if self.page == page or not kept:
+            self.guide_page = -1
+        self.show(page)
 
     def open_tour(self):
         self.open_guide("tour")
 
     def choose_guide(self, index):
         self.guide_page = index
-        if index >= 0:
-            self.guide_section = DEMO[index]["section"]
-            self.guide_family = "tour" if self.guide_section == "room" else "help"
-        self.show("guide")
+        self.show("tour" if index >= 0 and DEMO[index]["section"] == "room" else "help")
 
     def step_action(self, name):
         """The button beside a help step: a page, or the same fixed action System offers."""
         pages = {"home": ("Go to Home", self.open_home), "lights": ("Go to Lights", self.open_lighting),
-                 "system": ("Open System", lambda: self.open_advanced("system")),
-                 "screen": ("Open Screen", lambda: self.open_advanced("screen")),
-                 "about": ("Open About", lambda: self.open_advanced("about")),
+                 "system": ("Open System", lambda: self.open_page("system")),
+                 "screen": ("Open Screen", lambda: self.open_page("screen")),
+                 "about": ("Open About", lambda: self.open_page("about")),
                  "check": ("Check connection", self.check_connection_after_release),
                  "restart-lights": ("Restart lights", self.restart_lights_pressed),
                  "restart-services": ("Restart services", lambda: self.restart_lights_pressed("restart-services")),
                  "power-cycle-lights": ("Power-cycle", lambda: self.restart_lights_pressed("power-cycle-lights")),
-                 "legacy": ("Open Legacy", lambda: self.show("original"))}
+                 "legacy": ("Open Legacy", lambda: self.show("legacy"))}
         return pages[name]
 
-    def guide_view(self):
-        sections = [(title, key) for title, key in GUIDE_SECTIONS if key in self.FAMILIES[self.guide_family]]
-        if self.guide_family == "tour":
-            return self.tour_view()
+    def help_view(self):
+        sections = [(title, key) for title, key in GUIDE_SECTIONS if key in self.FAMILIES["help"]]
         if self.guide_page < 0:
             hub = tk.Frame(self.body, bg=self.bg)
             hub.pack(fill="x")
@@ -204,10 +198,10 @@ class PanelGuidance:
                         self.link_button(group, topic["title"], topic["icon"],
                                          lambda index=index: self.choose_guide(index)).pack(fill="x", pady=(0, GAP))
             return
-        indices = [i for i, topic in enumerate(DEMO) if topic["section"] == self.guide_section]
         topic = DEMO[self.guide_page]
+        indices = [i for i, other in enumerate(DEMO) if other["section"] == topic["section"]]
         position = indices.index(self.guide_page)
-        section = dict((key, label) for label, key in GUIDE_SECTIONS)[self.guide_section]
+        section = dict((key, label) for label, key in GUIDE_SECTIONS)[topic["section"]]
         heading = tk.Frame(self.body, bg=self.bg)
         heading.pack(fill="x", pady=(0, 2 * GAP))
         tk.Label(heading, image=self.icon(topic["icon"], self.icon_colour), bg=self.bg).pack(
@@ -238,7 +232,7 @@ class PanelGuidance:
         """One page: the live room on top, chips to explore it, one short story."""
         stops = [i for i, topic in enumerate(DEMO) if topic["section"] == "room"]
         if self.guide_page not in stops:
-            self.guide_page, self.guide_section = stops[0], "room"
+            self.guide_page = stops[0]
         topic = DEMO[self.guide_page]
         self.twin_view(self.body, topic["twin"], 404)  # same on every stop: nothing moves
         chips = self.row_buttons(self.body, [(DEMO[i]["chip"], lambda i=i: self.choose_guide(i), i == self.guide_page)
@@ -251,17 +245,17 @@ class PanelGuidance:
                 self.body,
                 [("Lights on (Fid)", self.lights_on, False),
                  ("Show Gradient", lambda: self.apply("gradient", immediate=True), False),
-                 ("Go to Lights  ›", lambda: self.open_advanced("lighting"), False)],
+                 ("Go to Lights  ›", lambda: self.open_page("lights"), False)],
             )
             actions[1]._gradient = True
             self.light_buttons.extend(actions[:2])  # disabled whenever the lights are not safe to use
             self.update_light_buttons()
 
     def guide_footer(self, indices, position):
-        items = [("Previous", lambda: self.change_guide(-1), False), ("Next", lambda: self.change_guide(1), False)]
-        if self.guide_family == "help":
-            items.insert(0, ("All help topics", lambda: self.choose_guide(-1), False))
-        buttons = self.row_buttons(self.footer, items)
+        buttons = self.row_buttons(self.footer, [
+            ("All help topics", lambda: self.choose_guide(-1), False),
+            ("Previous", lambda: self.choose_guide(indices[position - 1]), False),
+            ("Next", lambda: self.choose_guide(indices[position + 1]), False)])
         self.footer_status.pack_forget()
         self.guide_footer_navigation = buttons[0].master
         self.guide_footer_navigation.pack_configure(pady=GAP)
@@ -271,12 +265,6 @@ class PanelGuidance:
         for button, kind in zip(buttons, ["chevron-left"] * (len(buttons) - 1) + ["chevron-right"]):
             colour = self.muted if button.cget("state") == "disabled" else self.ink
             button.config(image=self.icon(kind, colour, 24), compound="left")
-
-    def change_guide(self, delta):
-        indices = [i for i, topic in enumerate(DEMO) if topic["section"] == self.guide_section]
-        position = max(0, min(len(indices) - 1, indices.index(self.guide_page) + delta))
-        self.guide_page = indices[position]
-        self.render()
 
     def choose_support(self, index):
         self.support_page = index
@@ -307,10 +295,10 @@ class PanelGuidance:
         self.support_page = 0
         self.support_step = 0
         self.support_commands_visible = self.support_open = False
-        if self.mode == "health" and self.advanced_page == "system" and changed:
+        if self.page != "system":
+            self.show("system")
+        elif changed:
             self.render()
-        else:
-            self.open_advanced("system")
 
     def refresh_resources(self):
         answer = self.resources.take()
@@ -321,7 +309,7 @@ class PanelGuidance:
             self.resources.start()
 
     def update_health(self):
-        if self.mode != "health":
+        if self.page != "system":
             return
         self.refresh_resources()
         if self.support_open:

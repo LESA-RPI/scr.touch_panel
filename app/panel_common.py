@@ -32,7 +32,7 @@ SETTINGS_PAGES = [
     ("System", "system"),
     ("About", "about"),
 ]
-ADVANCED_PAGES = [("Lights", "lighting")] + SETTINGS_PAGES
+SETTINGS = [name for _, name in SETTINGS_PAGES]
 TIPS = {
     "Lights on": "Applies the everyday Fid scene to all lights. Warm white is under Lights → White light.",
     "Lights off": "Sends zero drive to all light channels. The panel screen stays on.",

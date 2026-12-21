@@ -22,6 +22,7 @@ from design_tokens import THEMES
 from event_journal import EventJournal
 from io import BytesIO
 from panel_common import (
+    SETTINGS,
     FONT, Job, alive, boot_identity, clock_time, enabled, health,
     scheduled_theme, set_changed, update,
 )
@@ -79,11 +80,10 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     power_cleanup_confirmed = power_checkpoint_saved = False
     # Where the panel is.
     font_family = FONT
-    mode, theme, advanced_page, last_advanced_page, last_settings_page = "room", None, None, "lighting", "screen"
-    lighting_tab, guide_family, guide_section, guide_page = "white", "help", "room", -1
+    page, settings_page, blank_return, lighting_tab, guide_page = "home", "screen", "home", "white", -1
+    theme = hold = hold_origin = None
     support_page, support_step, support_open, support_commands_visible = 0, 0, False, False
-    idle_active = press_active = keyboard_navigation = False
-    blank_return, blank_advanced_return, hold, hold_origin = "room", None, None, None
+    press_active = keyboard_navigation = False
     sequence = control_sequence = 0
     # Weather and this Pi.
     weather_good = weather_last_text = None
@@ -160,7 +160,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.root.bind_class(
             "PanelWake",
             "<B1-Motion>",
-            lambda event: "break" if self.idle_active else None,
+            lambda event: "break" if self.page == "saver" else None,
         )
         self.root.bind_class(
             "PanelWake", "<KeyPress>", lambda event: self.wake_idle(False)
@@ -259,7 +259,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         values.update(
             version=1,
             event=event,
-            mode=self.mode,
+            page=self.page,
             panel_run_id=self.run_id,
             boot_id=self.boot_id,
             sequence=self.sequence,
@@ -289,21 +289,19 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     def idle_eligible(self):
         return (
             self.settings["idle_timeout"] > 0
-            and self.mode
-            in ("room", "advanced", "settings", "health", "guide", "support", "about")
+            and self.page not in ("saver", "blank", "legacy")
             and self.light_state in ("ready", "disconnected")
             and not self.ownership_blocked()
             and not (self.light_busy() or self.intent_timer or self.slider_drag or self.press_active)
         )
 
     def update_idle(self):
-        if self.idle_active:
+        if self.page == "saver":
             if self.light_state == "failed":
                 self.return_from_idle()
             return
         if self.idle_eligible() and monotonic() - self.last_touch >= self.settings["idle_timeout"]:
-            self.idle_active = True
-            self.show("visitor")
+            self.show("saver")
             self.status_text.set("Touch anywhere for Home and light controls.")
             self.root.focus_set()
 
@@ -321,7 +319,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
 
     def wake_idle(self, pressed, destination=None):
         """Any touch on the idle screen opens Home; the Room tour button opens the tour."""
-        if not self.idle_active:
+        if self.page != "saver":
             return None
         self.activity(pressed)
         if not pressed:
@@ -329,10 +327,10 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         return "break"
 
     def return_from_idle(self, destination=None):
-        if not self.idle_active:
+        if self.page != "saver":
             return
         self.activity(False)
-        self.show("room")
+        self.show("home")
         if destination == "tour":
             self.open_tour()
 
@@ -407,7 +405,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.rail_buttons = []
         targets = {
             "home": self.open_home,
-            "lights": lambda: self.open_advanced("lighting"),
+            "lights": lambda: self.open_page("lights"),
             "help": self.open_guide,
             "tour": self.open_tour,
             "settings": self.open_settings,
@@ -424,19 +422,6 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             self.rail_buttons.append(button)
             self.navigation_buttons.append(button)
         self.home_button, self.lights_button, self.guide_button, self.tour_button, self.settings_button = self.rail_buttons
-
-    def open_settings(self):
-        self.open_advanced(self.last_settings_page)
-
-    def current_destination(self):
-        page = self.advanced_page
-        if self.mode == "guide" or self.mode == "support":
-            return self.guide_family
-        if page == "lighting":
-            return "lights"
-        if page:
-            return "settings"
-        return "home" if self.mode == "room" else None
 
     def legacy_bar(self):
         """The strip over the original app's own 144 px banner: where you are, and the way back."""
@@ -465,26 +450,23 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
                    "busy": self.icon_colour}.get(status["tone"], self.muted)
             button.config(text=status["label"], fg=ink, activeforeground=ink, image=self.icon(status["icon"], ink))
 
-    def show(self, mode, advanced_page=None):
+    def show(self, page):
+        """Go to a page: home, lights, help, tour, a settings page, saver, blank or legacy."""
         if self.handoff_busy():
             return
         recovery = self.recovery
-        if mode == "original":
+        if page == "legacy":
             blocker = self.legacy_entry_blocker()
             if blocker:
                 self.status_text.set(blocker)
                 return
-        if self.mode == "original" and mode != "original" and self.args.live_lights:
+        if self.page == "legacy" and page != "legacy" and self.args.live_lights:
             self.stop_legacy()
             return
-        if mode == "advanced":
-            self.open_advanced()
-            return
-        self.idle_active = mode == "visitor"
         self.cancel_intent()
-        if mode == "original" and self.worker:
-            self.release_target = "original"
-            self.status_text.set("Finishing lighting control before opening Original fallback...")
+        if page == "legacy" and self.worker:
+            self.release_target = "legacy"
+            self.status_text.set("Finishing lighting control before opening Legacy…")
             if self.light_state not in ("ready", "applying", "connecting"):
                 if not self.worker.stdin.closed:
                     self.worker.stdin.close()
@@ -492,7 +474,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
                 self.request("release")
             self.update_light_buttons()
             return
-        if mode == "original" and self.args.live_lights and self.worker is None:
+        if page == "legacy" and self.args.live_lights:
             if recovery.state["status"] != "legacy":
                 recovery.enter_legacy()
             if recovery.pending:
@@ -503,20 +485,20 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
                 return
             if not self.start_legacy():
                 return
-        if mode == "black":
-            self.blank_return = (
-                self.mode if self.mode not in ("black", "original") else "room"
-            )
-            self.blank_advanced_return = self.advanced_page
+        if page == "blank" and self.page != "blank":
+            self.blank_return = "home" if self.page == "legacy" else self.page
+        if page == "system" and self.page != "system":
+            self.support_open = self.support_commands_visible = False
+        if page in SETTINGS:
+            self.settings_page = page
         self.cancel_hold()
-        self.mode = mode
-        self.advanced_page = advanced_page
+        self.page = page
         if self.light_state != "failed" and not self.pending:
             # The footer carries feedback only; pages explain themselves.
             self.status_text.set("")
         render_started = monotonic()
         self.render()
-        self.emit("mode_changed", target=mode, render_ms=round(1000 * (monotonic() - render_started), 1))
+        self.emit("page_opened", render_ms=round(1000 * (monotonic() - render_started), 1))
 
     def update_navigation_buttons(self):
         """Make a pending handoff visible instead of accepting ignored touches."""
@@ -524,11 +506,11 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         for button in self.navigation_buttons + [self.legacy_home]:
             update(button, state=enabled(free))
         update(self.legacy_button, state=enabled(free and not self.restart_interlock()),
-               text="Opening…" if self.release_target in ("original", "legacy_save") else "Legacy")
-        destination = self.current_destination()
+               text="Opening…" if self.release_target in ("legacy", "legacy_save") else "Legacy")
+        section = "settings" if self.page in SETTINGS else self.page
         for button in self.rail_buttons:
             key, icon = button._rail
-            current = key == destination
+            current = key == section
             if button.winfo_exists() and getattr(button, "_nav_current", None) != current:
                 # Current page: filled dark, like the website; no edge strips.
                 button._nav_current = current
@@ -537,12 +519,12 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
                               activeforeground=fg, highlightbackground=bg,
                               image=self.icon(icon, fg, 30))
         update(self.page_title, text={"lights": "Lights", "help": "Help", "tour": "Room tour",
-                                      "settings": "Settings"}.get(destination, "Smart Conference Room"))
+                                      "settings": "Settings"}.get(section, "Smart Conference Room"))
 
     def render(self):
         """Draw the current page afresh. Nothing is kept, so a page can never show old values."""
         self.cancel_intent()
-        if self.mode == "original":
+        if self.page == "legacy":
             self.root.withdraw()
             self.legacy_bar()
             return
@@ -553,8 +535,8 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         if alive(self.guide_footer_navigation):
             self.guide_footer_navigation.destroy()
         self.footer_status.pack(side="left", fill="both", expand=True)
-        blank = self.mode == "black"
-        if blank or self.idle_active:
+        blank, saver = self.page == "blank", self.page == "saver"
+        if blank or saver:
             for part in (self.rail, self.rail_edge, self.banner, self.footer):
                 part.pack_forget()
         elif not self.rail.winfo_manager():
@@ -566,16 +548,16 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.light_buttons, self.home_power_buttons, self.blind_buttons = [], [], []
         self.programme_buttons, self.scene_marks, self.power_buttons = [], [], []
         try:
-            (self.blank_view if blank else self.screensaver_view if self.idle_active else
-             self.advanced_view if self.advanced_page else getattr(self, self.mode + "_view"))()
+            getattr(self, "settings_view" if self.page in SETTINGS else self.page + "_view")()
         except Exception:
             self.body.destroy()
             self.body = previous
             raise
         previous.destroy()
-        self.body.pack(fill="both", expand=True, padx=0 if blank else 28)
+        self.body.pack(fill="both", expand=True, padx=0 if blank else 28,
+                       pady=(10 if self.page == "lights" or self.page in SETTINGS else 0, 0))
         self.root.focus_set()
-        if self.idle_active:
+        if saver:
             self.install_wake_bindings()
         self.update_navigation_buttons()
 
@@ -635,11 +617,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.hold = self.root.after(2000, self.return_from_blank)
 
     def return_from_blank(self):
-        page = self.blank_advanced_return
-        if page:
-            self.open_advanced(page)
-        else:
-            self.show(self.blank_return)
+        self.show(self.blank_return)
 
     def move_hold(self, event):
         if self.hold_origin and (
@@ -663,7 +641,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             clock_time(datetime.datetime.now(), self.settings["clock_format"]),
         )
         set_changed(self.visitor_date, time.strftime("%A, %d %B %Y"))
-        if self.advanced_page in ("screen", "appearance", "clock"):
+        if self.page in ("screen", "appearance", "clock"):
             set_changed(self.preference_text, self.preference_summary())
         self.update_connection_badges()
         self.update_blind_buttons()
@@ -674,7 +652,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.update_idle()
         self.start_weather()
         self.update_weather()
-        if (self.advanced_page == "clock" and self.weather_good is not None
+        if (self.page == "clock" and self.weather_good is not None
                 and monotonic() - self.weather_good > 1800):
             set_changed(self.weather_text, "Weather older than 30 minutes:\n" + self.weather_last_text)
         self.update_health()
@@ -683,7 +661,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         if self.closed or self.closing:
             return
         if not self.args.windowed and reason in ("escape", "window_close"):
-            self.show("original")
+            self.show("legacy")
             return
         if self.power_busy() and self.power.phase != "executing":
             self.power.fail("Power action cancelled while the panel is closing.")

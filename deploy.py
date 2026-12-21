@@ -45,7 +45,7 @@ def ready(state):
 
 def not_now(state):
     """Why this is a bad moment to replace the panel, or ""."""
-    if state.get("mode") in ("original", "black"):
+    if state.get("page") in ("legacy", "blank"):
         return "Legacy is open or the screen is blank."
     if state.get("lights", {}).get("programme"):
         return "Sun or Circ is running."

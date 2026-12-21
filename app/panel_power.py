@@ -138,7 +138,7 @@ class PanelPower:
 
     def power_snapshot(self):
         power = self.power
-        clear = (self.mode != "original" and self.light_state == "ready" and self.worker is not None
+        clear = (self.page != "legacy" and self.light_state == "ready" and self.worker is not None
                  and not self.ownership_blocked()
                  and not (self.light_busy() or self.intent_timer or self.slider_drag))
         message = power.message
@@ -190,7 +190,7 @@ class PanelPower:
             raise ValueError("Explicit power confirmation is required.")
         if not state["available"] or not state["actions"][operation]:
             raise RuntimeError(state["message"])
-        if self.idle_active:
+        if self.page == "saver":
             self.return_from_idle()
         self.power.prepare(operation)
         self.power_deadline = monotonic() + 45
@@ -227,7 +227,7 @@ class PanelPower:
         state = self.power_snapshot()
         if power.busy or power.phase == "failed":
             set_changed(self.status_text, state["message"])
-        elif self.mode == "health" and self.advanced_page == "system":
+        elif self.page == "system":
             # Footer speaks only when power actions are unavailable, and says why.
             set_changed(self.status_text, "" if state["available"] else state["message"])
         for button, operation in self.power_buttons:

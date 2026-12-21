@@ -11,11 +11,11 @@ from panel_version import VERSION
 import os
 import time
 import tkinter as tk
-from panel_common import GAP, ADVANCED_PAGES, SETTINGS_PAGES, CHANNELS, CHANNEL_COLOURS
+from panel_common import GAP, SETTINGS_PAGES, CHANNELS, CHANNEL_COLOURS
 
 
 class PanelViews:
-    def room_view(self):
+    def home_view(self):
         """Home: lights first, room state in words, clock and weather beside."""
         row = tk.Frame(self.body, bg=self.bg)
         row.pack(fill="both", expand=True, pady=(14, 8))
@@ -35,7 +35,7 @@ class PanelViews:
             self.light_buttons.append(button)
             self.home_power_buttons.append((button, kind, button.cget("text")))
         self.feedback_card(left, padding=14)
-        more = self.button(left, "More light settings  ›", lambda: self.open_advanced("lighting"))
+        more = self.button(left, "More light settings  ›", lambda: self.open_page("lights"))
         more.config(font=(self.font_family, 17), anchor="w", bg=self.bg, highlightbackground=self.bg,
                     activebackground=self.pressed_colour(), padx=0, pady=10)
         more.pack(anchor="w", pady=(8, 0))
@@ -70,68 +70,45 @@ class PanelViews:
         if self.ownership_blocked():
             self.status_text.set("Lighting ownership needs to return before these controls can be used.")
 
-    def advanced_view(self):
-        """Lights fills the page; every settings page has the list of pages beside it."""
-        page, whole = self.advanced_page, self.body
-        if page != "lighting":
-            sidebar = self.fixed(whole, 240, side="left", fill="y", padx=(0, 28), pady=(10, 0))
-            for label, name in SETTINGS_PAGES:
-                button = self.button(sidebar, label, lambda name=name: self.open_advanced(name), name == page)
-                button.config(anchor="w", padx=14, pady=14, compound="left", image=self.icon(
-                    "date" if name == "clock" else name, self.selected_ink if name == page else self.ink, 24))
-                button.pack(fill="x", pady=(0, 8))
+    def settings_view(self):
+        """Every settings page has the list of pages beside it."""
+        whole = self.body
+        sidebar = self.fixed(whole, 240, side="left", fill="y", padx=(0, 28))
+        for label, name in SETTINGS_PAGES:
+            button = self.button(sidebar, label, lambda name=name: self.open_page(name), name == self.page)
+            button.config(anchor="w", padx=14, pady=14, compound="left", image=self.icon(
+                "date" if name == "clock" else name, self.selected_ink if name == self.page else self.ink, 24))
+            button.pack(fill="x", pady=(0, 8))
         self.body = tk.Frame(whole, bg=self.bg)
-        self.body.pack(side="left", fill="both", expand=True, pady=(10, 0))
+        self.body.pack(side="left", fill="both", expand=True)
         try:
-            if page == "lighting":
-                self.lighting_contents()
-            elif page == "system":
+            if self.page == "system":
                 self.system_contents()
-            elif page == "about":
+            elif self.page == "about":
                 self.about_contents(self.body)
             else:
-                self.settings_contents(self.body, page)
+                self.settings_contents(self.body, self.page)
                 self.note(self.body).config(textvariable=self.preference_text)
         finally:
             self.body = whole
 
-    def open_advanced(self, page=None):
-        page = page or self.last_advanced_page
-        tab = None
-        if page in ("white", "scenes", "programmes", "channels"):
-            tab = "channels" if page == "scenes" else page
-            page = "lighting"
-        if page not in dict((key, label) for label, key in ADVANCED_PAGES):
-            return
-        target = (
-            "room" if page == "lighting" else
-            "health" if page == "system" else
-            "about" if page == "about" else "settings"
-        )
-        if self.release_target or self.closing:
-            return
-        if (
-            self.mode == target
-            and self.advanced_page == page
-        ):
-            if tab is not None and tab != self.lighting_tab:
-                self.choose_lighting_tab(tab)
-            return
-        if tab is not None:
-            self.lighting_tab = tab
-        if page == "system" and self.advanced_page != "system":
-            self.support_open = self.support_commands_visible = False
-        self.last_advanced_page = page
-        if page != "lighting":
-            self.last_settings_page = page
-        self.show(target, advanced_page=page)
+    def open_page(self, page):
+        if page != self.page:
+            self.show(page)
 
     def open_home(self):
-        if self.mode != "room" or self.advanced_page:
-            self.show("room")
+        self.open_page("home")
 
-    def open_lighting(self):
-        self.open_advanced("white")
+    def open_settings(self):
+        self.open_page(self.settings_page)
+
+    def open_lighting(self, tab="white"):
+        if self.page == "lights":
+            if tab != self.lighting_tab:
+                self.choose_lighting_tab(tab)
+        elif not self.handoff_busy():
+            self.lighting_tab = tab
+            self.show("lights")
 
     def choose_lighting_tab(self, tab):
         if tab not in dict((key, label) for label, key in LIGHTING_TABS):
@@ -140,7 +117,7 @@ class PanelViews:
         self.lighting_tab = tab
         self.render()
 
-    def lighting_contents(self):
+    def lights_view(self):
         """The page header already says Lights: tabs first, then the tab, with the readback at the bottom."""
         self.row_buttons(self.body, [(label, lambda key=key: self.choose_lighting_tab(key), self.lighting_tab == key)
                                      for label, key in LIGHTING_TABS])
@@ -266,8 +243,8 @@ class PanelViews:
             self.note(content).config(textvariable=self.weather_text)
         elif key == "screen":
             display = self.section(content)
-            self.row_buttons(display, [("Blank screen", lambda: self.show("black"), False),
-                                       ("Preview screen saver", lambda: self.show("visitor"), False)])
+            self.row_buttons(display, [("Blank screen", lambda: self.show("blank"), False),
+                                       ("Preview screen saver", lambda: self.show("saver"), False)])
             self.note(display, "Blank keeps the backlight on. Hold 2 seconds to return.")
 
     def about_contents(self, page):

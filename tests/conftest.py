@@ -66,5 +66,5 @@ def remote_owner():
         emit=lambda *args, **kwargs: None, activity=lambda *args: None,
     )
     owner.args.live_lights = True
-    owner.lights_on = lambda: owner.calls.append(owner.mode)
+    owner.lights_on = lambda: owner.calls.append(owner.page)
     return owner

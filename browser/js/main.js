@@ -44,7 +44,7 @@ function render() {
     `<a href="#${id}" ${id === page ? 'aria-current="page"' : ''}>${icon(kind)}<span>${name}</span></a>`).join('');
   draw($('rail'), `<a class="brand" href="#home"><img src="/logo.jpg" alt="LESA"></a>${menu}`);
   draw($('tabbar'), menu);
-  const legacy = store.reachable && store.state?.mode === 'original'
+  const legacy = store.reachable && store.state?.page === 'legacy'
     ? `<div class="notice"><p>The original app is open on the touch panel.</p>${button('home', 'Return panel to Home')}</div>` : '';
   const { text, warn } = store.notice || {};
   draw($('page'), `${legacy}${text ? `<p class="notice ${warn ? 'warn-text' : ''}" role="alert">${esc(text)} <button class="link" data-dismiss>Dismiss</button></p>` : ''}

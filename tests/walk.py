@@ -51,7 +51,7 @@ class Walk(panel.Panel):
         self.close("walk")
 
     def describe(self):
-        print(json.dumps({"lights": self.light_state, "power": self.confirmed_power, "mode": self.mode,
+        print(json.dumps({"lights": self.light_state, "power": self.confirmed_power, "page": self.page,
                           "recovery": self.recovery_snapshot().get("status"), "message": self.light_message}), flush=True)
 
     def wait_for(self, what, done, seconds=60, nudge=lambda: None):
@@ -95,7 +95,7 @@ class Pictures(Walk):
             return lambda: (self.open_lighting(), self.choose_lighting_tab(tab))
 
         def settings(page):
-            return lambda: self.open_advanced(page)
+            return lambda: self.open_page(page)
 
         everyday = [
             ("home", self.open_home), ("lights-white", lights("white")), ("lights-scenes", lights("scenes")),
@@ -104,11 +104,11 @@ class Pictures(Walk):
             ("tour", self.open_tour), ("tour-combo", lambda: self.choose_guide(stop)),
             ("settings-screen", settings("screen")), ("settings-appearance", settings("appearance")),
             ("settings-clock", settings("clock")), ("settings-about", settings("about")),
-            ("system", settings("system")), ("clock", lambda: self.show("visitor")),
+            ("system", settings("system")), ("clock", lambda: self.show("saver")),
         ]
         yield from everyday
         yield from [
-            ("system-topic", lambda: (self.open_advanced("system"), self.choose_support(0))),
+            ("system-topic", lambda: (self.open_page("system"), self.choose_support(0))),
             ("system-commands", lambda: (self.choose_support(2), self.toggle_support_commands())),
             ("system-commands-step", lambda: self.change_support_step(1)),
             ("system-commands-one", lambda: (self.choose_support(1), self.toggle_support_commands())),
@@ -138,7 +138,7 @@ class Pictures(Walk):
         # The same moment in every picture, so two versions can be compared.
         self.visitor_time.set("10:30 AM")
         self.visitor_date.set("Monday, 01 June 2026")
-        if self.mode == "health" and not self.support_open:
+        if self.page == "system" and not self.support_open:
             self.diagnostics_age.config(text="Checked just now")
         self.root.update_idletasks()
         root = self.root

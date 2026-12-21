@@ -65,7 +65,7 @@ def test_the_website_can_check_while_the_panel_is_held_but_not_control(owner, mo
 
 
 def test_open_help_topic_tick_does_not_touch_destroyed_overview_widgets(owner):
-    owner.mode, owner.support_open = "health", True
+    owner.page, owner.support_open = "system", True
     owner.refresh_resources = lambda: None
     owner.update_room_diagnostics = lambda: pytest.fail("The overview is not on screen")
     owner.update_health()
