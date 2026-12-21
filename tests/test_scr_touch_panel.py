@@ -314,7 +314,7 @@ def test_slow_resource_read_never_holds_navigation_or_starts_a_second_query():
     state.theme, state.health_rendered = "light", None
     shown = []
     state.health_details = SimpleNamespace(config=lambda **kw: shown.append(kw))
-    state.power_label, state.muted = SimpleNamespace(config=lambda **kw: shown.append(kw)), "muted"
+    state.muted = "muted"
     try:
         state.update_health()  # Returns while the resource read is held below.
         reader = state.resources.thread

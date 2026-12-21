@@ -32,10 +32,7 @@ class PanelGuidance:
         self.diagnostics_rows.pack(fill="x")
         self.diagnostics_empty = self.label(self.diagnostics_rows, "Not checked yet.", muted=True)
         self.diagnostics_entries, self.diagnostics_rows_key = [], None
-        here, _, self.health_details = self.value_row(room, "This panel")
-        self.health_details.config(fg=self.muted)
-        self.power_label = self.label(here, muted=True)
-        self.power_label.pack(side="right", padx=2 * GAP)
+        self.health_details = self.value_row(room, "This panel")[2]
         self.system_blind_status_label = self.note(room)
         # Progress and problems sit in the header line, so the page never shifts.
         self.diagnostics_message = self.label(room.header, size="small", muted=True)
@@ -322,26 +319,13 @@ class PanelGuidance:
             return
         self.health_rendered = key
         if not h or "error" in h:
-            self.power_label.config(
-                text="", fg=self.muted,
-            )
-        if not h:
-            self.health_details.config(text="Checking panel resources…")
+            self.health_details.config(text="Reading unavailable" if h else "Checking…", fg=self.muted)
             return
-        if "error" in h:
-            self.health_details.config(
-                text="Reading unavailable"
-            )
-            return
+        warning = h.get("power_warning")
         self.health_details.config(
-            text="%d MB memory free · %.0f GB disk free · %.0f °C"
-            % (h["ram_available"], h["disk_available"], h["temperature"])
-        )
-        # Only a problem is worth a word here.
-        self.power_label.config(
-            text="Low power supply" if h.get("power_warning") else "",
-            fg=THEMES[self.theme]["warning"],
-        )
+            text="%s%d MB memory free · %.0f GB disk free · %.0f °C" % (
+                "Low power supply · " if warning else "", h["ram_available"], h["disk_available"], h["temperature"]),
+            fg=THEMES[self.theme]["warning"] if warning else self.muted)
 
     def room_diagnostics(self):
         """Room health as both front ends show it: the room computer's own report."""

@@ -15,20 +15,19 @@ def test_resource_failure_removes_current_power_claim_until_a_new_reading():
     state = bare_panel()
     state.page, state.theme, state.health_rendered, state.muted = "system", "light", None, "muted"
     state.refresh_resources = lambda: None
-    state.health_details = SimpleNamespace(config=lambda **value: None)
-    power = {}
-    state.power_label = SimpleNamespace(config=lambda **value: power.update(value))
+    shown = {}
+    state.health_details = SimpleNamespace(config=lambda **value: shown.update(value))
     healthy = {"ram_available": 100, "ram_total": 1000, "disk_available": 2,
                "temperature": 45, "power": "Under-voltage now.", "power_warning": True}
     state.health_cache = healthy
     state.update_health()
-    assert power["text"] == "Low power supply"
+    assert shown["text"].startswith("Low power supply")
     state.health_cache = {"error": "Reading failed"}
     state.update_health()
-    assert power == {"text": "", "fg": "muted"}
+    assert shown == {"text": "Reading unavailable", "fg": "muted"}
     state.health_cache = dict(healthy, power="OK", power_warning=False)
     state.update_health()
-    assert power["text"] == ""
+    assert shown["text"].startswith("100 MB")
 
 
 @pytest.mark.parametrize("field", ["release_target", "closing", "legacy_stopping_at", "power_busy"])

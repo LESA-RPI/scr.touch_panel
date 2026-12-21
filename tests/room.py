@@ -123,7 +123,7 @@ def try_lights(finger, read):
 
 def try_fit(finger):
     """Every page in the app's own lists, on this screen and in its font."""
-    sys.path.insert(0, "app")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
     from panel_common import SETTINGS_PAGES
     from room_controls import LIGHTING_TABS
     found = 0

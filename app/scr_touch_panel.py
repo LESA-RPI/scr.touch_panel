@@ -371,7 +371,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         chip = self.fixed(self.banner, 230, 56, side="right")
         self.connection_badge = self.button(chip, "", self.open_lighting_help)
         self.connection_badge.config(
-            padx=10, compound="left",
+            padx=10, pady=0, compound="left",
             bg=self.bg, activebackground=self.pressed_colour(),
             highlightbackground=self.border, highlightcolor=self.border,
         )

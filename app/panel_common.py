@@ -204,21 +204,22 @@ def light_problem(response, previous=""):
     def position(value):
         if (isinstance(value, list) and len(value) == 2
                 and all(type(v) is int and 0 <= v <= 9 for v in value)):
-            return "light %d,%d" % tuple(value)
+            return "%d,%d" % tuple(value)
         return None
 
     fixture = position(response.get("fixture")) if response.get("state") == "failed" else None
     if fixture:
-        return fixture.capitalize() + " did not answer. Check its power and network cable."
+        return "Light %s did not answer. Check its power and network cable." % fixture
     silent = response.get("silent")
     if not isinstance(silent, list):
         return previous
     names = [position(value) for value in silent[:10]]
     if not names or None in names:
         return ""
-    return "%d of 10 lights answer; %s %s not answering. Check %s power and network cable." % (
-        10 - len(names), " and ".join(names), "is" if len(names) == 1 else "are",
-        "its" if len(names) == 1 else "their")
+    if len(names) == 1:
+        return "Light %s is not answering. Check its power and network cable." % names[0]
+    which = "%d lights" % len(names) if len(names) > 3 else "Lights " + " and ".join(names)
+    return which + " are not answering. Check their power and network cable."
 
 
 def confirmed_power(response):

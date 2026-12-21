@@ -231,12 +231,12 @@ class PanelRecovery:
         )
         blocker = self.restart_lights_blocker() if show_restart else None
         detail = state.get("detail", "")
-        if card._system:
-            text = "" if status == "normal" else detail
-        elif status == "returning":
+        if card._system and status == "normal":
+            text = ""
+        elif status == "returning" and not card._system:
             text = "Reading current settings before everyday controls return."
         else:
-            text = detail.replace(RESTART_HINT, "")  # the button is right here
+            text = detail.replace(RESTART_HINT, "")  # the button is on this page
         problem = self.light_problem
         if problem and status in ("normal", "writing") and problem not in text:
             text = problem
