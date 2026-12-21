@@ -25,8 +25,10 @@ def owner_socket(tmp_path, monkeypatch, remote_owner):
         current["revision"] = "after-write"
         # Model a lost controller response: future writes stay blocked.
         current["can"] = {"on": "Lighting unavailable."}
+        remote_owner.light_state = "failed"
 
     owner = remote_owner
+    owner.activity = lambda *a: None
     owner.preset = preset
     monkeypatch.setattr(panel_remote, "snapshot", lambda panel: dict(current))
     stopped = threading.Event()
