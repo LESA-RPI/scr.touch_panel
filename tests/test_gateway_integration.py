@@ -3,7 +3,6 @@
 import json
 import threading
 import time
-from types import SimpleNamespace
 
 import pytest
 
@@ -15,25 +14,20 @@ import panel_remote
 
 
 @pytest.fixture
-def owner_socket(tmp_path, monkeypatch):
+def owner_socket(tmp_path, monkeypatch, remote_owner):
     pytest.importorskip("fcntl")
     bridge = Bridge(str(tmp_path / "owner.sock"))
     calls = []
-    current = {"revision": "current", "busy": False, "can_control": True}
+    current = {"revision": "current", "can": {"on": ""}}
 
     def preset(name):
         calls.append(name)
         current["revision"] = "after-write"
         # Model a lost controller response: future writes stay blocked.
-        current["can_control"] = False
+        current["can"] = {"on": "Lighting unavailable."}
 
-    owner = SimpleNamespace(
-        idle_active=False,
-        preset=preset,
-        pending=None,
-        emit=lambda *a, **kw: None,
-        activity=lambda *a: None,
-    )
+    owner = remote_owner
+    owner.preset = preset
     monkeypatch.setattr(panel_remote, "snapshot", lambda panel: dict(current))
     stopped = threading.Event()
     paused = threading.Event()
@@ -85,7 +79,7 @@ def test_http_socket_duplicate_stale_and_uncertain_results(server, owner_socket)
     assert calls == ["Sat"]
     code, raw, _ = request(server, "GET", "/api/controller")
     snapshot = json.loads(raw)
-    assert code == 200 and not snapshot["can_control"]
+    assert code == 200 and snapshot["can"]["on"]
     assert any(
         r["id"] == value["id"] and r["code"] == 202 for r in snapshot["receipts"]
     )

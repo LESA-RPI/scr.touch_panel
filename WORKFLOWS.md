@@ -31,19 +31,14 @@
 
 ## Deploy and rollback
 
-1. Before any live action, check **Settings → About**, both `current/DEPLOYED_COMMIT` files as applicable,
-   and the actual running panel, helper, Legacy or website processes. Check room state and last receipts.
-2. Use the maintainer's private `python .local/deploy-1.0/deploy.py --check` (not in Git) for the guarded preflight. It uploads support scripts
-   and reads state without activating a release. After coordination, run `python .local/deploy-1.0/deploy.py`
-   from the approved checkout. It packages committed HEAD. `--web-only` switches only the website.
-   `--allow-recent-use` bypasses the two-minute idle check, so use it only after confirming the room is clear.
-   Use `--recover` only for a stuck panel with its helper gone, no Legacy and the result checked.
-3. Keep immutable releases under `~/scr-panel/releases` and `~/scr-browser-status/releases`.
-   Full activation checks fixture readback, switches both `current` symlinks, relaunches and can roll back.
-   Verify running builds, one owner, readback and website. Update private `.local/README.md` afterward.
-4. For manual rollback, send SIGTERM to the verified Beta PID and wait for it, its helper and Legacy
-   to exit. Check receipts if a command was in flight. Repoint `current` to a tested release or disable only
-   the owned autostart entry. After release, launch standalone Legacy with `<classic-python> -u -B <absolute-release>/app/run_original.py --classic-dir <dir>` from the original working directory and ROS environment.
+1. Check **Settings → About** for the running version, and that nobody is using the room.
+2. Run `python deploy.py HOST`, where HOST is the SSH name of the panel computer. It installs the committed
+   version for the panel and the website together, never changes the lights, and goes back by itself if the new
+   panel is not ready within 90 seconds. `--now` skips the two-minute quiet check; `--recover` replaces a stuck panel.
+3. Versions live in `~/scr-panel/releases`, the running one is `~/scr-panel/current`, and the last five are kept.
+   The website runs from the same place: `~/scr-browser-status/current` is a link to `~/scr-panel/current`.
+   To go back to an older version, check it out and deploy it again.
+4. Afterwards look at the panel and website once, and update the private `.local/README.md`.
 
 Use an owned XDG entry for desktop login. The launcher rejects duplicates.
 
@@ -230,7 +225,7 @@ a room computer with canned replies, so every button works without the room. `--
 lights off the network to try the recovery screens. It needs Linux (a Linux desktop or WSL with
 `python3-tk`); the tests use the same `FakeRoom`.
 
-`python check.py` runs every test; `python check.py tests/test_tour.py` runs some. Two more checks use
+`python check.py` runs every test, several files at a time; `python check.py tests/test_tour.py` runs some. Two more checks use
 the pretend room and need a display (or `xvfb-run -a`): `python check.py pictures` draws every page into
 `panel-pictures/`, and `python check.py poke` taps at random while the light helper dies and lights drop
 out, then expects the panel to recover by itself. A failed poke prints its seed; `python check.py poke 45

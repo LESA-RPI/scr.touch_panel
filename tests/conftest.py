@@ -7,7 +7,7 @@ import sys
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "app"), str(ROOT / "browser")]
+sys.path[:0] = [str(ROOT / "app"), str(ROOT / "browser"), str(ROOT)]
 
 
 @pytest.fixture
