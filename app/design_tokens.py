@@ -38,14 +38,13 @@ THEMES = {
     },
 }
 
-# One sharp (square-cornered) design system for the touch panel and the website. Pixel values; the
-# panel uses "panel" (1280 x 800 touch), the website uses "web" (phone to desktop).
-SCALE = {
-    "panel": {"text": 20, "small": 16, "title": 24, "heading": 34, "display": 120,
-              "tap": 72, "space": 24, "pad": 28, "radius": 0, "card_radius": 0, "line": 1},
-    "web": {"text": 16, "small": 14, "title": 19, "heading": 30, "display": 84,
-            "tap": 48, "space": 20, "pad": 28, "radius": 0, "card_radius": 0, "line": 1},
+# One text scale for the touch panel and the website: the same six names, sized for each.
+# Panel values are font points (1280 x 800, read from a step away); web values are pixels.
+TEXT = {
+    "panel": {"display": 104, "figure": 54, "title": 25, "heading": 20, "body": 17, "small": 14},
+    "web": {"display": 84, "figure": 44, "title": 30, "heading": 19, "body": 16, "small": 14},
 }
+WEB = {"tap": 48, "space": 20}  # touch height, and the gap between groups
 
 
 def css():
@@ -54,7 +53,7 @@ def css():
         lines = "".join("  --%s:%s;\n" % (name.replace("_", "-"), value) for name, value in values.items())
         return "%s{\n%s}\n" % (selector, lines)
 
-    scale = {name: "%dpx" % value for name, value in SCALE["web"].items()}
+    scale = {name: "%dpx" % value for name, value in dict(TEXT["web"], **WEB).items()}
     return (
         "/* Generated from app/design_tokens.py by app/export_room_content.py. Do not edit. */\n"
         + block(":root", dict(THEMES["light"], **scale))

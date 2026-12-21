@@ -10,11 +10,14 @@ from preferences import SETTINGS
 
 
 class PanelWidgets:
-    def label(self, parent, text="", size="body", muted=False):
+    def font(self, size="body", bold=False):
+        return (FONT, TEXT[size], "bold" if bold else "normal")
+
+    def label(self, parent, text="", size="body", muted=False, bold=False):
         return tk.Label(
             parent,
             text=text,
-            font=(FONT, TEXT.get(size, size)),
+            font=self.font(size, bold),
             fg=self.muted if muted else self.ink,
             bg=parent.cget("bg"),
             anchor="w",
@@ -48,15 +51,22 @@ class PanelWidgets:
     def link_button(self, parent, text, icon, action):
         """A row that opens a page or topic: icon, words, and a chevron on the right."""
         button = self.button(parent, text + "  ›", action)
-        button.config(image=self.icon(icon, self.icon_colour, 24), compound="left", anchor="w", padx=2 * GAP)
+        button.config(image=self.icon(icon, self.icon_colour, 24), compound="left", anchor="w")
         return button
 
-    def button(self, parent, text, action, accent=False):
+    def text_link(self, parent, text, action):
+        """Words that open a page, without a box around them."""
+        button = self.button(parent, text + "  ›", action)
+        button.config(bg=parent.cget("bg"), highlightbackground=parent.cget("bg"), padx=0)
+        return button
+
+    def button(self, parent, text, action, accent=False, size="body"):
+        """TOUCH tall in any font: the padding is whatever the text leaves over."""
         button = tk.Button(
             parent,
             text=text,
             command=action,
-            font=(FONT, TEXT["body"], "bold" if accent else "normal"),
+            font=self.font(size, accent),
             fg=self.ink,
             bg=self.control,
             activebackground=self.pressed_colour(),
@@ -68,9 +78,10 @@ class PanelWidgets:
             highlightbackground=self.control,
             highlightcolor=self.control,
             padx=2 * GAP,
-            pady=10,  # with body text: TOUCH tall
+            pady=0,
             takefocus=True,
         )
+        button.config(pady=max(0, (TOUCH - button.winfo_reqheight()) // 2))
         if accent:  # the one main action: LESA blue
             button.config(bg=self.accent, fg=self.selected_ink, activebackground=self.accent_pressed,
                           activeforeground=self.selected_ink, highlightbackground=self.accent,
@@ -112,12 +123,13 @@ class PanelWidgets:
         return THEMES[self.theme or "light"]["pressed"]
 
     def value_row(self, parent, title="", size="body"):
-        """A name on the left, its value on the right. Returns (row, name, value)."""
+        """A name on the left, its value on the right; a long value wraps. Returns (row, name, value)."""
         row = tk.Frame(parent, bg=parent.cget("bg"))
         row.pack(fill="x")
-        name, value = self.label(row, title, size), self.label(row, size=size)
-        name.pack(side="left")
-        value.pack(side="right")
+        name, value = self.label(row, title, size), self.wrap_label(self.label(row, size=size))
+        value.config(anchor="e", justify="right")
+        name.pack(side="left", anchor="n", padx=(0, 2 * GAP))
+        value.pack(side="left", fill="x", expand=True)
         return row, name, value
 
     def fixed(self, parent, width=0, height=0, bg=None, **pack):
@@ -166,13 +178,13 @@ class PanelWidgets:
         menu = tk.OptionMenu(parent, value, *labels, command=choose)
         menu._value = value  # Tk keeps only a name; keep the variable alive with the menu
         menu.config(
-            font=(FONT, TEXT["body"]), bg=self.control, fg=self.ink,
+            font=self.font(), bg=self.control, fg=self.ink,
             activebackground=self.pressed_colour(), activeforeground=self.ink,
             highlightthickness=0, bd=0, padx=2 * GAP, pady=12, width=220,
             image=self.icon("dropdown", self.ink, 24), compound="right", indicatoron=False,
         )
         menu["menu"].config(
-            font=(FONT, TEXT["heading"]), bg=self.control, fg=self.ink,
+            font=self.font("heading"), bg=self.control, fg=self.ink,
             activebackground=self.pressed_colour(), activeforeground=self.ink, activeborderwidth=6,
         )
         return menu

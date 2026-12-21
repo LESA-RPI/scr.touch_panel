@@ -36,6 +36,25 @@ const CLOCK = `{ const Real = Date, now = Real.parse('2026-06-01T14:30:00Z');
 const BUTTON = (label) => `[...document.querySelectorAll('button')].find((b) => !b.disabled
   && (b.dataset.label === ${JSON.stringify(label)} || b.innerText.trim().startsWith(${JSON.stringify(label)})))`;
 
+// Text that sticks out of its button, card or picture, or off the side of the screen.
+const CUT_OFF = `(() => {
+  const found = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode, range = document.createRange();
+    range.selectNodeContents(node);
+    const r = range.getBoundingClientRect();
+    if (!node.data.trim() || r.width < 2 || node.parentElement.closest('option, script, style, .sr')) continue;
+    if (r.left < -1 || r.right > innerWidth + 1) { found.push(node.data.trim().slice(0, 60)); continue; }
+    for (let e = node.parentElement; e && e !== document.body; e = e.parentElement) {
+      const style = getComputedStyle(e), b = e.getBoundingClientRect();
+      if (/auto|scroll/.test(style.overflowX + style.overflowY)) break;
+      if (style.display === 'inline' || !(style.overflowX !== 'visible' || e.matches('button, a, .btn, .card, output, dd, .chip'))) continue;
+      if (r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 3 || r.bottom > b.bottom + 3) { found.push(node.data.trim().slice(0, 60)); break; }
+    }
+  }
+  return found;
+})()`;
+
 class Tab {
   static async start(device, theme = 'light') {
     const tab = Object.assign(new Tab(), { device, theme });
@@ -53,8 +72,7 @@ class Tab {
     for (let i = 0; i < 200; i++) { if (await this.run(expression)) return; await pause(25); }
     throw new Error(`${this.device}: still waiting for ${what}`);
   }
-  size(height) {
-    const [width, usual] = SIZES[this.device];
+  size(height, [width, usual] = SIZES[this.device]) {
     return this.call('Emulation.setDeviceMetricsOverride', { width, height: Math.max(usual, height || 0), deviceScaleFactor: 1, mobile: this.device === 'phone' });
   }
   async open(url, hash) {
@@ -66,6 +84,10 @@ class Tab {
   }
   async picture(name) {
     if (await this.run('document.documentElement.scrollWidth > innerWidth')) problems.push(`${name}: wider than the screen`);
+    for (const size of this.device === 'phone' ? [[320, 640], [740, 360], SIZES.phone] : [SIZES[this.device]]) {
+      await this.size(0, size);
+      for (const text of await this.run(CUT_OFF)) problems.push(`${name} at ${size.join(' x ')}: cut off: ${text}`);
+    }
     await this.size(await this.run('document.documentElement.scrollHeight'));
     const { data } = await this.call('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(folder, name + '.png'), Buffer.from(data, 'base64'));
@@ -79,25 +101,27 @@ class Tab {
 
 let failed = 0;
 try {
-  const { guide } = await (await fetch(urls.ready + '/room-content.json')).json();
-  const combo = guide.findIndex((t) => t.chip === 'Combo'), topic = guide.findIndex((t) => t.steps);
-  const pages = { home: 'home', 'lights-white': 'lights/white', 'lights-scenes': 'lights/scenes', 'lights-programmes': 'lights/programmes',
-    'lights-channels': 'lights/channels', help: 'guide', 'help-topic': `guide/${topic}`, tour: 'tour', 'tour-combo': `tour/${combo}`,
-    settings: 'settings', 'settings-screen': 'settings/screen', 'settings-clock': 'settings/clock', system: 'settings/system',
-    power: 'settings/power', about: 'settings/about' };
-  const everyPage = async (device, theme, names = Object.keys(pages)) => {
+  // Every page there is, found by following the links from Home: a new page needs nothing here.
+  const pages = ['home'], finder = await Tab.start('desktop');
+  for (const page of pages) {
+    await finder.open(urls.ready, page);
+    for (const link of await finder.run("[...document.querySelectorAll('a[href^=\"#\"]')].map((a) => a.getAttribute('href').slice(1))")) {
+      if (link && !pages.includes(link)) pages.push(link);
+    }
+  }
+  const everyPage = async (device, theme, some = pages) => {
     const tab = await Tab.start(device, theme);
-    for (const name of names) {
-      await tab.open(urls.ready, pages[name]);
-      await tab.picture(`${device}${theme === 'dark' ? '-dark' : ''}-${name}`);
+    for (const page of some) {
+      await tab.open(urls.ready, page);
+      await tab.picture(`${device}${theme === 'dark' ? '-dark' : ''}-${decodeURIComponent(page).replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`);
     }
   };
   const trouble = async () => {
     for (const [room, device] of [['problem', 'phone'], ['problem', 'desktop'], ['offline', 'phone']]) {
       const tab = await Tab.start(device);
-      for (const name of ['home', 'system']) {
-        await tab.open(urls[room], pages[name]);
-        await tab.picture(`${room}-${device}-${name}`);
+      for (const page of ['home', 'settings/system']) {
+        await tab.open(urls[room], page);
+        await tab.picture(`${room}-${device}-${page.split('/').pop()}`);
       }
     }
   };
@@ -121,7 +145,7 @@ try {
   };
   await Promise.all([everyPage('phone', 'light'), everyPage('phone', 'dark'), everyPage('tablet', 'light'),
     everyPage('desktop', 'light'), everyPage('desktop', 'dark'),
-    everyPage('wide', 'light', ['home', 'lights-white', 'tour', 'system']).then(trouble), visitor()]);
+    everyPage('wide', 'light', ['home', 'lights/white', 'tour', 'settings/system']).then(trouble), visitor()]);
 } catch (error) {
   problems.push(error.stack);
 } finally {

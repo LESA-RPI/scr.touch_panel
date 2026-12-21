@@ -15,17 +15,14 @@
   --warning:#875709;
   --weather-warm:#a16a24;
   --weather-cool:#3b7590;
-  --text:16px;
-  --small:14px;
-  --title:19px;
-  --heading:30px;
   --display:84px;
+  --figure:44px;
+  --title:30px;
+  --heading:19px;
+  --body:16px;
+  --small:14px;
   --tap:48px;
   --space:20px;
-  --pad:28px;
-  --radius:0px;
-  --card-radius:0px;
-  --line:1px;
 }
 [data-theme=dark]{
   --bg:#171717;

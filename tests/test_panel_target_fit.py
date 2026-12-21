@@ -1,6 +1,7 @@
 """Keep recovery and guide touch targets usable with the cabinet's font metrics."""
 
 import pytest
+from tkinter.font import Font
 from types import SimpleNamespace
 
 from panel_guides import DEMO
@@ -20,7 +21,7 @@ def test_guide_and_home_recovery_keep_full_touch_targets(view, theme):
     for button in visible_buttons(view):
         assert button.winfo_height() >= 44, button.cget("text")
         if "\n" in button.cget("text"):
-            font = panel.Font(root=view.root, font=button.cget("font"))
+            font = Font(root=view.root, font=button.cget("font"))
             width = max(font.measure(line) for line in button.cget("text").splitlines())
             assert width <= button.winfo_width(), button.cget("text")
     for index in range(len(DEMO)):

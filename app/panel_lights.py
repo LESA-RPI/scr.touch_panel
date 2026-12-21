@@ -3,7 +3,7 @@
 import json
 import tkinter as tk
 from panel_common import (
-    FONT, TOUCH, UNDOABLE, ago, alive, confirmed_power, confirmed_scene, enabled, light_selection, set_changed,
+    TOUCH, UNDOABLE, ago, alive, confirmed_power, confirmed_scene, enabled, light_selection, set_changed,
     update,
 )
 from panel_recovery import BLINDS_UNCONFIRMED
@@ -342,7 +342,7 @@ class PanelLights:
                     fg=foreground,
                     activeforeground=foreground,
                     activebackground=background if selected else self.pressed_colour(),
-                    font=(self.font_family, 22, "bold" if selected else "normal"),
+                    font=self.font("title", selected),
                     text=label,
                     image=self.icon(power, icon_colour),
                 )
@@ -367,8 +367,8 @@ class PanelLights:
         card._undo = self.button(slot, "Undo", self.undo_light_change)
         card._undo.config(image=self.icon("return", self.ink, 20), compound="left")
         message = self.text(top)
-        message.config(textvariable=self.feedback_message, font=(FONT, 19, "bold"))
-        detail = self.text(top, size=16, muted=True, pady=(2, 0))
+        message.config(textvariable=self.feedback_message, font=self.font(bold=True))
+        detail = self.text(top, muted=True, pady=(2, 0))
         detail.config(textvariable=self.feedback_detail)
         card._message, card._detail = message, detail
         self.recovery_contents(card)
@@ -390,8 +390,8 @@ class PanelLights:
             recent = self.confirmed_light
             if suffix:
                 power = {"on": "Lights on", "off": "Lights off"}.get(self.confirmed_power)
-                said = [power] if power == "Lights off" else [power, recent.replace(" scene", "")]
-                recent = "Last confirmed: " + " · ".join(filter(None, said)) + suffix
+                said = power if power == "Lights off" else recent.replace(" scene", "") or power
+                recent = "Last confirmed: " + (said or "not known") + suffix
             elif recent == "Not checked":
                 recent = "Lighting not checked yet."
             set_changed(self.feedback_detail, recent)

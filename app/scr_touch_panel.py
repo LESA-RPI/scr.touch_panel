@@ -22,8 +22,7 @@ from design_tokens import THEMES
 from event_journal import EventJournal
 from io import BytesIO
 from panel_common import (
-    SETTINGS,
-    FONT, Job, alive, boot_identity, clock_time, enabled, health,
+    GAP, SETTINGS, Job, alive, boot_identity, clock_time, enabled, health,
     scheduled_theme, set_changed, update,
 )
 from panel_guidance import PanelGuidance
@@ -40,7 +39,6 @@ from preferences import Preferences, load as load_preferences, valid as valid_se
 from room_actions import RoomActions
 from scr_touch_panel_lights import PRESETS
 from time import monotonic
-from tkinter.font import Font
 
 
 def unhover(event):
@@ -81,7 +79,6 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     power_deadline = power_sequence = power_dialog = power_dialog_close = None
     power_cleanup_confirmed = power_checkpoint_saved = False
     # Where the panel is.
-    font_family = FONT
     page, settings_page, blank_return, lighting_tab, guide_page = "home", "screen", "home", "white", -1
     theme = hold = hold_origin = None
     support_page, support_step, support_open, support_commands_visible = 0, 0, False, False
@@ -129,7 +126,6 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         # hover colours. Buttons look active only while pressed.
         for sequence in ("<Enter>", "<ButtonRelease-1>"):
             self.root.bind_class("Button", sequence, unhover, add="+")
-        self.font_family = Font(root=self.root, font=(FONT, 19)).actual("family")
         self.icon_cache = {}
         self.root.title("LESA Smart Conference Room · Beta")
         if (self.root.winfo_screenwidth(), self.root.winfo_screenheight()) != (
@@ -367,15 +363,15 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.main.pack(side="left", fill="both", expand=True)
         # Slim page header: what this page is, and the one room status chip.
         self.banner = self.fixed(self.main, height=72, fill="x", padx=28, pady=(12, 4))
-        self.page_title = self.label(self.banner, "Smart Conference Room", 30)
+        self.page_title = self.label(self.banner, "Smart Conference Room", "title")
         self.page_title.pack(side="left", anchor="w")
-        badge = self.label(self.banner, "Beta", 14)
+        badge = self.label(self.banner, "Beta", "small")
         badge.config(fg=self.icon_colour, bg=self.control, padx=8, pady=2)
         badge.pack(side="left", padx=(14, 0))
         chip = self.fixed(self.banner, 230, 56, side="right")
         self.connection_badge = self.button(chip, "", self.open_lighting_help)
         self.connection_badge.config(
-            font=(FONT, 16), padx=10, compound="left",
+            padx=10, compound="left",
             bg=self.bg, activebackground=self.pressed_colour(),
             highlightbackground=self.border, highlightcolor=self.border,
         )
@@ -383,7 +379,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.navigation_buttons.append(self.connection_badge)
         self.update_connection_badges()
         self.footer = self.fixed(self.main, height=64, side="bottom", fill="x", padx=28, pady=(0, 6))
-        status = self.label(self.footer, size=16, muted=True)
+        status = self.label(self.footer, muted=True)
         self.footer_status = status
         status.config(textvariable=self.status_text)
         self.wrap_label(status)
@@ -403,7 +399,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         if self.artwork:
             tk.Label(self.rail, image=self.artwork, bg="white", bd=0, padx=6, pady=4).pack(pady=(16, 18))
         else:
-            brand = self.label(self.rail, "LESA", 26)
+            brand = self.label(self.rail, "LESA", "title")
             brand.config(bg=self.surface, fg=self.accent)
             brand.pack(pady=(18, 18))
         self.rail_buttons = []
@@ -415,14 +411,12 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             "settings": self.open_settings,
         }
         for text, icon, key in self.RAIL:
-            button = self.button(self.rail, text, targets[key])
-            button.config(font=(FONT, 16), compound="top", padx=4, pady=10,
-                          image=self.icon(icon, self.ink, 30))
+            at_end = {"side": "bottom", "pady": (0, 2 * GAP)} if key == "settings" else {"pady": (0, GAP)}
+            place = self.fixed(self.rail, height=100, fill="x", padx=12, **at_end)  # bold text never moves it
+            button = self.button(place, text, targets[key])
+            button.config(compound="top", padx=4, pady=0, image=self.icon(icon, self.ink, 30))
             button._rail = (key, icon)
-            if key == "settings":
-                button.pack(side="bottom", fill="x", padx=12, pady=(0, 16), ipady=4)
-            else:
-                button.pack(fill="x", padx=12, pady=(0, 10), ipady=4)
+            button.pack(fill="both", expand=True)
             self.rail_buttons.append(button)
             self.navigation_buttons.append(button)
         self.home_button, self.lights_button, self.guide_button, self.tour_button, self.settings_button = self.rail_buttons
@@ -436,8 +430,8 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             tk.Label(self.dock, image=self.artwork, bg="white", bd=0, padx=8).pack(side="left", padx=(24, 0))
         words = tk.Frame(self.dock, bg=self.bg)
         words.pack(side="left", padx=24)
-        self.label(words, "Legacy", 30).pack(anchor="w")
-        self.label(words, "The original room app. Home checks the lights and returns to Beta.", 16, True).pack(anchor="w")
+        self.label(words, "Legacy", "title").pack(anchor="w")
+        self.label(words, "The original room app. Home checks the lights and returns to Beta.", muted=True).pack(anchor="w")
         self.legacy_home = self.button(self.dock, "Home", self.open_home, True)
         self.legacy_home.config(image=self.icon("home", self.selected_ink, 24), compound="left")
         self.legacy_home.pack(side="right", padx=24, ipadx=36, ipady=8)
@@ -519,7 +513,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
                 # Current page: filled dark, like the website; no edge strips.
                 button._nav_current = current
                 fg, bg = (self.selected_ink, self.accent) if current else (self.ink, self.surface)
-                button.config(font=(FONT, 16, "bold" if current else "normal"), fg=fg, bg=bg,
+                button.config(font=self.font(bold=current), fg=fg, bg=bg,
                               activeforeground=fg, highlightbackground=bg,
                               image=self.icon(icon, fg, 30))
         update(self.page_title, text={"lights": "Lights", "help": "Help", "tour": "Room tour",
@@ -567,7 +561,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
 
     def blank_view(self):
         """Black pixels; holding still for two seconds brings the last page back."""
-        hint = self.label(self.body, "Hold anywhere for 2 seconds to return", 13)
+        hint = self.label(self.body, "Hold anywhere for 2 seconds to return", "small")
         hint.config(fg="#808080")
         hint.place(relx=0.5, rely=1, y=-18, anchor="s")
         for widget in (self.body, hint):
@@ -644,7 +638,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             self.visitor_time,
             clock_time(datetime.datetime.now(), self.settings["clock_format"]),
         )
-        set_changed(self.visitor_date, time.strftime("%A, %d %B %Y"))
+        set_changed(self.visitor_date, time.strftime("%A, %d %B"))
         if self.page in ("screen", "appearance", "clock"):
             set_changed(self.preference_text, self.preference_summary())
         self.update_connection_badges()

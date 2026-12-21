@@ -15,6 +15,9 @@ remove more than they add.
   current-value selector for saved preferences to rows of toggle-like tiles.
   Keep navigation obvious for newcomers and direct actions distinct from page links;
   adapt the layout to touch panel, phone and desktop instead of copying it.
+- **Building blocks:** pages are put together from `app/panel_widgets.py` and `browser/js/blocks.js`. Text sizes go
+  by name (`app/design_tokens.py`, the same six on both). Fix a look or a cut-off text in the block, not on the page.
+  The checks find pages by themselves and fail on cut-off text; `tests/room.py HOST --fit` does so on the real screen.
 - **Room safety:** one controller owns each piece of hardware. Restart room
   services only through the fixed actions in `room/room_action.py` (the panel's
   Restart lights, Restart room services, Power-cycle lights and the weekly

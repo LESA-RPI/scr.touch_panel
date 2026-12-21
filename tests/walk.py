@@ -14,10 +14,12 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "app"))
 import fake_room  # noqa: E402
+from room import CUT_OFF  # noqa: E402
 import scr_touch_panel as panel  # noqa: E402
 import weather  # noqa: E402
-from panel_common import light_problem  # noqa: E402
-from panel_guides import DEMO  # noqa: E402
+from panel_common import SETTINGS_PAGES, light_problem  # noqa: E402
+from panel_guides import DEMO, SUPPORT  # noqa: E402
+from room_controls import LIGHTING_TABS  # noqa: E402
 
 tk = panel.tk
 PASSED = []  # set only by a walk that reached its end
@@ -82,37 +84,37 @@ class Pictures(Walk):
         yield from self.wait_for("the first reading", self.ready)
         yield from self.switch("off")
         yield from self.switch("on")
+        self.root.tk.eval(CUT_OFF)
+        cut = []
         for name, show in self.pages():
             show()
-            yield 0.6
+            yield 0.4
             self.save(name)
+            cut += ["%-22s %s" % (name, problem) for problem in self.root.tk.splitlist(self.root.tk.call("all_cut_off"))]
+        if cut:
+            raise AssertionError("Text is cut off:\n" + "\n".join(cut))
 
     def pages(self):
-        stop = next(i for i, t in enumerate(DEMO) if t.get("chip") == "Combo")
-        topic = next(i for i, t in enumerate(DEMO) if t.get("steps"))
-
         def lights(tab):
             return lambda: (self.open_lighting(), self.choose_lighting_tab(tab))
 
-        def settings(page):
-            return lambda: self.open_page(page)
+        def topic(index):
+            return lambda: self.choose_guide(index)
 
-        everyday = [
-            ("home", self.open_home), ("lights-white", lights("white")), ("lights-scenes", lights("scenes")),
-            ("lights-programmes", lights("programmes")), ("lights-channels", lights("channels")),
-            ("help", self.open_guide), ("help-topic", lambda: self.choose_guide(topic)),
-            ("tour", self.open_tour), ("tour-combo", lambda: self.choose_guide(stop)),
-            ("settings-screen", settings("screen")), ("settings-appearance", settings("appearance")),
-            ("settings-clock", settings("clock")), ("settings-about", settings("about")),
-            ("power", settings("power")),
-            ("system", settings("system")), ("clock", lambda: self.show("saver")),
-        ]
-        yield from everyday
+        def support(index, commands):
+            return lambda: (self.open_page("system"), self.choose_support(index),
+                            commands and self.toggle_support_commands())
+
+        # From the app's own lists: a page added there is drawn and measured here without another word.
+        everyday = [("home", self.open_home), ("clock", lambda: self.show("saver"))]
+        everyday += [("lights-" + tab, lights(tab)) for _, tab in LIGHTING_TABS]
+        everyday += [("settings-" + page, lambda page=page: self.open_page(page)) for _, page in SETTINGS_PAGES]
+        everyday += [("help", self.open_guide)]
+        once = [("%s-%02d" % ("tour" if t["section"] == "room" else "help", i), topic(i)) for i, t in enumerate(DEMO)]
+        once += [("support-%d%s" % (i, "-commands" if commands else ""), support(i, commands))
+                 for i, page in enumerate(SUPPORT) for commands in ((False, True) if page[3] else (False,))]
+        yield from everyday + once
         yield from [
-            ("system-topic", lambda: (self.open_page("system"), self.choose_support(0))),
-            ("system-commands", lambda: (self.choose_support(2), self.toggle_support_commands())),
-            ("system-commands-step", lambda: self.change_support_step(1)),
-            ("system-commands-one", lambda: (self.choose_support(1), self.toggle_support_commands())),
             ("system-back", self.close_support),
             ("confirm", lambda: self.restart_lights_pressed("restart-lights")),
             ("confirm-cancelled", self.cancel_dialogs),
@@ -120,11 +122,13 @@ class Pictures(Walk):
         self.sample_weather()
         self.choose("theme", "dark")
         yield from [("dark-" + name, show) for name, show in everyday]
+        self.weather_reading["condition"] = "Conditions unavailable"
+        self.faults = {"Ceiling lights": ("8 of 10 answering", 0), "Room software": ("Sun/Circ and TV display stopped", 0)}
+        yield "home-longest", self.open_home
         self.light_problem = light_problem({"silent": [[0, 0], [0, 2]]})
         self.recovery.state["status"] = "uncertain"
-        self.faults = {"Ceiling lights": ("8 of 10 answering", 0), "Room software": ("Sun/Circ and TV display stopped", 0)}
         yield from [("problem-home", self.open_home), ("problem-lights", lights("white")),
-                    ("problem-system", settings("system"))]
+                    ("problem-system", lambda: self.open_page("system"))]
 
     def sample_weather(self):
         today = time.strftime("%Y-%m-%d")
@@ -139,7 +143,7 @@ class Pictures(Walk):
 
         # The same moment in every picture, so two versions can be compared.
         self.visitor_time.set("10:30 AM")
-        self.visitor_date.set("Monday, 01 June 2026")
+        self.visitor_date.set("Wednesday, 30 September" if name.endswith("longest") else "Monday, 01 June")
         if self.page == "system" and not self.support_open:
             self.diagnostics_age.config(text="Checked just now")
         self.root.update_idletasks()

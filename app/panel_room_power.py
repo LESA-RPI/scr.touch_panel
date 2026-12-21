@@ -161,8 +161,8 @@ class PanelRoomPower:
             if not alive(canvas):
                 return
             canvas.delete("all")
-            left, right, top, bottom = 64, canvas.winfo_width() - 5, 12, 150
-            font = (self.font_family, 13)
+            left, right, top, bottom = 72, canvas.winfo_width() - 5, 14, 150
+            font = self.font("small")
             for part in (0, 0.5, 1):
                 y = bottom - (bottom - top) * part
                 canvas.create_line(left, y, right, y, fill=self.border)

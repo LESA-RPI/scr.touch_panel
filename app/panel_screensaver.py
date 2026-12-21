@@ -23,7 +23,7 @@ class PanelScreensaver:
             tk.Label(top, image=self.artwork, bg="white", bd=0).pack(
                 side="left", anchor="n", padx=(0, 20)
             )
-        self.label(top, "Smart Conference Room", 28).pack(side="left", anchor="s")
+        self.label(top, "Smart Conference Room", "title").pack(side="left", anchor="s")
         bottom = tk.Frame(self.body, bg=self.bg)
         bottom.pack(side="bottom", fill="x", padx=100, pady=(0, 44))
         home, tour = self.row_buttons(
@@ -45,29 +45,25 @@ class PanelScreensaver:
         )
         right = tk.Frame(row, bg=self.bg)
         right.grid(row=0, column=2, sticky="nsew", padx=(32, 18))
-        self.label(left, "LOCAL TIME", 16, True).pack(anchor="w")
+        self.label(left, "Local time", muted=True).pack(anchor="w")
         time_row = tk.Frame(left, bg=self.bg)
         time_row.pack(fill="x", pady=(20, 12))
         self.sync_idle_clock()
-        clock = self.label(time_row, size=104)
+        clock = self.label(time_row, size="display")
         clock.config(textvariable=self.idle_digits)
         clock.pack(side="left")
-        period = self.label(time_row, size=24, muted=True)
+        period = self.label(time_row, size="title", muted=True)
         period.config(textvariable=self.idle_period)
         period.pack(side="left", anchor="s", padx=(12, 0), pady=(0, 22))
-        self.text(left, size=21).config(textvariable=self.visitor_date)
-        self.idle_lights = self.label(left, self.lights_now(), 21, True)
+        self.text(left, size="heading").config(textvariable=self.visitor_date)
+        self.idle_lights = self.label(left, self.lights_now(), "heading", True)
         self.idle_lights.pack(anchor="w", pady=(12, 0))
         self.weather_contents(right, large=True)
 
     def weather_contents(self, right, large=False):
         heading = tk.Frame(right, bg=right.cget("bg"))
         heading.pack(fill="x")
-        self.label(heading, "OUTDOOR WEATHER", 16, True).pack(side="left")
-        if large:
-            self.label(
-                heading, self.args.weather_name, 14, True
-            ).pack(side="right")
+        self.label(heading, "Outdoors · " + self.args.weather_name, muted=True).pack(side="left")
         reading = tk.Frame(right, bg=right.cget("bg"))
         reading.pack(
             fill="x", pady=(12, 4) if large else (6, 2)
@@ -83,13 +79,13 @@ class PanelScreensaver:
         self.weather_symbol_key = None
         self.weather_symbol_item = None
         self.weather_symbol.pack(side="right")
-        temperature = self.label(reading, size=72 if large else 50)
+        temperature = self.label(reading, size="figure")
         temperature.config(textvariable=self.weather_temperature)
         temperature.pack(side="left")
-        self.label(reading, self.settings["temperature_unit"].upper(), 24, True).pack(
+        self.label(reading, self.settings["temperature_unit"].upper(), "title", True).pack(
             side="left", anchor="s", pady=18, padx=4
         )
-        self.text(right, size=26 if large else 23).config(textvariable=self.weather_condition)
+        self.text(right, size="heading").config(textvariable=self.weather_condition)
         measurements = tk.Frame(right, bg=right.cget("bg"))
         measurements.pack(fill="x", pady=(10 if large else 6, 2))
         for column in (0, 1):
@@ -106,16 +102,16 @@ class PanelScreensaver:
                 pady=4 if large else 2,
             )
             cell.columnconfigure(0, weight=1)
-            self.label(cell, title, 17 if large else 16, True).grid(
+            self.label(cell, title, muted=True).grid(
                 row=0, column=0, sticky="w"
             )
-            value = self.label(cell, "—", 17 if large else 16)
+            value = self.label(cell, "—")
             value.grid(row=0, column=1, sticky="e", padx=(12, 0))
             self.weather_metric_cells.append(cell)
             self.weather_metric_values.append(value)
-        self.weather_notice = self.label(measurements, size=16, muted=True)
+        self.weather_notice = self.label(measurements, muted=True)
         self.wrap_label(self.weather_notice)
-        self.daylight_label = self.label(right, size=21)
+        self.daylight_label = self.label(right)
         self.daylight_label.pack(anchor="w", pady=(8, 2))
         self.daylight_canvas = tk.Canvas(
             right, height=60, bg=right.cget("bg"), highlightthickness=0
@@ -288,7 +284,7 @@ class PanelScreensaver:
             46,
             text="Sunrise " + clock_time(sunrise, self.settings["clock_format"]),
             anchor="w",
-            font=(self.font_family, 15),
+            font=self.font("small"),
             fill=self.muted,
         )
         canvas.create_text(
@@ -296,6 +292,6 @@ class PanelScreensaver:
             46,
             text="Sunset " + clock_time(sunset, self.settings["clock_format"]),
             anchor="e",
-            font=(self.font_family, 15),
+            font=self.font("small"),
             fill=self.muted,
         )

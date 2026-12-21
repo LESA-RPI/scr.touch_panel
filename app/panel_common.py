@@ -1,6 +1,7 @@
 """Shared panel values and pure presentation helpers; no controller instance."""
 
 from scr_touch_panel_lights import PRESETS
+import design_tokens
 from room_controls import BLIND_ACTIONS, light_level, scene_level
 import os
 from scr_touch_panel_lights import setter_words
@@ -8,9 +9,9 @@ import subprocess
 import threading
 
 FONT = "Cantarell"
-# The panel's whole design system: four text styles, one spacing step, one touch height.
-# Pages use these names; only the clock, weather and Home's two big light buttons go larger.
-TEXT = {"title": 25, "heading": 20, "body": 17, "small": 14}
+# The panel's whole design system: six text sizes by name, one spacing step, one touch height.
+# There is no other way to set a size, so a page cannot bring its own.
+TEXT = design_tokens.TEXT["panel"]
 GAP = 8      # between related items; sections are 2 × GAP apart
 TOUCH = 56   # every button row and selector
 CHANNELS = ("Blue 1", "Blue 2", "Blue 3", "Lime", "Amber", "Orange", "Red 1", "Red 2")

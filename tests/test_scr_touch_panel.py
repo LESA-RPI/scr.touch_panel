@@ -638,7 +638,7 @@ def test_navigation_cancels_only_unsent_selection_wording(
     assert cancelled == ([7] if queued else [])
     assert state.light_message == (expected or message)
     assert feedback["feedback_message"] == (expected or message)
-    assert feedback["feedback_detail"] == "Last confirmed: Lights on · Fid · 1 min ago"
+    assert feedback["feedback_detail"] == "Last confirmed: Fid · 1 min ago"
 
 
 def test_compact_feedback_keeps_progress_and_warning_beside_dated_readback(monkeypatch):
@@ -662,7 +662,7 @@ def test_compact_feedback_keeps_progress_and_warning_beside_dated_readback(monke
     )
     state.refresh_confirmation_age()
     assert not message.winfo_manager()
-    assert feedback["feedback_detail"] == "Last confirmed: Lights on · Fid · 1 min ago"
+    assert feedback["feedback_detail"] == "Last confirmed: Fid · 1 min ago"
     for flag in ("pending", "queued_intent", "release_target", "closing"):
         setattr(state, flag, True)
         state.refresh_confirmation_age()
@@ -675,7 +675,7 @@ def test_compact_feedback_keeps_progress_and_warning_beside_dated_readback(monke
     state.refresh_confirmation_age()
     assert message.winfo_manager()
     assert feedback["feedback_message"] == "Result unconfirmed. Controls disabled."
-    assert feedback["feedback_detail"] == "Last confirmed: Lights on · Fid · 1 min ago"
+    assert feedback["feedback_detail"] == "Last confirmed: Fid · 1 min ago"
 
 
 def test_home_power_highlight_uses_confirmed_readback_and_clears_during_changes(monkeypatch):

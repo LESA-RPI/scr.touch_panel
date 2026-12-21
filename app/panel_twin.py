@@ -272,9 +272,9 @@ class PanelTwin:
             s, ox, oy = frame["at"]
             return ox + s * (x + y * DX), oy - s * (y * DY + z * DZ)
 
-        def words(x, y, text, anchor="e", colour=None, size=13):
+        def words(x, y, text, anchor="e", colour=None):
             return canvas.create_text(x, y, text=text, anchor=anchor, fill=colour or self.ink,
-                                      font=(self.font_family, size))
+                                      font=self.font("small"))
 
         def soft(spots, radius, floor):
             """Round patches of light that melt into each other: every wide ring first, then the bright middles."""
@@ -354,7 +354,7 @@ class PanelTwin:
                                    tags="spot")
             canvas.create_oval(at[0] - 9, at[1] - 9, at[0] + 9, at[1] + 9, fill=self.ink, outline=self.bg, width=2,
                                tags="spot")
-            canvas.itemconfig(words(canvas.winfo_width() - 4, height - 14, sentence, size=14), tags="spot")
+            canvas.itemconfig(words(canvas.winfo_width() - 4, height - 14, sentence), tags="spot")
 
         def touched(event):
             if focus in WATCHERS and frame:

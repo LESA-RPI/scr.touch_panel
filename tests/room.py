@@ -1,6 +1,7 @@
 """Press buttons on the real panel, in an empty room, and bring back pictures.
 
     python tests/room.py HOST "Tour > Combo" "Lights > Scenes"    press these, one picture each -> room-pictures/
+    python tests/room.py HOST --fit                               open every page and list text that is cut off
     python tests/room.py HOST --lights                            try every light control, then put the lights back
 
 Runs from the version installed on HOST. Real touches go through the screen, so this tests what a finger does.
@@ -18,6 +19,38 @@ FIND = r"""proc find_text {w text} {
     return [list [expr {[winfo rootx $w]+[winfo width $w]/2}] [expr {[winfo rooty $w]+[winfo height $w]/2}] [$w cget -state]]}
   foreach c [lreverse [winfo children $w]] { set f [find_text $c $text]; if {$f ne ""} {return $f} }
   return ""}"""
+# Every text and drawing that does not fit its place: too small a box, outside a parent, or no room at all.
+CUT_OFF = r"""proc cut_off {w box} {
+  set class [winfo class $w]; set text ""
+  if {$class in {Label Button Menubutton}} {set text [string range [string map {\n " "} [$w cget -text]] 0 59]}
+  if {![winfo ismapped $w]} {
+    if {$text ne "" && [winfo manager $w] in {pack grid}} {return [list "no room: $text"]}
+    return {}}
+  lassign $box left top right bottom
+  set x [winfo rootx $w]; set y [winfo rooty $w]; set x2 [expr {$x+[winfo width $w]}]; set y2 [expr {$y+[winfo height $w]}]
+  set scrolls [expr {$class eq "Canvas" && [$w cget -yscrollcommand] ne ""}]
+  set found {}
+  if {$text ne "" || ($class eq "Canvas" && !$scrolls)} {
+    set name [expr {$text ne "" ? $text : "drawing $w"}]
+    # A button may lose some of its side padding, never its words.
+    set spare [expr {$class eq "Button" ? max(1, 2*[winfo pixels $w [$w cget -padx]]-8) : 1}]
+    if {[winfo reqwidth $w] > [winfo width $w]+$spare || [winfo reqheight $w] > [winfo height $w]+1} {
+      lappend found "needs [winfo reqwidth $w]x[winfo reqheight $w], has [winfo width $w]x[winfo height $w]: $name"
+    } elseif {$x < $left-1 || $y < $top-1 || $x2 > $right+1 || $y2 > $bottom+1} {lappend found "outside its place: $name"}}
+  if {$class eq "Text" && [lindex [$w xview] 1] < 1} {lappend found "a line runs off: [string range [$w get 1.0 end] 0 40]"}
+  if {$class eq "Canvas" && !$scrolls} {foreach item [$w find all] {
+    if {[$w type $item] eq "text" && [$w itemcget $item -state] ne "hidden" && [$w itemcget $item -text] ne ""} {
+      lassign [$w bbox $item] a b c d
+      if {$a < -2 || $b < -2 || $c > [winfo width $w]+2 || $d > [winfo height $w]+2} {lappend found "outside its drawing: [$w itemcget $item -text]"}}}}
+  if {$scrolls} {set box {-99999 -99999 99999 99999}} else {
+    set box [list [expr {max($x,$left)}] [expr {max($y,$top)}] [expr {min($x2,$right)}] [expr {min($y2,$bottom)}]]}
+  foreach c [winfo children $w] {if {[winfo toplevel $c] eq [winfo toplevel $w]} {lappend found {*}[cut_off $c $box]}}
+  return $found}
+proc all_cut_off {} {
+  update idletasks
+  set found [cut_off . {-99999 -99999 99999 99999}]
+  foreach w [winfo children .] {if {[winfo class $w] eq "Toplevel" && [winfo ismapped $w]} {lappend found {*}[cut_off $w {-99999 -99999 99999 99999}]}}
+  return $found}"""
 SHOTS = "/tmp/room-pictures"
 
 
@@ -30,6 +63,7 @@ class Finger:
         self.tk = tkinter.Tk()
         self.tk.withdraw()
         self.tk.tk.call("send", "tk", FIND)
+        self.tk.tk.call("send", "tk", CUT_OFF)
 
     def tap(self, x, y):
         self.test.XTestFakeMotionEvent(self.display, -1, x, y, 0)
@@ -87,6 +121,22 @@ def try_lights(finger, read):
     return failures
 
 
+def try_fit(finger):
+    """Every page in the app's own lists, on this screen and in its font."""
+    sys.path.insert(0, "app")
+    from panel_common import SETTINGS_PAGES
+    from room_controls import LIGHTING_TABS
+    found = 0
+    for label in (["Home", "Lights"] + [label for label, _ in LIGHTING_TABS] + ["Help", "Tour", "Settings"]
+                  + [label for label, _ in SETTINGS_PAGES] + ["Home"]):
+        finger.press(label)
+        time.sleep(0.6)
+        problems = finger.tk.tk.splitlist(finger.tk.tk.call("send", "tk", "all_cut_off"))
+        found += len(problems)
+        print("%-16s %s" % (label, "; ".join(problems) or "fits"), flush=True)
+    return found
+
+
 def here(arguments):
     from PIL import ImageGrab
     root = Path(__file__).resolve().parents[1]
@@ -95,6 +145,8 @@ def here(arguments):
     finger = Finger()
     if arguments == ["--lights"]:
         return 1 if try_lights(finger, read_panel) else 0
+    if arguments == ["--fit"]:
+        return 1 if try_fit(finger) else 0
     os.makedirs(SHOTS, exist_ok=True)
     for old in Path(SHOTS).glob("*.png"):
         old.unlink()
@@ -110,7 +162,7 @@ def here(arguments):
 def main(host, arguments):
     quoted = " ".join("'%s'" % value.replace("'", "") for value in arguments)
     code = subprocess.call(["ssh", host, "DISPLAY=:0 python3 -B ~/scr-panel/current/tests/room.py --here " + quoted])
-    if code or arguments == ["--lights"]:
+    if code or arguments[0].startswith("--"):
         return code
     from io import BytesIO
     pictures = subprocess.run(["ssh", host, "tar -cC %s ." % SHOTS], check=True, capture_output=True).stdout

@@ -55,7 +55,7 @@ class PanelGuidance:
         """One help topic at a time, with an obvious way back to System."""
         self.button(self.body, "‹  Back to System", self.close_support).pack(anchor="w", pady=(0, 10))
         title, kind, text, commands = SUPPORT[self.support_page]
-        self.label(self.body, title, 22).pack(anchor="w", pady=(0, 6))
+        self.label(self.body, title, "heading").pack(anchor="w", pady=(0, 6))
         card = self.card(self.body, self.bg)
         card.pack(fill="x", pady=(6, 0))
         content = tk.Frame(card, bg=self.bg)
@@ -63,25 +63,25 @@ class PanelGuidance:
         show_commands = commands and self.support_commands_visible
         if not show_commands:
             for index, paragraph in enumerate(text.split("\n\n")):
-                self.text(content, paragraph, 15, pady=(4 if index else 0, 0))
+                self.text(content, paragraph, pady=(4 if index else 0, 0))
         else:
             guide = reference(title)
             steps = guide["steps"]
             self.support_step = max(0, min(self.support_step, len(steps) - 1))
             step = steps[self.support_step]
-            context = self.label(content, guide["machine"] + " · " + guide["effect"], 14, True)
+            context = self.label(content, guide["machine"] + " · " + guide["effect"], "small", True)
             if title in ("Start services", "Restart computer"):
                 context.config(fg=self.warning)
             context.pack(anchor="w", pady=(4, 8))
-            self.label(content, step["title"], 22).pack(anchor="w", pady=(0, 8))
-            self.text(content, step["why"], 16, pady=(0, 12))
+            self.label(content, step["title"], "heading").pack(anchor="w", pady=(0, 8))
+            self.text(content, step["why"], pady=(0, 12))
             self.command_block(content, step["commands"])
-            self.label(content, "What to expect", 16).pack(anchor="w", pady=(12, 4))
-            self.text(content, step["expect"], 15, True, pady=(0, 8))
+            self.label(content, "What to expect", bold=True).pack(anchor="w", pady=(12, 4))
+            self.text(content, step["expect"], muted=True, pady=(0, 8))
             if len(steps) > 1:
                 self.label(content, "Step %d of %d · use the same Terminal" % (self.support_step + 1, len(steps)),
-                           14, True).pack(anchor="w")
-            self.label(content, "Reference only · nothing is executed by this panel", 14, True
+                           "small", True).pack(anchor="w")
+            self.label(content, "Reference only · nothing is executed by this panel", "small", True
                        ).pack(anchor="w", pady=(4, 0))
             if len(steps) > 1:
                 nav = self.row_buttons(content, [
@@ -93,7 +93,7 @@ class PanelGuidance:
                 nav[2].config(state=enabled(self.support_step < len(steps) - 1))
         if commands and (not show_commands or len(steps) == 1):
             self.row_buttons(content, [("Back to guidance" if show_commands else "View command steps",
-                                        self.toggle_support_commands, False)], height=60)
+                                        self.toggle_support_commands, False)])
 
     def command_block(self, parent, commands):
         """Terminal commands, coloured like the website's, read only."""
@@ -143,7 +143,7 @@ class PanelGuidance:
             self.diagnostics_empty.pack(anchor="w", pady=6)
         for index, (name, status, text) in enumerate(entries):
             if index == len(self.diagnostics_entries):
-                self.diagnostics_entries.append(self.value_row(self.diagnostics_rows, size=16))
+                self.diagnostics_entries.append(self.value_row(self.diagnostics_rows))
             row, heading, result = self.diagnostics_entries[index]
             row.pack(fill="x")
             heading.config(text=name)
@@ -258,7 +258,7 @@ class PanelGuidance:
             ("Next", lambda: self.choose_guide(indices[position + 1]), False)])
         self.footer_status.pack_forget()
         self.guide_footer_navigation = buttons[0].master
-        self.guide_footer_navigation.pack_configure(pady=GAP)
+        self.guide_footer_navigation.pack_configure(pady=GAP // 2)
         previous, following = buttons[-2:]
         previous.config(state=enabled(position))
         following.config(state=enabled(position < len(indices) - 1))
