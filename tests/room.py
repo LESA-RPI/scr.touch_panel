@@ -65,7 +65,8 @@ def lights_settled(read, seconds=40):
 def try_lights(finger, read):
     """Every light control by touch, each confirmed by the room; ends with the lights as they were."""
     found, failures = lights_settled(read), []
-    steps = [("Home > Lights on", "on", "Fid"), ("Home > Lights off", "off", "Off"), ("Undo", "on", None),
+    steps = [("Home > Lights on", "on", "Fid"), ("Dimmer", "on", None), ("Dimmer", "on", None), ("Brighter", "on", None),
+             ("Brighter", "on", "Fid"), ("Home > Lights off", "off", "Off"), ("Undo", "on", None),
              ("Lights > Scenes", None, None)]
     steps += [((270 + 540 * (n % 2), 304 + 146 * (n // 2)), "on", name) for n, name in enumerate(("Fid", "Sat", "Dul", "Gradient"))]
     steps += [("Programmes > Start Sun", None, None), ("Stop programmes", None, None), ("Start Circ", None, None),
