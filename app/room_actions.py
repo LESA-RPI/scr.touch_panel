@@ -105,9 +105,9 @@ class RoomActions:
         finished["verb"] = verb
         if verb == "status":
             self.status_at, self.reachable = self.clock(), finished.get("result") == "status"
-            self.status_observation = self.status_at, datetime.now(timezone.utc).isoformat()
             if self.reachable:
                 self.status = finished
+                self.status_observation = self.status_at, datetime.now(timezone.utc).isoformat()
         else:
             self.result, self.progress = finished, ""
         return finished

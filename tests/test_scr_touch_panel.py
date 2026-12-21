@@ -33,14 +33,24 @@ def test_lights_on_uses_fid_channel_mixture():
 
 def test_previous_on_preserves_former_white_light_setting():
     state = bare_panel()
-    selected = {}
-    state.cct = SimpleNamespace(set=lambda value: selected.update(cct=value))
-    state.intensity = SimpleNamespace(set=lambda value: selected.update(intensity=value))
     sent = []
     state.apply = lambda action, **kwargs: sent.append((action, kwargs))
     state.previous_on()
     assert sent == [("cct", {"immediate": True, "cct": 3500, "intensity": 1000})]
-    assert selected == {"cct": 3500, "intensity": 1000}
+
+
+def test_sliders_show_the_light_the_room_confirmed():
+    state = bare_panel(confirmed_power="off")
+    state.sliders_follow("channels", {}, {"words": [0] * 8})
+    assert state.intensity.get() == 0  # a nudge down in a dark room stays dark
+    state.confirmed_power = "on"
+    state.sliders_follow("channels", {}, {"words": [65535] * 8})
+    assert state.intensity.get() == 1000 and state.channel_values[0].get() == 100
+    state.sliders_follow("cct", {"cct": 5000, "intensity": 400}, {})
+    assert (state.cct.get(), state.intensity.get()) == (5000, 400)
+    state.queued_intent = ("cct", {}, 1)
+    state.sliders_follow("cct", {"cct": 2000, "intensity": 100}, {})
+    assert state.cct.get() == 5000  # a newer choice is on its way
 
 
 def test_invalid_requests_do_not_write():
@@ -237,7 +247,7 @@ def test_latest_touch_intent_is_copied_serialized_and_cancelled_before_release(
     state.root.fire()
     assert state.light_state == "failed"
     state.light_state, state.closed = "ready", False
-    state.worker = SimpleNamespace(stdout=object(), poll=lambda: 0)
+    state.worker = SimpleNamespace(stdin=BytesIO(), stdout=object(), poll=lambda: 0)
     state.worker_buffer = ""
     monkeypatch.setattr(panel.select, "select", lambda *args: ([], [], []))
     state.poll_worker()
@@ -288,12 +298,14 @@ def test_button_intents_dispatch_without_slider_delay_but_stay_serialized():
     assert sent[-1] == ("channels", {"values": [0] * 8})
     state.pending, state.light_state = None, "ready"
     state.confirmed_intent = sent[-1]
+    state.apply("channels", values=[0] * 8)
+    assert len(sent) == 2 and state.queued_intent is None  # a slider let go where it already was
     state.apply("channels", immediate=True, values=[0] * 8)
-    assert len(sent) == 2 and state.queued_intent is None
+    assert len(sent) == 3  # a button always reaches the lights
     # Uncertainty blocks button dispatch just as it blocks slider changes.
     state.pending, state.light_state = None, "failed"
     state.apply("cct", immediate=True, cct=3500, intensity=1000)
-    assert len(sent) == 2
+    assert len(sent) == 3
 
 
 def test_slow_resource_read_never_holds_navigation_or_starts_a_second_query(

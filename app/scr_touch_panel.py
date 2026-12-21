@@ -28,10 +28,10 @@ import weather as weather_data
 import panel_icons
 from design_tokens import THEMES
 from touch_slider import TouchSlider
-from panel_guides import connection
 from room_controls import (
     PREVIOUS_ON,
     BLIND_ACTIONS,
+    UNAVAILABLE_LIGHTING,
     blind_readiness,
 )
 from panel_power import PowerActions
@@ -99,6 +99,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
     light_capabilities, blinds_connected, programme = {}, False, None
     confirmed_at = confirmed_power = confirmed_scene = confirmed_fixture_words = confirmed_intent = None
     queued_intent = intent_timer = slider_drag = None
+    helper_stopping_at = reconnect_at = None
+    reconnect_wait = 60
     view_generation = 0
     room_intent = undo_intent = None  # Undo: the confirmed lighting before the last change, offered for 30 s
     undo_until, undoing = 0, False
@@ -385,6 +387,20 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                 if message.cget("fg") != colour:
                     message.config(fg=colour)
         self.update_power_highlights()
+
+    def sliders_follow(self, action, arguments, response):
+        """The sliders show the light the room confirmed, so the next nudge starts from there."""
+        if self.confirmed_power is None or self.queued_intent or self.slider_drag:
+            return
+        for variable, word in zip(self.channel_values, response.get("words") or ()):
+            variable.set(round(word * 100 / 65535))
+        if action == "cct":
+            self.cct.set(arguments["cct"])
+            self.intensity.set(arguments["intensity"])
+        elif self.confirmed_power == "off":
+            self.intensity.set(0)  # a nudge down in a dark room must not turn the lights on
+        elif not self.intensity.get():
+            self.intensity.set(PREVIOUS_ON["arguments"]["intensity"])
 
     def remember_for_undo(self, action, arguments, response):
         """Keep what the room was confirmed at, so one tap can put it back."""
@@ -903,27 +919,12 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         ).pack(side="left", fill="y")
 
     def update_connection_badges(self):
-        text, kind, colour = connection(self.light_state, self.args.live_lights)
-        if self.args.live_lights:
-            status = self.recovery_snapshot()["status"]
-            text, kind, colour = {
-                "checking": ("Checking", "clock", "waiting"),
-                "returning": ("Checking", "clock", "waiting"),
-                "needs_staff": ("Check needed", "link-off", "warning"),
-                "uncertain": ("Check needed", "link-off", "warning"),
-                "restarting": ("Restarting", "clock", "warning"),
-                "legacy": ("Legacy", "original", "neutral"),
-            }.get(status, (text, kind, colour))
-        colours = {
-            "good": THEMES[self.theme]["good"],
-            "waiting": self.icon_colour,
-            "warning": THEMES[self.theme]["warning"],
-            "neutral": self.muted,
-        }
-        button = self.connection_badge
-        if button.cget("text") != text:
-            ink = colours[colour]
-            button.config(text=text, fg=ink, activeforeground=ink, image=self.icon(kind, ink))
+        status, button = self.room_status(), self.connection_badge
+        if button.cget("text") != status["label"]:
+            theme = THEMES[self.theme]
+            ink = {"good": theme["good"], "warning": theme["warning"],
+                   "busy": self.icon_colour}.get(status["tone"], self.muted)
+            button.config(text=status["label"], fg=ink, activeforeground=ink, image=self.icon(status["icon"], ink))
 
     def show(self, mode, advanced_page=None):
         if self.handoff_busy():
@@ -1143,11 +1144,10 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             )
 
     def refresh_page(self):
-        """Refresh mutable state and bind sliders to this navigation's generation."""
+        """Refresh what may have changed while this page was hidden."""
         for control in self.light_buttons:
             if isinstance(control, TouchSlider):
                 control.pressed = False
-                self.bind_slider(control, control._action)
                 control.draw()
         self.update_light_buttons()
         self.refresh_confirmation_age()
@@ -1186,22 +1186,21 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.update_light_buttons()
         return True
 
-    def programme_available(self):
-        return bool(
-            self.light_capabilities.get("programmes")
-            and self.worker_ready
-            and self.worker and self.worker.poll() is None
-            and not self.pending and not self.handoff_busy()
-            and self.mode != "original"
-            and not self.ownership_blocked()
-            and self.light_state != "disconnected"
-            and (self.light_state != "failed" or not self.light_changes_requested)
-        )
+    def programme_blocker(self, name):
+        """Why Sun or Circ cannot start (or Stop cannot run) now, or ""."""
+        if not self.light_capabilities.get("programmes"):
+            return UNAVAILABLE_LIGHTING
+        if (not self.worker_ready or not self.worker or self.worker.poll() is not None
+                or self.pending or self.handoff_busy() or self.mode == "original" or self.ownership_blocked()
+                or self.light_state == "disconnected"
+                or self.light_state == "failed" and (self.light_changes_requested or name != "Stop")):
+            return "Programmes are unavailable right now. Open Settings → System."
+        return ""
 
     def programme_command(self, name):
         if name not in ("Sun", "Circ", "Stop"):
             raise ValueError("Unknown programme")
-        if not self.programme_available() or (self.light_state == "failed" and name != "Stop"):
+        if self.programme_blocker(name):
             return False
         self.cancel_intent()
         if not self.request("programme", {"name": name}):
@@ -1296,17 +1295,13 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.cct_apply()
 
     def bind_slider(self, scale, action):
-        generation = self.view_generation
-        scale._action = action
-        scale.on_start = lambda: self.slider_pressed(scale, action, generation)
+        scale.on_start = lambda: self.slider_pressed(scale, action)
         scale.on_end = lambda: self.slider_released(None)
-        scale.config(
-            command=lambda value: self.slider_changed(scale, action, generation)
-        )
+        scale.config(command=lambda value: self.slider_changed(scale, action))
 
-    def slider_pressed(self, scale, action, generation):
-        if generation == self.view_generation and scale.cget("state") != "disabled":
-            self.slider_drag = (scale, action, generation)
+    def slider_pressed(self, scale, action):
+        if scale.cget("state") != "disabled":
+            self.slider_drag = (scale, action, self.view_generation)
             if self.settings["hints"]:
                 self.status_text.set(
                     "Warm to cool white: kelvin and controller light-level input."
@@ -1314,11 +1309,8 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                     else "Eight channel percentages. Changes send automatically."
                 )
 
-    def slider_changed(self, scale, action, generation):
-        if (
-            self.slider_drag == (scale, action, generation)
-            and generation == self.view_generation
-        ):
+    def slider_changed(self, scale, action):
+        if self.slider_drag == (scale, action, self.view_generation):
             self.cct_apply() if action == "cct" else self.channels_apply()
 
     def slider_released(self, event):
@@ -1330,18 +1322,13 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         if name == "Gradient":
             self.apply("gradient", immediate=True)
             return
-        for variable, value in zip(self.channel_values, PRESETS[name]):
-            variable.set(value)
         self.apply("channels", immediate=True, values=list(PRESETS[name]))
 
     def lights_on(self):
         self.preset("Fid")
 
     def previous_on(self):
-        arguments = PREVIOUS_ON["arguments"]
-        self.cct.set(arguments["cct"])
-        self.intensity.set(arguments["intensity"])
-        self.apply("cct", immediate=True, **arguments)
+        self.apply("cct", immediate=True, **PREVIOUS_ON["arguments"])
 
     def cct_apply(self):
         self.apply("cct", cct=self.cct.get(), intensity=self.intensity.get())
@@ -1349,22 +1336,26 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
     def channels_apply(self):
         self.apply("channels", values=[item.get() for item in self.channel_values])
 
+    def lights_blocker(self):
+        """Why the lights cannot be changed now, or "": for the buttons, apply() and the website."""
+        if (self.mode == "original" or self.ownership_blocked() or self.release_target or self.closing
+                or self.light_state not in ("ready", "applying")):
+            return "Lighting unavailable. Open Settings → System."
+        return ""
+
     def apply(self, action, immediate=False, **arguments):
-        if (
-            self.mode == "original"
-            or self.ownership_blocked()
-            or self.light_state not in ("ready", "applying")
-            or self.release_target
-            or self.closing
-        ):
-            self.status_text.set("Lighting unavailable. Open Settings → System.")
+        blocker = self.lights_blocker()
+        if blocker:
+            self.status_text.set(blocker)
             return
         # Immutable complete intent, one unsent selection shared by all light controls.
         arguments = json.loads(json.dumps(arguments))
         selection = (action, arguments)
         pending = self.pending or {}
+        # A button always reaches the lights: something else may have changed them since they
+        # were confirmed. Only a slider let go where it already was sends nothing.
         if selection == (pending.get("action"), pending.get("arguments")) or (
-            not self.pending and selection == self.confirmed_intent
+            not immediate and not self.pending and selection == self.confirmed_intent
         ):
             if self.intent_timer is not None:
                 self.root.after_cancel(self.intent_timer)
@@ -1411,16 +1402,11 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         if (
             not intent
             or intent[2] != self.view_generation
-            or self.mode == "original"
             or self.light_state != "ready"
-            or self.ownership_blocked()
-            or self.release_target
-            or self.closing
+            or self.lights_blocker()
         ):
             return
         action, arguments = intent[:2]
-        if (action, arguments) == self.confirmed_intent:
-            return
         self.light_state = "applying"
         self.lighting_feedback(
             "Sending: "
@@ -1441,16 +1427,14 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         self.update_recovery_view()
         if self.connection_badge is not None:
             self.update_connection_badges()
-        ready = (self.light_state in ("ready", "applying") and not self.ownership_blocked()
-                 and not self.release_target and not self.closing)
+        ready = not self.lights_blocker()
         for button in self.light_buttons:
             needs_gradient = getattr(button, "_gradient", False)
             update(button, state=enabled(ready and (not needs_gradient or self.light_capabilities.get("gradient"))))
         self.update_power_highlights()
         self.update_blind_buttons()
-        programmes = self.programme_available()
         for button in self.programme_buttons:
-            update(button, state=enabled(programmes and (self.light_state != "failed" or button._programme == "Stop")))
+            update(button, state=enabled(not self.programme_blocker(button._programme)))
 
     def power_busy(self):
         return bool(self.power and self.power.busy)
@@ -1677,7 +1661,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         )
         # Only a problem is worth a word here.
         self.power_label.config(
-            text="Low power supply" if h["power"].startswith("Current") else "",
+            text="Low power supply" if h.get("power_warning") else "",
             fg=THEMES[self.theme]["warning"],
         )
 
@@ -1769,7 +1753,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         if self.args.status_url:
             command.extend(["--status-url", self.args.status_url])
         self.release_confirmed = self.light_changes_requested = False
-        self.worker_started = monotonic()
+        self.worker_started, self.helper_stopping_at = monotonic(), None
         try:
             self.worker = subprocess.Popen(
                 command,
@@ -1940,6 +1924,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             self.handle_replies()
             if worker.poll() is not None and self.worker_exited(worker):
                 return  # the panel finished closing
+        self.reconnect_when_due()
         if not self.pending and self.queued_intent and self.intent_timer is None:
             self.dispatch_intent()
         self.show_recovery_saved()
@@ -1993,6 +1978,10 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             self.lighting_feedback("Lighting unavailable; helper startup timed out.")
         if self.pending and monotonic() - self.pending.get("sent_monotonic_s", monotonic()) > 35:
             self.fail_worker("Lighting response timed out. Result unconfirmed; no retry.")
+        if worker.stdin.closed:
+            self.helper_stopping_at = self.helper_stopping_at or monotonic()
+            if monotonic() - self.helper_stopping_at > 45:
+                worker.kill()  # told to stop but hung: its own deadline was 30 s
         if (
             worker.poll() is None
             and not worker.stdin.closed
@@ -2116,12 +2105,9 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
                                response)
             if self.confirmed_scene == "Gradient":
                 self.confirmed_light = "Gradient scene"
-            values = response.get("words")
-            if values is not None and not self.queued_intent:
-                for variable, value in zip(self.channel_values, values):
-                    variable.set(round(value * 100 / 65535))
         elif state == "released":
             self.set_confirmed("Session ended")
+        self.sliders_follow(action, completed_request["arguments"], response)
         self.remember_for_undo(action, completed_request["arguments"], response)
         self.lighting_feedback(detail)
         self.recovery_result(completed_request, response)

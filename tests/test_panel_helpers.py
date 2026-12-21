@@ -18,14 +18,14 @@ def test_resource_failure_removes_current_power_claim_until_a_new_reading():
     power = {}
     state.power_label = SimpleNamespace(config=lambda **value: power.update(value))
     healthy = {"ram_available": 100, "ram_total": 1000, "disk_available": 2,
-               "temperature": 45, "power": "Current power warning"}
+               "temperature": 45, "power": "Under-voltage now.", "power_warning": True}
     state.health_cache = healthy
     state.update_health()
     assert power["text"] == "Low power supply"
     state.health_cache = {"error": "Reading failed"}
     state.update_health()
     assert power == {"text": "", "fg": "muted"}
-    state.health_cache = dict(healthy, power="No current power warning")
+    state.health_cache = dict(healthy, power="OK", power_warning=False)
     state.update_health()
     assert power["text"] == ""
 

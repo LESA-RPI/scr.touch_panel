@@ -144,19 +144,19 @@ class PanelTwin:
         return []
 
     def twin_live(self):
-        """One line of what the room is doing now, from readings the panel already has."""
+        """What the room is doing now, or "" when nothing current is known. Old readings are never "live"."""
         parts = []
         power = self.confirmed_power
-        if power in ("on", "off"):
+        if power in ("on", "off") and self.light_state in ("ready", "applying"):
             scene = self.confirmed_scene
             parts.append("Lights " + power + (" · " + scene if power == "on" and scene else ""))
-        status = self.room_actions.status or {}
-        if isinstance(status.get("lights_answering"), int):
+        status = self.room_actions.status if self.room_actions.reachable else None
+        if status and isinstance(status.get("lights_answering"), int):
             parts.append("%d of 10 lights answering" % status["lights_answering"])
-        watts = (status.get("power") or {}).get("watts") if isinstance(status.get("power"), dict) else None
+        watts = (status.get("power") or {}).get("watts") if status and isinstance(status.get("power"), dict) else None
         if isinstance(watts, (int, float)):
             parts.append("Room power %d W" % watts)
-        return "  ·  ".join(parts) or "Waiting for the first reading"
+        return "  ·  ".join(parts)
 
     def twin_view(self, parent, focus, height=380):
         """Draw the room; `focus` is the stop's layer (None or "lights": just the room and lights)."""

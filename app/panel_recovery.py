@@ -20,9 +20,22 @@ BLINDS_UNCONFIRMED = "Blinds may not have finished moving. Check them, then pres
 AUTO_RESTART_DAYS, AUTO_RESTART_HOUR, AUTO_RESTART_IDLE_S = 7, 4, 2 * 3600
 RESTART_NAMES = {"restart-lights": "Restart lights", "power-cycle-lights": "Power-cycle lights",
                  "restart-services": "Restart room services"}
+# How the room is, in a word: (label, icon, tone). The panel's badge and the website's chip show this.
+CHECKING, CHECK_NEEDED = ("Checking", "clock", "busy"), ("Check needed", "link-off", "warning")
+STATUS = {
+    "ready": ("Ready", "link-ok", "good"),
+    "applying": ("Sending", "clock", "busy"),
+    "connecting": CHECKING, "checking": CHECKING, "returning": CHECKING,
+    "restarting": ("Restarting", "clock", "busy"),
+    "failed": CHECK_NEEDED, "uncertain": CHECK_NEEDED,
+    "disconnected": ("Offline", "link-off", "off"),
+    "legacy": ("Legacy", "original", "off"),
+    "preview": ("Preview", "link-off", "off"),
+}
+STATUS_DETAIL = {"ready": "The lights are ready to use.", "applying": "Waiting for the lights to confirm."}
 # System's ladder of fixes, gentlest first: (button, what happens).
 FIXES = [
-    ("Check connection", "Changes nothing."),
+    ("Check connection", "Light levels stay."),
     ("Restart lights", "Lights stay on. 30 s."),
     ("Restart room services", "All room software. 2 min."),
     ("Power-cycle lights", "Dark for about 1 min."),
@@ -65,6 +78,19 @@ class PanelRecovery:
         elif recovery.request_id:
             recovery.finish_write(recovery.request_id)
             self.reconnect_after_exit = True
+
+    def reconnect_when_due(self):
+        """After an outage the lights come back by themselves: read them again after 1, 2, 4… 10 minutes.
+        It only reads. An uncertain change or an open Legacy still waits for a person."""
+        if self.light_state != "failed" or self.recovery.state["status"] != "normal" or self.recovery.error:
+            self.reconnect_at = None
+            if self.light_state == "ready":
+                self.reconnect_wait = 60
+        elif self.reconnect_at is None:
+            self.reconnect_at = monotonic() + self.reconnect_wait
+        elif monotonic() >= self.reconnect_at and self.recovery_snapshot()["can_check"]:
+            self.reconnect_at, self.reconnect_wait = None, min(600, self.reconnect_wait * 2)
+            self.check_connection(acknowledge_blinds=False)
 
     def ownership_blocked(self):
         recovery = self.recovery
@@ -139,13 +165,23 @@ class PanelRecovery:
             result["detail"] = problem + " " + result["detail"]
         if (result["status"] in ("uncertain", "offline") and not recovery.restart_pending and actions is not None
                 and actions.configured and self.args.live_lights):
-            result["detail"] += " If that does not help, press Restart lights."
+            result["detail"] += " If that does not help, use Restart lights on the touch panel."
         result["can_check"] = bool(result["can_check"] and self.args.live_lights and not self.light_busy()
                                   and (ignore_touch or not self.press_active) and self.mode != "original"
                                   and not self.legacy_active())
         if self.worker and (not self.worker_ready or self.worker.stdin.closed or self.worker.poll() is not None):
             result["can_check"] = False
         return result
+
+    def room_status(self):
+        """One answer to "how is the room?" for both front ends."""
+        recovery = self.recovery_snapshot(ignore_touch=True)
+        key = recovery["status"] if recovery["status"] in STATUS else self.light_state
+        if not self.args.live_lights:
+            key = "preview"
+        label, icon, tone = STATUS[key]
+        return {"key": key, "label": label, "icon": icon, "tone": tone,
+                "detail": STATUS_DETAIL.get(key) or recovery["detail"]}
 
     def recovery_contents(self, parent):
         card = tk.Frame(parent, bg=self.bg)
@@ -377,7 +413,7 @@ class PanelRecovery:
 
     def auto_restart_due(self):
         age = (self.room_actions.status or {}).get("services_age_days")
-        return (isinstance(age, int) and age >= AUTO_RESTART_DAYS
+        return (isinstance(age, int) and age >= AUTO_RESTART_DAYS and self.room_actions.reachable is True
                 and localtime().tm_hour == AUTO_RESTART_HOUR
                 and self.auto_restart_day != localtime().tm_yday
                 and monotonic() - self.last_touch >= AUTO_RESTART_IDLE_S
@@ -417,6 +453,8 @@ class PanelRecovery:
             raise RuntimeError("Wait for the current controller or ask at the CSCMS Suite (CII 7015).")
         self.cancel_intent()
         action = None
+        if self.recovery.error:
+            self.recovery.retry()
         if self.recovery.state["status"] != "normal":
             self.legacy_returning = True
             if self.worker:
@@ -542,7 +580,10 @@ class PanelRecovery:
             process.wait()  # poll already proved exit; reap without waiting on Tk.
         self.legacy_process = self.legacy_previous_pid = None
         self.legacy_stopping_at = None
-        self.legacy_paths()[0].unlink(missing_ok=True)
+        try:
+            self.legacy_paths()[0].unlink(missing_ok=True)
+        except OSError:
+            pass  # a read-only card must not keep the panel in Legacy
         self.mode = "room"
         self.advanced_page = None
         self.render()

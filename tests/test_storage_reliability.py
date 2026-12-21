@@ -30,7 +30,16 @@ def test_helper_receipts_keep_only_current_and_previous_complete_records(tmp_pat
         saved = json.loads((tmp_path / name).read_text())
         assert saved["number"] == number and saved["baseline"] == [0] * 8
         assert (tmp_path / name).stat().st_size < 5 * 1024 * 1024
-    assert synced == [str(tmp_path)] * 3
+    assert synced == [str(tmp_path), str(tmp_path.parent)] + [str(tmp_path)] * 3
+
+
+def test_a_full_card_never_stops_the_light_helper(tmp_path, capsys):
+    import scr_touch_panel_lights as lights
+
+    journal = lights.ReceiptJournal(str(tmp_path / "missing" / "helper.jsonl"))
+    journal.append({"event": "request"})
+    journal.close()
+    assert "Light receipt unavailable" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("output_kind", ["closed", "absent"])

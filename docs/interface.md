@@ -44,7 +44,7 @@ state before continuing. The browser never automatically resends a command.
 | `blinds.blocked` | Boolean. A blind result is unconfirmed and needs acknowledgement through Check connection. |
 | `weather`, `weather_age_s` | Cached `temperature_f`, `temperature_c`, `condition`, `code`, `sunrise`, `sunset`, `model_time`. Optional `feels_like_f`, `high_f`, `low_f` have corresponding `_c` values. Optional `rain_chance` is today's maximum forecast probability, 0–100. Age is monotonic. |
 | `weather.daily_current` | Boolean on cached weather. Daily details are current only for today's recent, successfully refreshed reading. |
-| `health`, `room_diagnostics` | Pi cache (`ram_available`, `ram_total`, `load`, `disk_available`, `disk_used`, `temperature`, `uptime`, `power`, `power_warning`, `error` as available) and the room computer's report: `state` (`available`, `unavailable`, `unconfigured`), `services`, `observed_at`, `age_s`, `checking`, `can_check`, `detail`. Rows have `name`, `state` (`listed` or `missing`) and optional `text`. A failed check keeps the last good report and its age. |
+| `health`, `room_diagnostics` | Pi cache (`ram_available`, `ram_total`, `load`, `disk_available`, `disk_used`, `temperature`, `uptime`, `power`, `power_warning`, `error` as available) and the room computer's report: `state` (`available`, `unavailable`, `unconfigured`), `services`, `observed_at`, `age_s`, `checking`, `can_check`, `detail`. Rows have `name`, `state` (`listed` or `missing`) and optional `text`. After a failed check the only row says the room computer is not reachable; `age_s` stays that of the last good check. |
 | `power` | Pi OS power availability, with `available`, `actions` (`reboot`, `shutdown` booleans), `phase`, `message`. |
 | `network_name` | Configured visitor Wi-Fi display name. The optional private key stays on the physical panel. |
 | `available`, `receipts` | Added by the socket bridge. Treat unavailable state as stale. |
@@ -136,7 +136,7 @@ if SSH exits or times out without a result (30 s for status, 330 s for the light
 | `power-cycle-lights` → like `restart-lights` | Always cycles the Lights outlet. |
 | `restart-services` → `done` / `partial` / `refused` / `failed` | `detail`; `done` adds `memory`. Refuses while other room software or terminals are in use. Same lock, cooldown and Sun/Circ rules. |
 | `restart-lights` → `refused` | `detail`. Concurrent restart, five-minute cooldown or running Sun/Circ. An unknown verb also returns `refused`. |
-| Either → `failed` | `detail`. Restart failures may add `failed_phase`, `outlet_state` (`on`, `off`, `unknown`) and `service_running`. After preflight, recovery tries to restore power and starts service only after verifying power. |
+| Either → `failed` | `detail`. Restart failures may add `failed_phase`, `outlet_state` (`on`, `not confirmed on`, `unknown`) and `service_running`. After preflight, recovery switches the power on again for up to a minute and starts the service only once the outlet reads on; otherwise the button works again at once. |
 
 The panel persists the restart interlock before SSH dispatch and attempts an automatic
 Check connection after `done`, `partial` or `refused`. A lost or failed result requires a

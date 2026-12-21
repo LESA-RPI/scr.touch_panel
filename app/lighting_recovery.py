@@ -32,6 +32,8 @@ class LightingRecovery:
             with open(self.path, encoding="utf-8") as stream:
                 raw = stream.read(8193)
             value = json.loads(raw)
+            if isinstance(value, dict):
+                value = dict(self.state, **value)
             if len(raw) > 8192 or not self._valid(value):
                 raise ValueError("Invalid lighting recovery state")
             self.state = value
@@ -152,6 +154,11 @@ class LightingRecovery:
         self.request_id = None
         self._save(status="uncertain", reason=self._text(reason, 240, "recovery reason"))
 
+    def retry(self):
+        """A person asked to try again after a failed read or save."""
+        self.error = None
+        self.mark_uncertain("The lighting record could not be saved.")
+
     def enter_legacy(self):
         if (self.restart_pending or self.state["status"] not in ("normal", "uncertain")
                 or self.request_id):
@@ -170,7 +177,9 @@ class LightingRecovery:
 
     def public(self):
         status = "uncertain" if self.error or self.restart_pending else self.state["status"]
-        if self.pending and not self.error:
+        if self.error:
+            pass
+        elif self.pending:
             status = "writing"
         elif self.request_id:
             status = "returning" if self.returning else "writing"
@@ -181,7 +190,9 @@ class LightingRecovery:
                    "uncertain": "Press Check connection to read the lights again. Light levels stay as they are.",
                    "returning": "Stopping Sun/Circ and checking current settings. Light levels are kept.",
                    "legacy": "The original room app controls the lights. Return Home to use Beta."}
+        if self.error:
+            details[status] = "The panel could not save its lighting record. Press Check connection to try again."
         return {"status": status, "title": titles[status], "detail": details[status],
-                "can_check": not self.error and not self.pending and status in ("normal", "uncertain", "legacy"),
+                "can_check": not self.pending and status in ("normal", "uncertain", "legacy"),
                 "needs_staff": bool(self.error),
                 "write_blocked": bool(self.error) or self.pending or status != "normal"}

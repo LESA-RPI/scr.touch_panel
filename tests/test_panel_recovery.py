@@ -26,8 +26,6 @@ def recoverable(tmp_path, monkeypatch):
     view.args.live_lights, view.run_id, view.theme = True, "test-owner", "light"
     view.recovery = LightingRecovery(tmp_path / "lighting.json")
     view.light_message = "Lighting unavailable"
-    view.cct, view.intensity = SimpleNamespace(get=lambda: 3500), SimpleNamespace(get=lambda: 1000)
-    view.channel_values = [SimpleNamespace(get=lambda: 0) for unused in range(8)]
     view.events, view.messages, view.scheduled = [], [], []
     view.root = SimpleNamespace(after=lambda *args: view.scheduled.append(args))
     view.status_text = SimpleNamespace(set=view.messages.append)
@@ -37,7 +35,6 @@ def recoverable(tmp_path, monkeypatch):
     view.update_light_buttons = view.update_recovery_view = view.activity = lambda *unused: None
     view.poll_journal = view.poll_power = view.poll_weather = lambda: None
     view.power_busy = lambda: False
-    view.power_snapshot = lambda: None
     monkeypatch.setattr(panel.subprocess, "Popen", lambda *args, **kwargs: pytest.fail("No external process is allowed"))
     view.args.classic_dir = str(tmp_path)
     view.args.classic_python = "classic-python"
@@ -100,7 +97,7 @@ def test_blind_interlock_survives_lighting_read_and_helper_replacement(recoverab
     view.recovery = LightingRecovery(view.recovery.path)
     reply("ready", fixtures=10, blinds_connected=True)
     state = panel_remote.snapshot(view)
-    assert state["can_control"] and state["blinds"]["blocked"]
+    assert not state["can"]["on"] and state["blinds"]["blocked"]
     assert state["blinds"]["detail"] == panel_recovery.BLINDS_UNCONFIRMED
     assert not view.blind_command("open")
 
@@ -311,6 +308,12 @@ def test_helper_exit_without_a_lost_command_does_not_restart_in_a_loop(recoverab
     worker.poll = lambda: 1
     REAL_POLL_WORKER(recoverable)
     assert starts == [] and recoverable.worker is None
+    # It reads the lights again by itself, a minute later and then less often.
+    now = panel.monotonic()
+    for minutes, count in ((0.5, 0), (1.1, 1), (1.2, 1), (2.2, 1), (3.5, 2)):
+        monkeypatch.setattr(panel_recovery, "monotonic", lambda: now + 60 * minutes)
+        recoverable.reconnect_when_due()
+        assert len(starts) == count, minutes
 
 
 class LegacyChild:
@@ -670,7 +673,7 @@ def test_every_restart_exit_requires_a_successful_check(recoverable, tmp_path, r
         assert view.room_actions.running and not view.recovery_snapshot()["can_check"]
         view.room_actions.lost = None
     assert view.light_state != "ready"
-    assert not panel_remote.snapshot(view)["can_control"]
+    assert panel_remote.snapshot(view)["can"]["on"]
     assert not view.blind_state()["available"]
     assert view.legacy_entry_blocker() == view.restart_lights_blocker()
     assert not view.request("gradient") and not view.request("blind")
@@ -685,7 +688,7 @@ def test_every_restart_exit_requires_a_successful_check(recoverable, tmp_path, r
     assert view.ownership_blocked() and LightingRecovery(view.recovery.path).restart_pending
     view.check_connection()
     finish_restart_check(view)
-    assert panel_remote.snapshot(view)["can_control"] and view.blind_state()["available"]
+    assert not panel_remote.snapshot(view)["can"]["on"] and view.blind_state()["available"]
     assert not view.legacy_entry_blocker() and not view.restart_lights_blocker()
     assert not LightingRecovery(view.recovery.path).restart_pending
 

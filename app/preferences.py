@@ -92,9 +92,8 @@ def load(path):
             raise ValueError("Expected a settings object")
         saved = {key: value for key, value in saved.items() if key in SETTINGS}
         wrong = [key for key, value in saved.items() if not valid(key, value)]
-        if wrong:
-            raise ValueError("Invalid settings: " + ", ".join(wrong))
-        return dict(settings, **saved), None
+        settings.update((key, value) for key, value in saved.items() if key not in wrong)  # keep the good ones
+        return settings, "Invalid settings: " + ", ".join(wrong) if wrong else None
     except (OSError, ValueError, RecursionError) as error:
         return settings, str(error)
 

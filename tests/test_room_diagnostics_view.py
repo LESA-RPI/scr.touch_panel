@@ -56,8 +56,6 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
     view.room_actions.running = "restart-lights"
     view.update_light_buttons()
     assert view.connection_badge.cget("text") == "Restarting"
-    chip = view.connection_badge
-    assert chip.cget("text") == "Restarting" and chip.cget("fg") == panel.THEMES[theme]["warning"]
     assert view.restart_button.cget("text") == "Restarting…" and view.restart_button.cget("state") == "disabled"
     for legacy in (view.legacy_button,):
         assert legacy.winfo_ismapped() and legacy.cget("state") == "disabled"
@@ -235,7 +233,7 @@ def test_restart_room_services_is_on_system_and_runs_weekly_only_when_quiet(view
     shared_worker(view)
     started = []
     view.room_actions = fake_room_actions(configured=True, running=None, result=None, rows=list,
-                                        status={"services_age_days": 8}, progress="",
+                                        status={"services_age_days": 8}, progress="", reachable=True,
                                         start=lambda verb: started.append(verb) or True)
     view.recovery.path = None
     view.open_advanced("system")

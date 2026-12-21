@@ -1642,6 +1642,24 @@
       "intensity": 1000
     }
   },
+  "white_light": [
+    {
+      "id": "cct",
+      "label": "Colour temperature",
+      "low": 1600,
+      "high": 10000,
+      "step": 100,
+      "unit": "K"
+    },
+    {
+      "id": "intensity",
+      "label": "Light level",
+      "low": 0,
+      "high": 1900,
+      "step": 50,
+      "unit": "of 1,900"
+    }
+  ],
   "unavailable_lighting": "Lighting programmes are unavailable while the room connection is not configured.",
   "blind_actions": [
     [
@@ -1965,7 +1983,7 @@
           null
         ],
         [
-          "No blind buttons? Blind movement is locked in Settings → Screen.",
+          "Buttons grey or missing? Look at Blind movement and Blinds on Home in Settings → Screen.",
           "screen"
         ]
       ]
@@ -1976,7 +1994,7 @@
       "icon": "about",
       "steps": [
         [
-          "Join the room Wi-Fi. Its name and key are in Settings → About.",
+          "Join the room Wi-Fi. Its name is in Settings → About; the CSCMS Suite (CII 7015) has the key.",
           "about"
         ],
         [
@@ -1995,7 +2013,7 @@
           null
         ],
         [
-          "Read the lights again. This changes nothing.",
+          "Check connection reads the lights again. Light levels stay.",
           "check"
         ],
         [

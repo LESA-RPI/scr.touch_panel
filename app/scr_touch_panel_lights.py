@@ -132,13 +132,30 @@ class ReceiptJournal:
     """Bound each helper's recovery history to two private files."""
 
     def __init__(self, path):
-        self.path = path
-        self.stream = self.open()
+        """A full or read-only card must never stop the lights, so a failed record is skipped."""
+        self.path, self.stream = path, None
+        try:
+            self.stream = self.open()
+            # Persist both the receipt's name and its newly created run directory.
+            receipt_dir = os.path.dirname(os.path.abspath(path))
+            for directory in (receipt_dir, os.path.dirname(receipt_dir)):
+                sync_directory(directory)
+        except OSError as error:
+            print("Light receipt unavailable: %s" % error, file=sys.stderr)
 
     def open(self):
         return os.fdopen(os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w")
 
     def append(self, value):
+        if self.stream is None:
+            return
+        try:
+            self.write(value)
+        except (OSError, ValueError) as error:
+            self.stream = None
+            print("Light receipt stopped: %s" % error, file=sys.stderr)
+
+    def write(self, value):
         line = json.dumps(value, sort_keys=True) + "\n"
         if self.stream.tell() + len(line) > 5 * 1024 * 1024:
             # The old file is already synced; rename it before creating the new one.
@@ -152,9 +169,13 @@ class ReceiptJournal:
         self.stream.flush()
 
     def close(self):
-        self.stream.flush()
-        os.fsync(self.stream.fileno())
-        self.stream.close()
+        if self.stream is not None:
+            try:
+                self.stream.flush()
+                os.fsync(self.stream.fileno())
+                self.stream.close()
+            except (OSError, ValueError):
+                pass
 
 
 def fixture_words(state):
@@ -606,11 +627,6 @@ def main():
     lock = open("/tmp/scr-panel-light-owner%s.lock" % ("-fake" if fake else ""), "a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     journal = ReceiptJournal(args.receipt)
-    # Persist both the receipt name and its newly created run directory before
-    # any hardware command can be accepted. File fsync alone misses these entries.
-    receipt_dir = os.path.dirname(os.path.abspath(args.receipt))
-    for directory in (receipt_dir, os.path.dirname(receipt_dir)):
-        sync_directory(directory)
     socket.setdefaulttimeout(10)
 
     def expired(signum, frame):
@@ -663,18 +679,21 @@ def main():
         ):
             raise ValueError("Panel lease ended before dispatch; no command sent")
 
-    try:
-        socket.setdefaulttimeout(3)
-        services = service_names(args.expected_master, "scr_panel_capabilities")
-    except Exception:
-        services = set()
-    finally:
-        socket.setdefaulttimeout(10)
     programmes = (StatusProgrammes(args.status_url, can_write, lambda: deadline[0])
                   if args.status_url and not fake else None)
-    lights = Lights(call, can_write, programmes=programmes,
-                    blinds_connected={"/lift_all", "/tilt_all"} <= services,
-                    gradient_connected="/sources" in services)
+    lights = Lights(call, can_write, programmes=programmes, gradient_connected=False)
+
+    def find_services():
+        """Which optional services the room offers now; asked on every check, so a late one appears."""
+        try:
+            socket.setdefaulttimeout(3)
+            services = service_names(args.expected_master, "scr_panel_capabilities")
+            lights.blinds_connected = {"/lift_all", "/tilt_all"} <= services
+            lights.gradient_connected = "/sources" in services
+        except Exception:
+            pass  # keep what the last answer said
+        finally:
+            socket.setdefaulttimeout(10)
 
     def record(event, **values):
         values.update(event=event, epoch_s=time.time(), pid=os.getpid())
@@ -715,6 +734,8 @@ def main():
                 continue
             record("request", request=item)
             try:
+                if action in ("acquire", "return_legacy", "check"):
+                    find_services()
                 if action == "acquire":
                     result = lights.acquire()
                 elif action == "return_legacy":
@@ -748,7 +769,7 @@ def main():
                     },
                 )
                 lights.reading = None
-                if action in ("acquire", "programme") and not lights.failed:
+                if action == "programme" and not lights.failed:
                     # Nothing was sent: a refused Sun/Circ request leaves on/off usable.
                     continue
                 break

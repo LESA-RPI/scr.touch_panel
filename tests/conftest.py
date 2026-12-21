@@ -55,17 +55,13 @@ def view(monkeypatch):
 @pytest.fixture
 def remote_owner():
     """A panel with confirmed lights, as the website sees it; every action stays inside the test."""
-    from helpers import bare_panel
-
-    class Variable:
-        def __init__(self, value):
-            self.get = lambda: value
+    from helpers import Value, bare_panel
 
     owner = bare_panel(
         run_id="owner", sequence=1, control_sequence=1, view_generation=1, theme="light", light_state="ready",
         confirmed_power="on", confirmed_scene="Fid", confirmed_light="Fid scene",
-        light_message="Light settings confirmed.", cct=Variable(3500), intensity=Variable(1000),
-        channel_values=[Variable(25) for _ in range(8)], calls=[],
+        light_message="Light settings confirmed.",
+        channel_values=[Value(25) for _ in range(8)], calls=[],
         emit=lambda *args, **kwargs: None, activity=lambda *args: None,
     )
     owner.args.live_lights = True

@@ -75,16 +75,19 @@ def test_mismatched_response_never_resolves_pending_write(tmp_path):
         guard.finish_write("command-one")
 
 
-@pytest.mark.parametrize("raw", ("{", "[]", "null", "{}", "x" * 8193))
+@pytest.mark.parametrize("raw", ("{", "[]", "null", "x" * 8193))
 def test_malformed_storage_fails_closed_and_is_preserved(tmp_path, raw):
     path = tmp_path / "lighting.json"
     path.write_text(raw)
     guard = LightingRecovery(path)
     assert guard.error and guard.public()["needs_staff"]
-    assert guard.public()["write_blocked"] and not guard.public()["can_check"]
+    assert guard.public()["write_blocked"]
     with pytest.raises(RuntimeError):
         guard.begin_write("blocked", returning=True)
     assert path.read_text() == raw
+    assert guard.public()["can_check"]  # a person can start again from a fresh check
+    guard.retry()
+    assert not guard.error and guard.public()["status"] == "uncertain"
 
 
 @pytest.mark.parametrize("key,value", (("version", True), ("status", "unknown"),

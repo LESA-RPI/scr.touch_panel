@@ -14,6 +14,11 @@ PREVIOUS_ON = {
     "detail": "3500 K, level 1000.",
     "arguments": {"cct": 3500, "intensity": 1000},
 }
+# White light's two sliders; both front ends draw them and the website's requests are held to them.
+WHITE_LIGHT = (
+    {"id": "cct", "label": "Colour temperature", "low": 1600, "high": 10000, "step": 100, "unit": "K"},
+    {"id": "intensity", "label": "Light level", "low": 0, "high": 1900, "step": 50, "unit": "of 1,900"},
+)
 SCENES = tuple(
     {"id": name, "label": name,
      "detail": "Everyday lighting. Same as Lights on." if name == "Fid" else "Room-wide colour mixture."}

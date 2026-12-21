@@ -106,11 +106,13 @@ class TouchSlider(tk.Canvas):
 
         self.coords(track, *coords(low, high))
         self.itemconfigure(track, fill=self.track)
-        self.coords(fill, *coords(low, position))
+        # Fill from the lowest value, whichever end of the track that is.
+        origin = low if self.start <= self.end else high
+        self.coords(fill, *coords(origin, position))
         self.itemconfigure(
             fill,
             fill=self.accent,
-            state="normal" if not disabled and position > low else "hidden",
+            state="normal" if not disabled and position != origin else "hidden",
         )
         x, y = (cross, position) if self.vertical else (position, cross)
         edge = (

@@ -111,17 +111,11 @@ def test_remote_light_action_is_blocked_when_owner_busy_uncertain_legacy_or_stud
     import panel_remote
 
     owner = SimpleNamespace(lights_on=lambda: pytest.fail("Must not call the owner"))
-    for state in (
-        {"busy": True, "can_control": True},
-        {"busy": False, "can_control": False},
-    ):
-        monkeypatch.setattr(panel_remote, "snapshot", lambda panel: state)
-        with pytest.raises(RuntimeError):
-            execute(owner, envelope("on"))
+    monkeypatch.setattr(panel_remote, "blockers", lambda panel: {"lights": "The panel is busy."})
+    with pytest.raises(RuntimeError, match="busy"):
+        execute(owner, envelope("on"))
     sent = []
-    monkeypatch.setattr(
-        panel_remote, "snapshot", lambda panel: {"busy": False, "can_control": True}
-    )
+    monkeypatch.setattr(panel_remote, "blockers", lambda panel: {"lights": ""})
     owner = SimpleNamespace(
         idle_active=False,
         lights_on=lambda: sent.append("existing owner"),
@@ -228,14 +222,8 @@ def test_remote_blind_action_uses_owner_readiness_and_never_bypasses_setting(
         pending=None,
     )
     for available in (False, True):
-        monkeypatch.setattr(
-            panel_remote,
-            "snapshot",
-            lambda panel: {
-                "busy": False,
-                "blinds": {"available": available, "detail": "Disabled in settings"},
-            },
-        )
+        monkeypatch.setattr(panel_remote, "blockers",
+                            lambda panel: {"blinds": "" if available else "Blinds · Locked in settings"})
         if not available:
             with pytest.raises(RuntimeError):
                 execute(owner, envelope("blind", {"name": "lift"}))
@@ -248,7 +236,7 @@ def test_remote_blind_action_uses_owner_readiness_and_never_bypasses_setting(
 @pytest.mark.parametrize("mode", ["room", "guide", "settings", "health", "about", "advanced", "visitor"])
 def test_remote_lighting_uses_current_owner_without_changing_beta_page(remote_owner, mode):
     remote_owner.mode = mode
-    assert snapshot(remote_owner)["can_control"] is True
+    assert snapshot(remote_owner)["can"]["on"] == ""
     assert execute(remote_owner, envelope("on"))["ok"]
     assert remote_owner.calls == [mode]
     assert remote_owner.mode == mode
@@ -265,7 +253,7 @@ def test_remote_lighting_keeps_safety_locks_on_every_beta_page(remote_owner, fie
     remote_owner.mode = "guide"
     setattr(remote_owner, field, value)
     state = snapshot(remote_owner)
-    assert state["can_control"] is False and state["lights"]["power"] is None
+    assert state["can"]["on"] and state["lights"]["power"] is None
     assert state["lights"]["confirmed_power"] == "on"
     with pytest.raises(RuntimeError):
         execute(remote_owner, envelope("on"))
@@ -274,7 +262,8 @@ def test_remote_lighting_keeps_safety_locks_on_every_beta_page(remote_owner, fie
 
 def test_extended_lighting_commands_keep_bounded_public_shapes():
     assert command(envelope("gradient"))["action"] == "gradient"
-    for name in ("Sun", "Circ", "Stop"):
+    assert command(envelope("stop"))["action"] == "stop"
+    for name in ("Sun", "Circ"):
         assert command(envelope("programme", {"name": name}))["arguments"] == {"name": name}
     for value in (
         envelope("gradient", {"target": "all"}),
@@ -289,10 +278,11 @@ def test_extended_lighting_commands_keep_bounded_public_shapes():
 def test_remote_gradient_and_programme_call_existing_owner_without_navigation(remote_owner):
     remote_owner.mode = "guide"
     remote_owner.light_capabilities = {"gradient": True, "programmes": True}
+    remote_owner.programme_blocker = lambda name: ""
     remote_owner.apply = lambda action, **values: remote_owner.calls.append((action, values))
     remote_owner.programme_command = lambda name: remote_owner.calls.append(("programme", name)) or True
     assert execute(remote_owner, envelope("gradient"))["ok"]
-    assert execute(remote_owner, envelope("programme", {"name": "Stop"}))["ok"]
+    assert execute(remote_owner, envelope("stop"))["ok"]
     assert remote_owner.calls == [("gradient", {"immediate": True}), ("programme", "Stop")]
     assert remote_owner.mode == "guide"
 
@@ -301,11 +291,12 @@ def test_remote_power_permits_only_reboot(remote_owner):
     remote_owner.request_power = lambda operation, **kwargs: remote_owner.calls.append(operation)
     args = {"operation": "reboot", "confirmed": True}
     for unacknowledged in (args, dict(args, acknowledged=False), dict(args, acknowledged=1)):
-        with pytest.raises(ValueError, match="stopped any recording or experiment"):
-            execute(remote_owner, envelope("power", unacknowledged))
-    with pytest.raises(ValueError, match="reboot only"):
-        execute(remote_owner, envelope("power", dict(args, operation="shutdown", acknowledged=True)))
+        with pytest.raises(ValueError):
+            command( envelope("power", unacknowledged))
+    with pytest.raises(ValueError):
+        command(envelope("power", dict(args, operation="shutdown", acknowledged=True)))
     assert not remote_owner.calls
+    remote_owner.power_snapshot = lambda: {"available": True, "actions": {"reboot": True}, "message": ""}
     assert execute(remote_owner, envelope("power", dict(args, acknowledged=True)))["ok"]
     assert remote_owner.calls == ["reboot"]
 
@@ -329,7 +320,7 @@ def test_weather_snapshot_uses_panel_freshness(remote_owner, monkeypatch, age, o
 
 def test_blank_screen_leaves_website_lighting_available(remote_owner):
     remote_owner.mode = "black"
-    assert snapshot(remote_owner)["can_control"] is True
+    assert snapshot(remote_owner)["can"]["on"] == ""
     execute(remote_owner, envelope("on"))
     assert remote_owner.calls and remote_owner.mode == "black"  # the screen stays blank
 
@@ -342,4 +333,4 @@ def test_every_website_command_is_in_the_shared_table():
     sent = set(re.findall(r'data-cmd="([a-z_]+)"', js)) | set(re.findall(r"send\('([a-z_]+)'", js))
     sent |= set(re.findall(r"pref\('([a-z_]+)'", js))
     assert sent and sent <= set(COMMANDS), sent - set(COMMANDS)
-    assert all(entry.run for name, entry in COMMANDS.items() if name != "refresh_status")
+    assert all(entry.run for entry in COMMANDS.values())

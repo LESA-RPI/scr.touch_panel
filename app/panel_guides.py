@@ -35,7 +35,7 @@ DEMO = (
         "steps": [
             ["Go to Home and use the blind buttons.", "home"],
             ["The panel cannot see the blinds. Look at them before pressing again.", None],
-            ["No blind buttons? Blind movement is locked in Settings → Screen.", "screen"],
+            ["Buttons grey or missing? Look at Blind movement and Blinds on Home in Settings → Screen.", "screen"],
         ],
     },
     {
@@ -43,7 +43,7 @@ DEMO = (
         "title": "Use your phone",
         "icon": "about",
         "steps": [
-            ["Join the room Wi-Fi. Its name and key are in Settings → About.", "about"],
+            ["Join the room Wi-Fi. Its name is in Settings → About; the CSCMS Suite (CII 7015) has the key.", "about"],
             ["Scan the code there. The website controls the same lights.", None],
         ],
     },
@@ -53,7 +53,7 @@ DEMO = (
         "icon": "health",
         "steps": [
             ["Top right says Checking or Sending? Wait a few seconds.", None],
-            ["Read the lights again. This changes nothing.", "check"],
+            ["Check connection reads the lights again. Light levels stay.", "check"],
             ["Restart the light software. Lights stay on, 30 seconds.", "restart-lights"],
             ["Restart all room software. About 2 minutes.", "restart-services"],
             ["A light still missing? Switch them off and on. Dark for 1 minute.", "power-cycle-lights"],
@@ -194,15 +194,3 @@ SUPPORT = (
         reference_commands("Restart computer"),
     ),
 )
-
-
-def connection(state, live=True):
-    """Adapter state only; no claim of continuous or physical device health."""
-    if not live:
-        return "Preview", "link-off", "neutral"
-    return {
-        "ready": ("Ready", "link-ok", "good"),
-        "applying": ("Sending", "clock", "waiting"),
-        "connecting": ("Checking", "clock", "waiting"),
-        "failed": ("Check needed", "link-off", "warning"),
-    }.get(state, ("Offline", "link-off", "neutral"))

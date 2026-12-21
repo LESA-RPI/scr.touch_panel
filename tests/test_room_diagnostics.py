@@ -13,7 +13,7 @@ CHECK = dict(id="diagnostic-check-0001", revision="current", action="refresh_sta
 def owner(monkeypatch):
     monkeypatch.setattr(panel, "monotonic", lambda: 100.0)
     started = []
-    owner = bare_panel(started=started, activity=lambda *args: None, room_actions=fake_room_actions(
+    owner = bare_panel(started=started, activity=lambda *args: None, emit=lambda *args, **kw: None, room_actions=fake_room_actions(
         reachable=True, status_observation=(80, "2026-10-30T12:00:00+00:00"),
         rows=lambda: [{"name": "Ceiling lights", "state": "listed", "text": "10 of 10 answering"}],
         start=lambda verb: started.append(verb) or True))
@@ -55,7 +55,8 @@ def test_the_website_can_check_while_the_panel_is_held_but_not_control(owner, mo
         command(dict(CHECK, arguments={"service": "arbitrary"}))
     owner.press_active = True
     owner.lights_on = lambda: pytest.fail("A held panel touch must still block lighting")
-    monkeypatch.setattr(panel_remote, "snapshot", lambda state: {"busy": state.press_active})
+    monkeypatch.setattr(panel_remote, "blockers", lambda state: {
+        "health": "", "lights": "The panel is busy." if state.press_active else ""})
     assert panel_remote.execute(owner, CHECK)["ok"]
     assert owner.started == ["status"] and owner.press_active is True
     with pytest.raises(RuntimeError, match="busy"):

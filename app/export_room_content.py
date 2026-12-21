@@ -15,6 +15,7 @@ from room_controls import (
     BLIND_ACTIONS,
     PRESETS,
     PREVIOUS_ON,
+    WHITE_LIGHT,
     UNAVAILABLE_LIGHTING,
     DEFAULT_ROOM_NETWORK_NAME,
 )
@@ -78,6 +79,7 @@ def content():
         "programmes": PROGRAMMES,
         "presets": PRESETS,
         "previous_on": PREVIOUS_ON,
+        "white_light": WHITE_LIGHT,
         "unavailable_lighting": UNAVAILABLE_LIGHTING,
         "blind_actions": BLIND_ACTIONS,
         "network_name": DEFAULT_ROOM_NETWORK_NAME,

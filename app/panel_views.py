@@ -1,6 +1,6 @@
 """Room, lighting and settings views for the Tk owner."""
 
-from room_controls import BLIND_ACTIONS
+from room_controls import BLIND_ACTIONS, WHITE_LIGHT
 from panel_version import BUILD_COMMIT
 from room_controls import LIGHTING_TABS
 from preferences import shown
@@ -227,8 +227,8 @@ class PanelViews:
         button.config(font=(self.font_family, 17), pady=6)
         button.pack(side="right", padx=12, pady=4)
         self.light_buttons.append(button)
-        self.slider_group(self.body, "Colour temperature", self.cct, 1600, 10000, 100, "K")
-        self.slider_group(self.body, "Light level", self.intensity, 0, 1900, 25, "of 1,900")
+        for item, variable in zip(WHITE_LIGHT, (self.cct, self.intensity)):
+            self.slider_group(self.body, variable, item)
         return row
 
     def scene_cards(self):
@@ -266,7 +266,8 @@ class PanelViews:
                   16, True, pady=(12, 8))
         return cards[0].master
 
-    def slider_group(self, parent, title, variable, low, high, step, unit):
+    def slider_group(self, parent, variable, item):
+        low, high, step, unit = item["low"], item["high"], item["step"], item["unit"]
         group = self.card(parent)
         group.pack(fill="x", pady=(0, 6))
         row = self.fixed(group, height=60, fill="x", padx=20, pady=(6, 0))
@@ -279,8 +280,8 @@ class PanelViews:
             self.light_buttons.append(button)
         caption = tk.Frame(row, bg=self.surface)
         caption.pack(side="left", padx=(0, 20))
-        self.label(caption, title, 17).pack(anchor="w")
-        self.label(caption, "Min {:,} · Max {:,} {}".format(low, high, unit), 13, True).pack(anchor="w")
+        self.label(caption, item["label"], 17).pack(anchor="w")
+        self.label(caption, "{:,} to {:,}".format(low, high), 13, True).pack(anchor="w")
         value = self.label(row, size=30)
         value.config(textvariable=variable)
         value.pack(side="left")

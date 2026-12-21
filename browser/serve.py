@@ -198,7 +198,7 @@ class Handler(BaseHTTPRequestHandler):
         ]:
             self.respond(403)
             return
-        path = self.path
+        path = self.path.partition("?")[0]
         if path == "/api/controller":
             gateway = getattr(self.server, "controller", None)
             value = (

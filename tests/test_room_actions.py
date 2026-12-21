@@ -209,12 +209,10 @@ def test_restart_failure_recovers_power_before_starting_the_service(room_script,
     script, service = room_script, room_service
 
     class Pdu:
-        on = True
-        tries = 0
+        on, tried = True, False
 
         def outlet_on(self, outlet):
-            service.events.append(("read", outlet))
-            if self.tries > 1 and not power_verified:
+            if self.tried and not power_verified:
                 raise RuntimeError("sensitive community value")
             return self.on
 
@@ -222,23 +220,25 @@ def test_restart_failure_recovers_power_before_starting_the_service(room_script,
             service.events.append(("switch", outlet, on))
             self.on = on
             if on:
-                self.tries += 1
+                self.tried = True
                 raise RuntimeError("sensitive community value")  # the set reply was lost
 
-        wait = script.Pdu.wait
+        wait, restore = script.Pdu.wait, script.Pdu.restore
 
-    script.Pdu = Pdu
+    script.Pdu, script.settled_readings = Pdu, lambda: ["same", "same"]
     script.restart_lights()
     output = capsys.readouterr().out
     result = json.loads(output.splitlines()[-1])
     assert "sensitive community value" not in output
-    assert result["result"] == "failed" and result["failed_phase"] == "switching the lights outlet back on"
-    assert result["outlet_state"] == ("on" if power_verified else "off")
-    assert result["service_running"] is power_verified
-    assert service.events == [
-        ("read", 2), ("kill", 101, script.signal.SIGINT), ("switch", 2, False),
-        ("read", 2), ("switch", 2, True), ("switch", 2, True), ("read", 2),
-    ] + (["start"] if power_verified else [])
+    switched_on = service.events.count(("switch", 2, True))
+    if power_verified:  # the read shows it came back, so the restart simply carries on
+        assert result["result"] == "partial" and switched_on == 1 and service.events[-1] == "start"
+    else:
+        assert result["failed_phase"] == "switching the lights outlet back on"
+        assert result["outlet_state"] == "not confirmed on" and not result["service_running"]
+        assert switched_on > 5 and "start" not in service.events
+        script.restart_lights()  # no cooldown while the room may be dark
+        assert "last 5 minutes" not in capsys.readouterr().out
 
 
 def test_unreachable_room_computer_backs_off_and_says_so(key):

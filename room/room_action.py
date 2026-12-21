@@ -217,6 +217,19 @@ class Pdu(object):
             time.sleep(0.5)
         return False
 
+    def restore(self, n, seconds=60):
+        """Switch on until it reads back on: one lost reply must never leave the room dark."""
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            for attempt in (lambda: self.switch(n, True), lambda: self.wait(n, True, 5)):
+                try:
+                    if attempt():
+                        return True
+                except Exception:
+                    pass  # no answer: the switch may still have worked, so read it, then try again
+            time.sleep(1)
+        return False
+
 
 def status():
     up = answering()
@@ -331,8 +344,7 @@ def restart_lights(power=False):
                 raise RuntimeError("Lights outlet did not switch off")
             time.sleep(8)
             phase = "switching the lights outlet back on"
-            pdu.switch(LIGHTS_OUTLET, True)
-            outlet_on = pdu.wait(LIGHTS_OUTLET, True)
+            outlet_on = pdu.restore(LIGHTS_OUTLET)
             if not outlet_on:
                 raise RuntimeError("The lights outlet did not switch back on")
             phase = "waiting for lights to answer"
@@ -350,28 +362,21 @@ def restart_lights(power=False):
         say(step="checking", detail="Reading all lights twice.")
         passes = settled_readings()
     except Exception:
-        try:
-            pdu.switch(LIGHTS_OUTLET, True)
-        except Exception:
-            pass  # a lost switch reply can still mean power was restored
-        power_confirmed = False
-        try:
-            outlet_on = pdu.wait(LIGHTS_OUTLET, True)
-            power_confirmed = outlet_on
-        except Exception:
-            pass  # keep the last verified state, but require a fresh read before starting
+        outlet_on = pdu.restore(LIGHTS_OUTLET)
         service_running = False
-        if power_confirmed:
+        if not outlet_on:
+            os.remove(stamp)  # the room may be dark: the button must work again at once
+        else:
             try:
                 if server_pid() is None:
                     start_light_service(pane, pid)
                 service_running = server_pid() not in (None, -1)
             except Exception:
                 pass
-        outlet_state = "on" if outlet_on else "off"
+        outlet_state = "on" if outlet_on else "not confirmed on"
         return say(result="failed", failed_phase=phase, outlet_state=outlet_state,
                    service_running=service_running,
-                   detail="Restart failed while %s. Last verified lights outlet state: %s. %s" %
+                   detail="Restart failed while %s. Lights outlet: %s. %s" %
                    (phase, outlet_state, "The light service is running." if service_running else
                     "The light service could not be confirmed. Ask at the CSCMS Suite (CII 7015)."))
 

@@ -12,13 +12,27 @@ REAL_POLL_WORKER = panel.Panel.poll_worker
 REAL_START_WEATHER = panel.Panel.start_weather
 
 
+class Value:
+    """A Tk variable without Tk."""
+    def __init__(self, value):
+        self.value = value
+
+    def get(self):
+        return self.value
+
+    def set(self, value):
+        self.value = value
+
+
 def bare_panel(**values):
     """The real panel logic with its real defaults, but no window, process or room."""
     state = panel.Panel.__new__(panel.Panel)
-    state.args = panel.arguments([])
+    state.args, state.run_id, state.boot_id = panel.arguments([]), "test", "test"
     state.settings, state.preference_error = panel.load_preferences(None)
     state.recovery, state.power = LightingRecovery(), PowerActions()
     state.room_actions = RoomActions(None, "")
+    state.cct, state.intensity = Value(3500), Value(1000)
+    state.channel_values = [Value(0) for _ in range(8)]
     vars(state).update(values)
     return state
 
