@@ -3,7 +3,7 @@
 from room_controls import BLIND_ACTIONS
 from panel_version import BUILD_COMMIT
 from room_controls import LIGHTING_TABS
-from room_controls import BLINDS_UNAVAILABLE
+from preferences import shown
 from room_controls import SCENES, GRADIENT, PROGRAMMES, WEBSITE_URL, PREVIOUS_ON
 from room_controls import ROOM_NETWORK_NAME, ROOM_NETWORK_PASSWORD
 from touch_slider import TouchSlider
@@ -41,7 +41,7 @@ class PanelViews:
                     activebackground=self.pressed_colour(), padx=0, pady=10)
         more.pack(anchor="w", pady=(8, 0))
         self.light_buttons.append(more)
-        if self.blinds_display == "disabled":
+        if self.settings["home_blinds"]:
             blinds = tk.Frame(left, bg=self.bg)
             blinds.pack(fill="x", side="bottom")
             heading = tk.Frame(blinds, bg=self.bg)
@@ -61,7 +61,7 @@ class PanelViews:
         side.pack(fill="both", expand=True)
         inner = tk.Frame(side, bg=self.surface)
         inner.pack(fill="both", expand=True, padx=24, pady=20)
-        self.label(inner, getattr(self.args, "weather_name", "Local time"), 16, True).pack(anchor="w")
+        self.label(inner, self.args.weather_name, 16, True).pack(anchor="w")
         clock = self.label(inner, size=64)
         clock.config(textvariable=self.visitor_time)
         clock.pack(anchor="w", pady=(4, 0))
@@ -124,7 +124,7 @@ class PanelViews:
         # selectors never show an old value (the website can change them too).
         key = (self.lighting_tab if page == "lighting"
                else None if self.support_open  # help topics rebuild
-               else (page, self.preference_signature()))
+               else (page, self.blinds_connected) + tuple(self.settings.values()))
         if key is not None and key == old_key:
             self.refresh_page()
             return
@@ -316,47 +316,18 @@ class PanelViews:
         return editor
 
     def settings_contents(self, content, key):
-        if key == "appearance":
-            self.setting(content, "Theme", [("Light", "light"), ("Dark", "dark"), ("Automatic", "auto")],
-                         self.theme_choice, self.choose_theme)
-            if self.theme_choice == "auto":
-                group = self.section(content)
-                self.label(group, "Automatic schedule").pack(anchor="w")
-                self.label(group, "Light from %02d:%02d · Dark from %02d:%02d" % (
-                    divmod(self.args.light_at, 60) + divmod(self.args.dark_at, 60)), "small", True
-                ).pack(anchor="w", pady=(0, GAP))
-                self.row_buttons(group, [
-                    (text, lambda field=field, delta=delta: self.adjust_schedule(field, delta), False)
-                    for text, field, delta in [("Light −1 h", "light_at", -60), ("Light +1 h", "light_at", 60),
-                                               ("Dark −1 h", "dark_at", -60), ("Dark +1 h", "dark_at", 60)]])
-                self.note(group, "The theme changes only after a minute without touches.")
-            self.setting(content, "Touch explanations", [("On", True), ("Off", False)],
-                         self.help_on, self.choose_tips, "Short hints at the bottom of the screen.")
-        elif key == "clock":
-            self.label(content, time.strftime("%A, %d %B %Y") + " · " +
-                       getattr(self.args, "timezone", "System timezone"), "body", True
+        if key == "clock":
+            self.label(content, time.strftime("%A, %d %B %Y") + " · " + self.args.timezone, "body", True
                        ).pack(anchor="w", pady=(0, 2 * GAP))
-            self.setting(content, "Time format", [("12-hour", "12"), ("24-hour", "24")],
-                         "24" if self.clock_24 else "12", self.choose_clock)
-            self.setting(content, "Temperature", [("Celsius (°C)", "c"), ("Fahrenheit (°F)", "f")],
-                         self.temperature_unit, self.choose_temperature, "Display only; the room is not changed.")
-            source = self.note(content)
-            source.config(textvariable=self.weather_text)
+        for name in shown(self.settings, key, self.blind_state()["connected"]):
+            self.setting(content, name)
+        if key == "clock":
+            self.note(content).config(textvariable=self.weather_text)
         elif key == "screen":
-            self.setting(content, "Screen saver",
-                         [("Off", 0), ("1 minute", 60), ("5 minutes", 300), ("15 minutes", 900)],
-                         self.idle_timeout, self.choose_idle, "First touch opens Home. Pauses during commands.")
             display = self.section(content)
             self.row_buttons(display, [("Blank screen", lambda: self.show("black"), False),
                                        ("Preview screen saver", lambda: self.show("visitor"), False)])
             self.note(display, "Blank keeps the backlight on. Hold 2 seconds to return.")
-            blinds = self.blind_state()
-            if blinds["connected"]:
-                self.setting(content, "Blind movement", [("Allowed", True), ("Locked", False)],
-                             self.blinds_enabled, self.choose_blinds_enabled)
-            self.setting(content, "Blinds on Home", [("Shown", "disabled"), ("Hidden", "hidden")],
-                         self.blinds_display, self.choose_blinds_display,
-                         None if blinds["connected"] else BLINDS_UNAVAILABLE)
 
     def about_contents(self, page):
         self.website_qr(page)

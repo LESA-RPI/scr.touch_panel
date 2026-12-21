@@ -5,7 +5,7 @@ import panel_icons
 import tkinter as tk
 from time import monotonic
 import weather as weather_data
-from panel_common import set_changed
+from panel_common import set_changed, update
 
 
 class PanelScreensaver:
@@ -64,7 +64,7 @@ class PanelScreensaver:
         self.label(heading, "OUTDOOR WEATHER", 16, True).pack(side="left")
         if large:
             self.label(
-                heading, getattr(self.args, "weather_name", "Local area"), 14, True
+                heading, self.args.weather_name, 14, True
             ).pack(side="right")
         reading = tk.Frame(right, bg=right.cget("bg"))
         reading.pack(
@@ -84,7 +84,7 @@ class PanelScreensaver:
         temperature = self.label(reading, size=72 if large else 50)
         temperature.config(textvariable=self.weather_temperature)
         temperature.pack(side="left")
-        self.label(reading, self.temperature_unit.upper(), 24, True).pack(
+        self.label(reading, self.settings["temperature_unit"].upper(), 24, True).pack(
             side="left", anchor="s", pady=18, padx=4
         )
         self.text(right, size=26 if large else 23).config(textvariable=self.weather_condition)
@@ -146,12 +146,11 @@ class PanelScreensaver:
         self.weather_rendered_minute = render_key
         data = self.weather_reading
         if data and not earlier:
-            readings = weather_data.measurements(data, self.temperature_unit)
+            readings = weather_data.measurements(data, self.settings["temperature_unit"])
             for cell, value, (_, text) in zip(self.weather_metric_cells, self.weather_metric_values, readings):
                 if not cell.winfo_manager():
                     cell.grid()
-                if value.cget("text") != text:
-                    value.config(text=text)
+                update(value, text=text)
         else:
             for cell in self.weather_metric_cells:
                 if cell.winfo_manager():
@@ -160,9 +159,8 @@ class PanelScreensaver:
             if self.weather_notice.winfo_manager():
                 self.weather_notice.grid_remove()
         else:
-            notice = weather_data.details(data, self.temperature_unit, earlier=True)
-            if self.weather_notice.cget("text") != notice:
-                self.weather_notice.config(text=notice)
+            notice = weather_data.details(data, self.settings["temperature_unit"], earlier=True)
+            update(self.weather_notice, text=notice)
             if not self.weather_notice.winfo_manager():
                 self.weather_notice.grid(row=0, column=0, columnspan=2, sticky="ew", pady=4)
         if not data:
@@ -176,7 +174,7 @@ class PanelScreensaver:
             return
         primary = (
             data["temperature_c"]
-            if self.temperature_unit == "c"
+            if self.settings["temperature_unit"] == "c"
             else data["temperature_f"]
         )
         set_changed(self.weather_temperature, "%.0f°" % primary)
@@ -237,8 +235,7 @@ class PanelScreensaver:
         if key == self.daylight_drawn:
             return
         self.daylight_drawn = key
-        if self.daylight_label.cget("text") != text:
-            self.daylight_label.config(text=text)
+        update(self.daylight_label, text=text)
         canvas.delete("all")
         if day is None or canvas.winfo_width() < 2:
             return

@@ -96,6 +96,8 @@ def main(argv=None):
     work = tempfile.mkdtemp(prefix="scr-fake-room-")
     key = os.path.join(work, "key")
     open(key, "w").close()
+    with open(os.path.join(work, "prefs.json"), "w") as stream:
+        json.dump({"theme": options.theme, "idle_timeout": 0}, stream)
 
     import room_actions
     import scr_touch_panel as panel
@@ -104,8 +106,7 @@ def main(argv=None):
     if options.pictures:
         panel.Panel = pictures(panel.Panel, options.pictures)
     code = panel.main([
-        "--keep-switcher", "--start-mode", "room", "--live-lights", "--windowed",
-        "--theme", options.theme, "--expected-master", MASTER, "--adapter-python", sys.executable,
+        "--live-lights", "--windowed", "--expected-master", MASTER,
         "--journal", os.path.join(work, "journal.jsonl"), "--preferences", os.path.join(work, "prefs.json"),
         "--lighting-state", os.path.join(work, "lighting.json"),
         "--room-action-host", "fake@room", "--room-action-key", key,
@@ -119,6 +120,9 @@ READY = []  # set when the pictures run saw the lights confirmed
 def pictures(Panel, folder):
     """A Panel that visits each page once the lights are read, saves it, then closes."""
     from PIL import ImageGrab
+    import time
+    import weather
+    from panel_common import light_problem
 
     class Pictures(Panel):
         def __init__(self, *args, **kwargs):
@@ -144,9 +148,36 @@ def pictures(Panel, folder):
                       ("clock", lambda: self.show("visitor")), ("home-again", self.open_home),
                       ("confirm", lambda: self.restart_lights_pressed("restart-lights")),
                       ("confirm-cancelled", self.cancel_dialogs)]
+            pages += [("dark-" + name, show) for name, show in
+                      [("home", lambda: (self.choose("theme", "dark"), self.sample_weather(), self.open_home()))]
+                      + [page for page in pages if page[0] in (
+                          "lights-white", "lights-programmes", "help-topic", "tour-combo", "settings-screen",
+                          "system", "clock")]]
+            pages += [("problem-home", lambda: (self.problem(), self.open_home())),
+                      ("problem-system", lambda: self.open_advanced("system")),
+                      ("problem-cleared", self.problem_over),
+                      ("legacy-strip", lambda: (setattr(self, "mode", "original"), self.render())),
+                      ("home-last", lambda: (setattr(self, "mode", "room"), self.render()))]
             # Real commands through the real helper first: off, then on, each confirmed by readback.
             steps = [(lambda: self.preset("Off"), "off"), (self.lights_on, "on")]
             self.root.after(8000, lambda: self.command(steps, pages))
+
+        def sample_weather(self):
+            today = time.strftime("%Y-%m-%d")
+            self.weather_reading = weather.validate({
+                "temperature_f": 41, "condition": "Partly cloudy", "code": 2, "sunrise": today + "T07:00",
+                "sunset": today + "T17:00", "model_time": today + "T12:00", "feels_like_f": 36,
+                "high_f": 45, "low_f": 30, "rain_chance": 20})
+            self.weather_good = time.monotonic()
+
+        def problem(self):
+            self.light_problem = light_problem({"silent": [[0, 0], [0, 2]]})
+            self.recovery.state.update(status="uncertain")
+
+        def problem_over(self):
+            self.light_problem = ""
+            self.recovery.state.update(status="normal")
+            self.update_light_buttons()
 
         def cancel_dialogs(self):
             for window in self.root.winfo_children():

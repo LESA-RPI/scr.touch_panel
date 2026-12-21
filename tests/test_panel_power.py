@@ -1,18 +1,14 @@
 """Exercise power commands with injected runners only; never contact the OS."""
 
-from pathlib import Path
 from types import SimpleNamespace
 import subprocess
-import sys
 import threading
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
-from lighting_recovery import LightingRecovery
 from panel_power import PowerActions, BUSCTL
 from panel_control import command
-from scr_touch_panel import Panel
+from helpers import bare_panel
 
 
 def result(code=0, text=""):
@@ -146,13 +142,9 @@ class Value:
 
 @pytest.fixture
 def owner():
-    panel = Panel.__new__(Panel)
-    panel.recovery = LightingRecovery()
+    panel = bare_panel()
     panel.mode, panel.light_state = "health", "ready"
-    panel.idle_active = False
     panel.worker = object()
-    panel.pending = panel.queued_intent = panel.intent_timer = panel.slider_drag = None
-    panel.release_target = panel.closing = None
     panel.power = PowerActions()
     panel.power.commands = {"reboot": ["fake-reboot"], "shutdown": ["fake-poweroff"]}
     panel.power.phase = "ready"
@@ -218,7 +210,7 @@ def test_power_waits_for_recovery_storage_and_cancels_on_its_failure(owner, stor
     owner.power_after_release(0)
     owner.power_checkpoint_saved = True
     owner.preferences.settled.set()
-    owner.recovery = SimpleNamespace(pending=True, error=storage_error, state={"status": "normal"})
+    owner.recovery = SimpleNamespace(restart_pending=False, pending=True, error=storage_error, state={"status": "normal"})
     owner.poll_power()
     assert not owner.os_calls
     if storage_error:

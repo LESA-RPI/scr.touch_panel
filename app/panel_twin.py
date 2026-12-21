@@ -12,7 +12,7 @@ import math
 from pathlib import Path
 import tkinter as tk
 
-from panel_common import CHANNEL_COLOURS
+from panel_common import CHANNEL_COLOURS, alive
 
 TWIN = json.loads(Path(__file__).with_name("room_twin.json").read_text(encoding="utf-8"))
 LAYER_COLOURS = {"combo": "#f08a3c", "irma": "#b779e0", "colour": "#39c0b0", "kinects": "#5aa2ea", "air": "#8fd14f"}
@@ -150,7 +150,7 @@ class PanelTwin:
         if power in ("on", "off"):
             scene = self.confirmed_scene
             parts.append("Lights " + power + (" · " + scene if power == "on" and scene else ""))
-        status = getattr(self.room_actions, "status", None) or {}
+        status = self.room_actions.status or {}
         if isinstance(status.get("lights_answering"), int):
             parts.append("%d of 10 lights answering" % status["lights_answering"])
         watts = (status.get("power") or {}).get("watts") if isinstance(status.get("power"), dict) else None
@@ -305,7 +305,7 @@ class PanelTwin:
     def twin_refresh(self):
         """Redraw when the confirmed lights or live readings change, so the picture stays true."""
         canvas = self.twin_canvas
-        if canvas is None or not canvas.winfo_exists():
+        if not alive(canvas):
             return
         colours = (self.twin_live(), tuple(self.twin_colours()))
         if colours != canvas._colours:

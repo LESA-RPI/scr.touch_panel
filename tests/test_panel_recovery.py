@@ -10,11 +10,11 @@ import threading
 
 import pytest
 
-from test_panel_navigation import panel, REAL_POLL_WORKER
 import panel_recovery
 from lighting_recovery import LightingRecovery
 import lighting_recovery
 import panel_remote
+from helpers import bare_panel, panel, REAL_POLL_WORKER
 
 
 
@@ -22,36 +22,12 @@ import panel_remote
 @pytest.fixture
 def recoverable(tmp_path, monkeypatch):
     """Real owner logic with a fake event loop; no Tk/native windows or processes."""
-    view = panel.Panel.__new__(panel.Panel)
-    view.recovery = LightingRecovery()
-    view.args = SimpleNamespace(live_lights=True, timezone="America/New_York", light_at=420, dark_at=1140)
+    view = bare_panel()
+    view.args.live_lights, view.run_id, view.theme = True, "test-owner", "light"
     view.recovery = LightingRecovery(tmp_path / "lighting.json")
-    view.closed, view.closing, view.keep_switcher = False, None, True
-    view.mode, view.light_state = "room", "disconnected"
-    view.worker, view.worker_ready, view.worker_buffer = None, False, ""
-    view.light_changes_requested = view.release_confirmed = False
-    view.light_capabilities, view.programme = {}, None
-    view.blinds_connected = view.blinds_enabled = False
-    view.legacy_process = view.legacy_previous_pid = view.legacy_stopping_at = None
-    view.legacy_killed = view.legacy_start_requested = False
-    view.legacy_returning = False
-    view.release_target = view.pending = view.queued_intent = view.intent_timer = None
-    view.press_active = view.idle_active = False
-    view.run_id, view.request_seq, view.sequence, view.view_generation = "test-owner", 0, 0, 0
-    view.control_sequence = 0
-    view.advanced_page = None
-    view.confirmed_at = view.confirmed_power = view.confirmed_scene = None
-    view.confirmed_light, view.light_message = "Not checked", "Lighting unavailable"
-    view.cct = SimpleNamespace(get=lambda: 3500)
-    view.intensity = SimpleNamespace(get=lambda: 1000)
+    view.light_message = "Lighting unavailable"
+    view.cct, view.intensity = SimpleNamespace(get=lambda: 3500), SimpleNamespace(get=lambda: 1000)
     view.channel_values = [SimpleNamespace(get=lambda: 0) for unused in range(8)]
-    view.theme_choice, view.theme, view.clock_24 = "light", "light", True
-    view.temperature_unit, view.idle_timeout, view.help_on = "f", 300, True
-    view.blinds_display, view.health_cache, view.room_status = "disabled", {}, "Not checked"
-    view.weather_reading = view.weather_good = None
-    for key in ("bg", "surface", "ink", "muted", "control", "border", "accent", "selected_ink",
-                "icon_colour", "accent_pressed", "pressed", "good", "warning", "weather_warm", "weather_cool"):
-        setattr(view, key, "#ffffff")
     view.events, view.messages, view.scheduled = [], [], []
     view.root = SimpleNamespace(after=lambda *args: view.scheduled.append(args))
     view.status_text = SimpleNamespace(set=view.messages.append)
@@ -59,7 +35,7 @@ def recoverable(tmp_path, monkeypatch):
     view.emit = lambda event, **values: view.events.append((event, values))
     view.cancel_intent = lambda: setattr(view, "queued_intent", None)
     view.update_light_buttons = view.update_recovery_view = view.activity = lambda *unused: None
-    view.poll_journal = view.poll_power = view.poll_status = view.poll_weather = lambda: None
+    view.poll_journal = view.poll_power = view.poll_weather = lambda: None
     view.power_busy = lambda: False
     view.power_snapshot = lambda: None
     monkeypatch.setattr(panel.subprocess, "Popen", lambda *args, **kwargs: pytest.fail("No external process is allowed"))
@@ -93,7 +69,7 @@ def test_public_connection_check_starts_read_only_acquire_with_no_setter(recover
 def test_blind_interlock_survives_lighting_read_and_helper_replacement(recoverable, monkeypatch, outcome):
     view = recoverable
     worker = live_helper(view)
-    view.blinds_enabled = view.blinds_connected = True
+    view.settings["blinds_enabled"] = view.blinds_connected = True
     monkeypatch.setattr(panel.select, "select", lambda *unused: ([], [], []))
 
     def reply(state, **fields):
@@ -141,7 +117,7 @@ def test_blind_command_waits_for_its_checkpoint_before_dispatch(recoverable, mon
     view = recoverable
     view.recovery = guard = LightingRecovery(view.recovery.path, background=True)
     worker = live_helper(view)
-    view.blinds_enabled = view.blinds_connected = True
+    view.settings["blinds_enabled"] = view.blinds_connected = True
     entered, release = threading.Event(), threading.Event()
     persist = guard._persist
 
@@ -260,13 +236,6 @@ def test_programme_check_keeps_its_explanation_and_ownership(recoverable, monkey
     )
     assert messages[0].startswith(detail)
     assert recoverable.recovery.state == before
-
-
-def test_public_legacy_action_opens_original_fallback(recoverable, monkeypatch):
-    destinations = []
-    monkeypatch.setattr(recoverable, "show", destinations.append)
-    panel_remote.execute(recoverable, {"id": "browser-legacy-12345", "action": "legacy", "arguments": {}})
-    assert destinations == ["original"]
 
 
 def test_everyday_command_never_waits_for_or_depends_on_storage(recoverable, monkeypatch):
@@ -691,7 +660,7 @@ def test_every_restart_exit_requires_a_successful_check(recoverable, tmp_path, r
     view.room_actions, sent = room_computer(tmp_path, reply)
     view.room_actions.status_at = panel.monotonic()
     worker = live_helper(view)
-    view.blinds_enabled = view.blinds_connected = True
+    view.settings["blinds_enabled"] = view.blinds_connected = True
     view.light_problem = "light 2,0 is not answering."
     view.confirm_restart_lights()
     if reply == "timeout":
@@ -782,9 +751,6 @@ def test_legacy_entry_path_and_remote_commands_share_restart_interlock(recoverab
     blocker = view.restart_interlock()
     view.show("original")
     assert view.mode == "room" and view.messages[-1] == blocker
-    for action in ("legacy", "original_fallback"):
-        with pytest.raises(RuntimeError, match=blocker):
-            panel_remote.execute(view, {"id": "legacy-blocked", "action": action, "arguments": {}})
     assert view.mode == "room" and view.release_target is None
     finish_room_action(view)
 
@@ -798,14 +764,14 @@ def test_restart_is_refused_on_the_panel_while_a_programme_runs(recoverable, tmp
     assert sent == [] and "Press Stop on Sun/Circ first." in view.messages
 
 
-@pytest.mark.parametrize("failed_poll", ["poll_power", "poll_status", "poll_room_actions", "poll_weather"])
+@pytest.mark.parametrize("failed_poll", ["poll_power", "poll_room_actions", "poll_weather"])
 def test_ancillary_poll_failure_keeps_lighting_request_and_other_polls(recoverable, monkeypatch, failed_poll):
     view = recoverable
     worker = live_helper(view)
     assert view.request("check")
     pending = view.pending
     called = []
-    names = ["poll_power", "poll_status", "poll_room_actions", "poll_weather"]
+    names = ["poll_power", "poll_room_actions", "poll_weather"]
 
     def poll(name):
         called.append(name)

@@ -1,19 +1,14 @@
 """Real HTTP and private socket transport, with a mocked room controller only."""
 
 import json
-import socket
-from pathlib import Path
-import sys
 import threading
 import time
 from types import SimpleNamespace
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "browser"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 from controller import Controller
-from test_browser_status import status, request, server
+from test_browser_status import request, server
 from panel_control import Bridge
 from panel_remote import execute
 import panel_remote

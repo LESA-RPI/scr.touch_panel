@@ -8,8 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-sys.path.insert(0, __import__("os").path.join(__import__("os").path.dirname(__file__), "..", "app"))
-from room_actions import RoomActions  # noqa: E402
+from room_actions import RoomActions
 
 STATUS = {"result": "status", "lights_answering": 9, "light_service": True,
           "status_service": False, "memory": {"available_mb": 900, "swap_used_mb": 10},

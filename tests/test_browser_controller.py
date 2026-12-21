@@ -1,11 +1,8 @@
 """Bounded reads from the existing owner; no hardware or Unix socket is needed."""
 
-from pathlib import Path
-import sys
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "browser"))
 import controller
 
 

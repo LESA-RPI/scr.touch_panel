@@ -32,17 +32,6 @@ class LightingRecovery:
             with open(self.path, encoding="utf-8") as stream:
                 raw = stream.read(8193)
             value = json.loads(raw)
-            if isinstance(value, dict):
-                # Keep existing Legacy checkpoints readable; new saves omit retired metadata.
-                for retired in ("token_hash", "label", "heartbeat_at", "legacy_log", "request_id", "acknowledged_at", "recovered_at"):
-                    value.pop(retired, None)
-                if value.get("status") == "writing":
-                    value["status"] = "normal"  # Old everyday command: fresh acquisition.
-                if value.get("status") in ("releasing", "reserved", "recovering"):
-                    # Retired experiment handoff: someone else may have changed the lights.
-                    value.update(status="uncertain", reason="An earlier experiment handoff did not finish.")
-                value.setdefault("restart_pending", False)
-                value.setdefault("blinds_blocked", False)
             if len(raw) > 8192 or not self._valid(value):
                 raise ValueError("Invalid lighting recovery state")
             self.state = value

@@ -4,7 +4,7 @@ Use the Beta touch panel or room website to control the LESA Smart Conference Ro
 
 | Page | What you can do |
 |---|---|
-| Home | Turn the lights on or off, use the blinds when unlocked, and see the time and outdoor weather. Lights on applies Fid. **Undo** reverses a light change for 30 seconds. |
+| Home | Turn the lights on or off, open, close or lift the blinds, and see the time and outdoor weather. Lights on applies Fid. **Undo** reverses a light change for 30 seconds. |
 | Lights | Adjust white light, choose a scene, run a programme when available, or mix the light colours. |
 | Help | Numbered steps for everyday tasks and for when something goes wrong, gentlest fix first. |
 | Tour | A live 3D picture of the room: the lights as they are now, and where each kind of sensor looks. Positions are approximate. |
@@ -13,9 +13,8 @@ Use the Beta touch panel or room website to control the LESA Smart Conference Ro
 Join **SCR_AP** and use the website QR in **Help** or **Settings → About** on the panel.
 Ask at the CSCMS Suite (CII 7015) for the Wi-Fi key. [LESA room guide](https://app.notion.com/p/f8f36eb121b04faeac3259d5ce380308)
 
-Blinds start **Locked**. In **Settings → Screen**, show the blind buttons and
-unlock them when the blinds are connected. Use the buttons on **Home** to move
-them. The controls report whether the room accepted a request.
+Use the blind buttons on **Home** when the blinds are connected. The controls report
+whether the room accepted a request. **Settings → Screen** can lock or hide them.
 
 ## Check the room or switch to Legacy
 

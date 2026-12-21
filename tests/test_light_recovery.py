@@ -453,8 +453,6 @@ def test_legacy_return_read_timeout_never_retries_stop_or_changes_fixtures():
 
 @pytest.mark.parametrize("code, name", [(500, "sun"), (202, "other")])
 def test_legacy_return_rejects_unmatched_or_failed_http_stop(monkeypatch, code, name):
-    import urllib.request
-
     requests = []
 
     def open_request(request, timeout):
@@ -463,7 +461,7 @@ def test_legacy_return_rejects_unmatched_or_failed_http_stop(monkeypatch, code, 
                                read=lambda size: json.dumps({"name": name}).encode(),
                                close=lambda: None)
 
-    monkeypatch.setattr(urllib.request, "urlopen", open_request)
+    monkeypatch.setattr(adapter, "urlopen", open_request)
     room = Room()
     programmes = adapter.StatusProgrammes("http://status.invalid")
     lights = adapter.Lights(room.call, programmes=programmes)
@@ -477,8 +475,6 @@ def test_check_main_loop_never_dispatches_a_write(
     tmp_path, monkeypatch, capsys, mode,
 ):
     """Exercise the actual CLI, protocol and finally path with fake ROS only."""
-    import xmlrpc.client
-
     room, calls, reads, now = Room(), [], [], [100.0]
     original_call = room.call
 
@@ -508,7 +504,7 @@ def test_check_main_loop_never_dispatches_a_write(
         "OctaLight_sources", "BlindLiftAll", "BlindTiltAll")})
     monkeypatch.setitem(sys.modules, "scr_control", SimpleNamespace(srv=service_types))
     monkeypatch.setitem(sys.modules, "scr_control.srv", service_types)
-    monkeypatch.setattr(xmlrpc.client, "ServerProxy", lambda *args: SimpleNamespace(
+    monkeypatch.setattr(adapter, "ServerProxy", lambda *args: SimpleNamespace(
         getSystemState=lambda *args: [1, "ok", [[], [], []]]))
     monkeypatch.setattr(adapter, "clock", lambda: now[0])
     monkeypatch.setattr(adapter.signal, "SIGALRM", 14, raising=False)

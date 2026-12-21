@@ -1,13 +1,10 @@
 """Optional forecast failures must stay distinguishable from panel crashes."""
 
 import json
-from pathlib import Path
-import sys
 from urllib.error import HTTPError, URLError
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import weather
 
 

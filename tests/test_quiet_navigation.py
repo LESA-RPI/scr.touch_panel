@@ -1,6 +1,5 @@
 """Primary touch destinations stay put; focus and confirmation stay explicit."""
 
-from test_panel_navigation import view
 
 
 def test_primary_navigation_keeps_its_touch_positions(view):

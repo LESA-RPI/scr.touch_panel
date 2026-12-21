@@ -10,24 +10,20 @@ import threading
 
 import pytest
 
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
-from lighting_recovery import LightingRecovery
 import scr_touch_panel as panel
 import scr_touch_panel_lights as adapter
 import event_journal
 import preferences
 import weather
+from helpers import bare_panel
 
 
 from fake_room import FakeRoom as Room  # the same pretend room as python app/fake_room.py
 
 
 def test_lights_on_uses_fid_channel_mixture():
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
+    state = bare_panel()
     state.channel_values = [SimpleNamespace(set=lambda value: None) for _ in range(8)]
     sent = []
     state.apply = lambda action, **kwargs: sent.append((action, kwargs))
@@ -36,8 +32,7 @@ def test_lights_on_uses_fid_channel_mixture():
 
 
 def test_previous_on_preserves_former_white_light_setting():
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
+    state = bare_panel()
     selected = {}
     state.cct = SimpleNamespace(set=lambda value: selected.update(cct=value))
     state.intensity = SimpleNamespace(set=lambda value: selected.update(intensity=value))
@@ -95,21 +90,10 @@ def test_scheduled_theme_handles_midnight():
     assert panel.scheduled_theme(12 * 60, 19 * 60, 7 * 60) == "dark"
 
 
-def test_preferences_restore_appearance_only_and_survive_invalid_input(
-    tmp_path, monkeypatch
-):
+def test_newest_setting_wins_without_waiting_for_storage(tmp_path, monkeypatch):
     path = tmp_path / "appearance.json"
-    assert preferences.load(str(path)) == ({}, None)
+    value, _ = preferences.load(None)
     writer = preferences.Preferences(str(path))
-    value = {
-        "theme": "dark",
-        "clock_format": "12",
-        "tips": "off",
-        "light_at": 420,
-        "dark_at": 1140,
-        "temperature_unit": "c",
-        "idle_timeout": 900,
-    }
     entered, unblock = threading.Event(), threading.Event()
     original = preferences.os.fsync
 
@@ -121,38 +105,16 @@ def test_preferences_restore_appearance_only_and_survive_invalid_input(
     monkeypatch.setattr(preferences.os, "fsync", slow_sync)
     writer.save(value)
     assert entered.wait(2)
-    # New UI selections do not wait for storage; the latest snapshot wins.
     for theme in ("light", "auto", "dark"):
         writer.save(dict(value, theme=theme))
     unblock.set()
     writer.close()
     assert writer.done.wait(2)
-    assert preferences.load(str(path)) == (value, None)
-    path.write_text('{"theme":"light","lights":"on","recording":true}')
-    assert preferences.load(str(path))[0] == {"theme": "light"}
-    path.write_text('{"theme":"invalid"}')
-    assert preferences.load(str(path))[0] == {}
-    assert preferences.load(str(path))[1]
-    for display in ("disabled", "hidden"):
-        assert preferences.validated({"blinds_display": display}) == {
-            "blinds_display": display
-        }
-    with pytest.raises(ValueError):
-        preferences.validated({"blinds_display": "enabled"})
-    path.write_text('{"temperature_unit":"kelvin"}')
-    assert preferences.load(str(path))[1]
-    for invalid in (True, 61, -1, "300"):
-        path.write_text(json.dumps({"idle_timeout": invalid}))
-        assert preferences.load(str(path))[1]
-    path.write_text('{"light_at":480}')
-    assert preferences.load(str(path), {"light_at": 420, "dark_at": 480})[1]
-    path.write_text("x" * 5000)
-    assert preferences.load(str(path))[1]
+    assert preferences.load(str(path)) == (dict(value, theme="dark"), None)
 
 
 def test_weather_timeout_preserves_last_success_without_touching_lights(monkeypatch):
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
+    state = bare_panel()
     state.weather_worker = SimpleNamespace(
         poll=lambda: None, kill=lambda: stopped.append(True)
     )
@@ -228,13 +190,9 @@ def test_latest_touch_intent_is_copied_serialized_and_cancelled_before_release(
             for callback in callbacks:
                 callback()
 
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
+    state = bare_panel()
     state.root = Scheduler()
     state.mode, state.light_state = "room", "ready"
-    state.pending = state.release_target = state.closing = None
-    state.queued_intent = state.intent_timer = state.slider_drag = None
-    state.view_generation = 0
     state.status_text = SimpleNamespace(set=lambda value: None)
     sent = []
 
@@ -279,7 +237,6 @@ def test_latest_touch_intent_is_copied_serialized_and_cancelled_before_release(
     state.root.fire()
     assert state.light_state == "failed"
     state.light_state, state.closed = "ready", False
-    state.status_worker = None
     state.worker = SimpleNamespace(stdout=object(), poll=lambda: 0)
     state.worker_buffer = ""
     monkeypatch.setattr(panel.select, "select", lambda *args: ([], [], []))
@@ -287,7 +244,7 @@ def test_latest_touch_intent_is_copied_serialized_and_cancelled_before_release(
     assert state.worker is None and state.light_state == "failed"
     # A failed helper can still be doing EOF cleanup. Never uncover legacy
     # actuator controls until that exact child has exited.
-    state.keep_switcher, state.closed, state.closing = True, False, None
+    state.closed, state.closing = False, None
     state.mode, state.release_target = "room", None
 
     pipe = SimpleNamespace(closed=False)
@@ -299,12 +256,8 @@ def test_latest_touch_intent_is_copied_serialized_and_cancelled_before_release(
 
 
 def test_button_intents_dispatch_without_slider_delay_but_stay_serialized():
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
+    state = bare_panel()
     state.mode, state.light_state = "room", "ready"
-    state.pending = state.release_target = state.closing = None
-    state.queued_intent = state.intent_timer = state.slider_drag = None
-    state.view_generation = 0
     cancelled, sent = [], []
 
     def delayed(*args):
@@ -354,16 +307,9 @@ def test_slow_resource_read_never_holds_navigation_or_starts_a_second_query(
         return {"error": "Controlled slow resource read"}
 
     monkeypatch.setattr(panel, "health", slow_read)
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
+    state = bare_panel()
     state.mode, state.health_at, state.health_cache = "health", -10, {}
     state.theme, state.health_rendered = "light", None
-    state.health_worker = state.health_pending = None
-    state.status_worker, state.room_status_at, state.room_status = (
-        None,
-        panel.monotonic(),
-        "Not queried",
-    )
     shown = []
     state.health_details = SimpleNamespace(
         config=lambda **kw: shown.append(kw)
@@ -401,22 +347,19 @@ def test_slow_adapter_initialization_sends_fresh_request_once_and_honors_exit(
             stdin=BytesIO(), stdout=object(), poll=lambda: None, terminate=lambda: None
         )
         monkeypatch.setattr(panel.subprocess, "Popen", lambda *args, **kwargs: worker)
-        state = panel.Panel.__new__(panel.Panel)
-        state.recovery = LightingRecovery()
-        state.args = SimpleNamespace(
+        state = bare_panel()
+        vars(state.args).update(
             journal="unused",
             expected_master="http://room-master",
-            adapter_python="unused",
             live_lights=True,
         )
         state.root = SimpleNamespace(after=lambda *args: None)
         state.run_id, state.request_seq, state.last_heartbeat = "trial", 0, 100.0
         state.pending = state.release_target = state.closing = None
-        state.closed, state.keep_switcher, state.mode = False, False, "room"
-        state.status_worker = None
+        state.closed, state.mode = False, "room"
         state.status_text = SimpleNamespace(set=lambda value: None)
         state.emit = lambda *args, **kwargs: None
-        state.cancel_intent = state.poll_status = state.update_light_buttons = (
+        state.cancel_intent = state.update_light_buttons = (
             lambda: None
         )
         state.start_worker()
@@ -453,8 +396,7 @@ def test_slow_adapter_initialization_sends_fresh_request_once_and_honors_exit(
 
 
 def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch):
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
+    state = bare_panel()
     state.closed, state.closing, state.worker_ready = False, None, True
     state.worker = SimpleNamespace(stdin=BytesIO(), stdout=object(), poll=lambda: None)
     state.last_heartbeat = panel.monotonic()
@@ -466,7 +408,7 @@ def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch
     }
     state.recovery.begin_write("one")  # as request() does before sending
     state.release_target = state.queued_intent = state.intent_timer = None
-    state.poll_journal = state.poll_status = state.poll_weather = (
+    state.poll_journal = state.poll_weather = (
         state.update_light_buttons
     ) = lambda: None
     state.emit = lambda *args, **kwargs: None
@@ -575,10 +517,8 @@ def test_weather_details_are_optional_convert_units_and_reject_invalid_forecasts
 
 
 def test_idle_guards_and_wake_do_not_dispatch_a_touch(monkeypatch):
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
-    state.idle_timeout, state.mode, state.light_state = 300, "room", "ready"
-    state.press_active = False
+    state = bare_panel()
+    state.settings["idle_timeout"], state.mode, state.light_state = 300, "room", "ready"
     for name in (
         "pending",
         "queued_intent",
@@ -608,9 +548,9 @@ def test_idle_guards_and_wake_do_not_dispatch_a_touch(monkeypatch):
     for light_state in ("connecting", "applying", "failed"):
         state.light_state = light_state
         assert not state.idle_eligible()
-    state.light_state, state.idle_timeout = "ready", 0
+    state.light_state, state.settings["idle_timeout"] = "ready", 0
     assert not state.idle_eligible()
-    state.idle_timeout, state.last_touch = 300, 0
+    state.settings["idle_timeout"], state.last_touch = 300, 0
     state.idle_active = False
     shown, restored, deferred = [], [], []
     def show(mode):
@@ -647,7 +587,7 @@ def test_idle_guards_and_wake_do_not_dispatch_a_touch(monkeypatch):
 
 def capture_lighting_feedback(state):
     values = {}
-    state.args = SimpleNamespace(live_lights=False)
+    vars(state.args).update(live_lights=False)
     state.light_message, state.confirmed_at = "Settings confirmed.", 0
     for name in ("feedback_message", "feedback_detail"):
         setattr(state, name, SimpleNamespace(
@@ -663,8 +603,7 @@ def capture_lighting_feedback(state):
     ("Session ended", "Session ended"),
 ])
 def test_untimed_feedback_does_not_claim_confirmed_lighting(recent, expected):
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
+    state = bare_panel()
     state.confirmed_light, state.confirmed_power = recent, "on"
     feedback = capture_lighting_feedback(state)
     state.confirmed_at = None
@@ -685,8 +624,7 @@ def test_untimed_feedback_does_not_claim_confirmed_lighting(recent, expected):
 def test_navigation_cancels_only_unsent_selection_wording(
     monkeypatch, queued, pending, light_state, blocked, message, expected
 ):
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
+    state = bare_panel()
     monkeypatch.setattr(panel, "monotonic", lambda: 60)
     state.confirmed_light, state.confirmed_power = "Fid scene", "on"
     feedback = capture_lighting_feedback(state)
@@ -712,8 +650,7 @@ def test_navigation_cancels_only_unsent_selection_wording(
 
 
 def test_compact_feedback_keeps_progress_and_warning_beside_dated_readback(monkeypatch):
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
+    state = bare_panel()
     monkeypatch.setattr(panel, "monotonic", lambda: 60)
     state.light_state, state.confirmed_power, state.confirmed_light = "ready", "on", "Fid scene"
     state.ink, state.warning = "ink", "warning"
@@ -763,8 +700,7 @@ def test_home_power_highlight_uses_confirmed_readback_and_clears_during_changes(
         {"state": "completed", "intensity": 0},
     ):
         assert panel.confirmed_power(reply) is None
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
+    state = bare_panel()
     monkeypatch.setattr(panel, "monotonic", lambda: 60)
     state.light_state, state.confirmed_power = "ready", "off"
     state.confirmed_light = "Off scene"
@@ -779,7 +715,7 @@ def test_home_power_highlight_uses_confirmed_readback_and_clears_during_changes(
     state.accent, state.selected_ink = "confirmed", "page"
     state.mode, state.worker_ready = "room", True
     state.worker = SimpleNamespace(poll=lambda: None, stdin=BytesIO())
-    state.recovery = SimpleNamespace(state={"status": "normal"}, error=None, pending=False)
+    state.recovery = SimpleNamespace(restart_pending=False, state={"status": "normal"}, error=None, pending=False)
     state.recovery_snapshot = lambda **kwargs: {
         "status": state.recovery.state["status"], "title": "Lighting unavailable",
     }
@@ -836,8 +772,7 @@ def test_home_power_highlight_uses_confirmed_readback_and_clears_during_changes(
 
 
 def test_scene_confirmation_uses_exact_words(monkeypatch):
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
+    state = bare_panel()
     monkeypatch.setattr(panel, "monotonic", lambda: 60)
     state.light_state = "ready"
     state.pending = state.queued_intent = state.release_target = state.closing = None
@@ -868,8 +803,7 @@ def test_scene_confirmation_uses_exact_words(monkeypatch):
 
 
 def test_advanced_navigation_and_blank_return_preserve_tool_but_idle_opens_home():
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
+    state = bare_panel()
     state.last_advanced_page, state.release_target, state.closing = "scenes", None, None
     shown = []
     state.show = lambda mode, **kw: shown.append((mode, kw))
@@ -891,11 +825,9 @@ def test_advanced_navigation_and_blank_return_preserve_tool_but_idle_opens_home(
 
 
 def journal_panel(journal, path):
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
+    state = bare_panel()
     state.journal, state.args = journal, SimpleNamespace(journal=path)
     state.sequence, state.started = 0, panel.monotonic()
-    state.control_sequence = 0
     state.mode, state.run_id, state.boot_id = "room", "panel-run", None
     state.status_text = SimpleNamespace(
         value="", set=lambda value: setattr(state.status_text, "value", value)
@@ -1007,7 +939,8 @@ def test_journal_failures_never_acknowledge_unsaved_power_requests(
         state.closed, state.worker, state.closing = False, None, "test"
         destroyed = []
         state.root = SimpleNamespace(
-            destroy=lambda: destroyed.append(state.power_checkpoint_saved)
+            destroy=lambda: destroyed.append(state.power_checkpoint_saved),
+            tk=SimpleNamespace(call=lambda *args: ())
         )
         state.finish_close()  # Final results must be processed before Tk disappears.
         stderr = capsys.readouterr().err
@@ -1024,9 +957,7 @@ def test_journal_failures_never_acknowledge_unsaved_power_requests(
 
 def test_panel_loops_keep_running_after_one_unexpected_error(capsys):
     scheduled = []
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
-    state.closed = False
+    state = bare_panel()
     state.root = SimpleNamespace(after=lambda delay, callback: scheduled.append(callback))
     calls = []
 

@@ -1,73 +1,12 @@
 """Exercise real Tk navigation with every external process and device call blocked."""
 
-import argparse
-from io import BytesIO, StringIO
+from io import StringIO
 import json
-from pathlib import Path
-import sys
 from types import SimpleNamespace
 
 import pytest
+from helpers import panel, REAL_POLL_WORKER, REAL_START_WEATHER, shared_worker
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
-import scr_touch_panel as panel
-
-REAL_POLL_WORKER = panel.Panel.poll_worker
-REAL_START_WEATHER = panel.Panel.start_weather
-
-
-@pytest.fixture
-def view(monkeypatch):
-    original = panel.tk.Tk
-
-    def invisible_root():
-        try:
-            root = original()
-        except panel.tk.TclError:
-            pytest.skip("Tk display unavailable; run with a display or xvfb-run")
-        root.withdraw()
-        root.attributes("-alpha", 0)
-        root.tk.call("tk", "scaling", 96 / 72)
-        return root
-
-    def blocked(*args, **kwargs):
-        raise AssertionError("Navigation must never launch a device or subprocess")
-
-    monkeypatch.setattr(panel.tk, "Tk", invisible_root)
-    monkeypatch.setattr(panel.subprocess, "Popen", blocked)
-    monkeypatch.setattr(panel.Panel, "start_weather", lambda self: None)
-    monkeypatch.setattr(panel.Panel, "refresh_resources", lambda self: None)
-    monkeypatch.setattr(panel.Panel, "poll_worker", lambda self: None)
-    monkeypatch.setattr(sys, "stdout", StringIO())
-    args = argparse.Namespace(
-        preferences=None,
-        journal=None,
-        keep_switcher=True,
-        start_mode="room",
-        theme="light",
-        light_at=420,
-        dark_at=1140,
-        windowed=True,
-        logo=None,
-        live_lights=False,
-        tips="on",
-        clock_format="24",
-        weather_latitude=None,
-        weather_longitude=None,
-        temperature_unit="f",
-        idle_timeout=300,
-    )
-    instance = panel.Panel(args)
-    # Legacy's strip is a separate window, also kept invisible during these checks.
-    instance.dock.attributes("-alpha", 0)
-    instance.root.update()
-    errors = []
-    instance.root.report_callback_exception = lambda kind, value, tb: errors.append(value)
-    yield instance
-    instance.journal.close()
-    instance.root.destroy()
-    assert instance.journal.done.wait(2)
-    assert not errors
 
 
 def test_blind_permissions_appear_when_helper_connects_on_open_settings(view):
@@ -86,7 +25,7 @@ def test_blind_permissions_appear_when_helper_connects_on_open_settings(view):
     view.worker = SimpleNamespace(poll=lambda: None)
     view.adapter_metadata({"blinds_connected": True, "capabilities": {"gradient": True}})
     view.root.update()
-    assert len(choices()) == 1 and not view.blinds_enabled
+    assert len(choices()) == 1 and view.settings["blinds_enabled"]
     view.adapter_metadata({"blinds_connected": False})
     view.root.update()
     assert not choices()
@@ -108,7 +47,7 @@ def test_weather_refresh_runs_off_home_at_the_existing_interval(view, monkeypatc
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_home_and_tools_survive_legacy_idle_and_blank_display(view, theme):
-    view.choose_theme(theme)
+    view.choose("theme", theme)
     view.root.update()
     home = view.body
     header = view.banner
@@ -227,26 +166,10 @@ def test_unchanged_controls_and_recovery_do_not_schedule_geometry_work(view, mon
 
 
 
-def shared_worker(view):
-    """An already acquired owner; navigation cannot start or dispatch any process."""
-    worker = SimpleNamespace(pid=7301, stdin=BytesIO(), stdout=SimpleNamespace(fileno=lambda: 99), poll=lambda: None)
-    view.worker = worker
-    view.worker_ready = True
-    view.worker_started = view.last_heartbeat = panel.monotonic()
-    view.args.live_lights = True
-    view.light_state = "ready"
-    view.light_capabilities = {"gradient": True, "programmes": True}
-    view.confirmed_power, view.confirmed_scene = "on", "Fid"
-    view.confirmed_light, view.confirmed_at = "Fid scene", panel.monotonic()
-    view.light_changes_requested = True
-    view.request_seq = 23
-    return worker
-
-
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_home_highlight_tracks_trusted_confirmation_across_cached_navigation(view, theme):
     worker = shared_worker(view)
-    view.choose_theme(theme)
+    view.choose("theme", theme)
     view.open_home()
     view.root.update()
     home = view.body
@@ -331,7 +254,7 @@ def test_warm_white_preset_only_applies_explicitly_and_keeps_lighting_guards(vie
     ("light", "white"), ("dark", "scenes"), ("light", "programmes"), ("dark", "channels"),
 ])
 def test_retained_lighting_tabs_keep_uncertain_recovery_and_controls_inside_the_view(view, theme, tab):
-    view.choose_theme(theme)
+    view.choose("theme", theme)
     worker = shared_worker(view)
     view.open_advanced("lighting")
     view.choose_lighting_tab(tab)

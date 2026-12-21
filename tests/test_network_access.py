@@ -8,8 +8,6 @@ import sys
 
 import pytest
 
-from test_panel_navigation import view
-from test_panel_control import remote_owner
 import panel_views
 import room_controls
 from panel_remote import snapshot

@@ -10,8 +10,8 @@ export const NAV = [
   ['settings', 'tools', 'Settings'],
 ];
 const LIGHT_TABS = [['white', 'White light'], ['scenes', 'Scenes'], ['programmes', 'Programmes'], ['channels', 'Channels']];
-const SETTINGS = [['screen', 'screen', 'Screen'], ['appearance', 'appearance', 'Appearance'], ['weather', 'clock', 'Date & weather'], ['system', 'system', 'System'], ['about', 'about', 'About']];
-const IDLE = [[0, 'Off'], [60, '1 minute'], [300, '5 minutes'], [900, '15 minutes']];
+const SETTINGS = [['screen', 'screen', 'Screen'], ['appearance', 'appearance', 'Appearance'], ['clock', 'clock', 'Date & weather'], ['system', 'system', 'System'], ['about', 'about', 'About']];
+
 
 const S = () => store.state || {};
 const L = () => S().lights || {};
@@ -97,7 +97,7 @@ function daylight(w) {
 function weatherCard() {
   const w = S().weather;
   if (!w) return '<section class="card weather"><p class="muted">Weather is unavailable right now.</p></section>';
-  const f = S().preferences?.temperature !== 'c';
+  const f = S().preferences?.temperature_unit !== 'c';
   const t = (key) => (w[key + (f ? '_f' : '_c')] == null ? '–' : Math.round(w[key + (f ? '_f' : '_c')]) + '°');
   return `<section class="card weather" aria-label="Outdoor weather">
     <div class="wx-head"><span class="muted small">Outdoors · Troy, NY</span><span class="muted small">Updated ${ago(S().weather_age_s)}</span></div>
@@ -110,17 +110,17 @@ function weatherCard() {
 function roomTimeOf(iso) {
   if (!iso) return '–';
   const [h, m] = iso.slice(11, 16).split(':').map(Number);
-  if (S().preferences?.clock === '24') return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  if (S().preferences?.clock_format === '24') return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
 function blindsBlock() {
   const s = S(), blinds = s.blinds || {}, prefs = s.preferences || {};
-  if (prefs.blinds_display === 'hidden') return '';
+  if (prefs.home_blinds === false) return '';
   let body;
   if (blinds.blocked) body = `<p class="muted">${esc(blinds.detail)}</p><button class="btn quiet" data-sheet="status">Room connection</button>`;
   else if (!blinds.connected) body = '<p class="muted">Blind controls are not connected right now.</p>';
-  else if (!blinds.enabled) body = '<p class="muted">Blinds are locked so they are not moved by accident.</p><a class="link" href="#settings/screen">Unlock in Settings ›</a>';
+  else if (!blinds.enabled) body = '<p class="muted">Blinds are locked so they are not moved by accident.</p><a class="link" href="#settings/screen">Allow in Settings ›</a>';
   else {
     const ok = blinds.available && store.reachable && !busy();
     body = `<div class="blinds">${(content().blind_actions || [['lift', 'Lift blinds'], ['open', 'Open slats'], ['close', 'Close & lower']])
@@ -132,7 +132,7 @@ function blindsBlock() {
 
 export function home(device) {
   const ok = canLight(), s = S();
-  const time = device === 'phone' ? '' : `<div class="time">${roomTime(s, { hour: 'numeric', minute: '2-digit', hour12: s.preferences?.clock !== '24' })}</div>
+  const time = device === 'phone' ? '' : `<div class="time">${roomTime(s, { hour: 'numeric', minute: '2-digit', hour12: s.preferences?.clock_format !== '24' })}</div>
       <div class="date">${roomTime(s, { weekday: 'long', month: 'long', day: 'numeric' })}</div>`;
   const statusRow = device === 'desktop' ? `<div class="status-row">
       <button data-sheet="status"><span class="muted small">Lighting</span><b>${esc(status().label)}</b><span class="muted small">Confirmed ${ago(L().confirmed_age_s)}</span></button>
@@ -224,7 +224,7 @@ export function lights(tab) {
 // ---------- Guide ----------
 const topics = () => content().guide || [];
 const STEP_ROUTES = { home: ['#home', 'Go to Home'], lights: ['#lights/white', 'Go to Lights'], system: ['#settings/system', 'Open System'], screen: ['#settings/screen', 'Open Screen'], about: ['#settings/about', 'Open About'], check: ['#settings/system', 'Open System'], 'restart-lights': ['#settings/system', 'Open System'], 'restart-services': ['#settings/system', 'Open System'], 'power-cycle-lights': ['#settings/system', 'Open System'] };
-const PAGE_ROUTES = { lighting: '#lights/white', home: '#home', screen: '#settings/screen', system: '#settings/system', clock: '#settings/weather', about: '#settings/about' };
+const PAGE_ROUTES = { lighting: '#lights/white', home: '#home', screen: '#settings/screen', system: '#settings/system', clock: '#settings/clock', about: '#settings/about' };
 // The room tour's picture: the same light schematic as the panel, as SVG.
 // Long side left to right, depth up and to the right; sensor stops shade a plane at
 // seated head height by how many sensors see it (1, 2, 3+).
@@ -318,24 +318,24 @@ export function guide(index, device, page = 'guide') {
 }
 
 // ---------- Settings ----------
-function idleLabel(value) {
-  const label = (IDLE.find(([v]) => v === value) || [0, 'Off'])[1];
-  return label === 'Off' ? 'Off' : 'After ' + label;
-}
-function pref(key, label, value, hint) {
-  return `<button class="pref" data-pick="${key}"><span class="t">${label}${hint ? `<small>${hint}</small>` : ''}</span><span class="v">${esc(value)}</span>${icon('chevron-right', 'chev')}</button>`;
+// Settings come from the panel's own table (app/preferences.py): same titles, choices and notes.
+const setting = (key) => (content().settings || []).find((item) => item.key === key);
+const chosen = (item) => (item.choices.find(([, value]) => value === S().preferences?.[item.key]) || ['–'])[0];
+function prefs(page) {
+  const shown = { auto_theme: S().preferences?.theme === 'auto', blinds: S().blinds?.connected };
+  return (content().settings || []).filter((item) => item.page === page && (!item.needs || shown[item.needs])).map((item) =>
+    `<button class="pref" data-pick="${item.key}"><span class="t">${esc(item.title)}${item.note ? `<small>${esc(item.note)}</small>` : ''}</span><span class="v">${esc(chosen(item))}</span>${icon('chevron-right', 'chev')}</button>`).join('');
 }
 export function settings(cat, device) {
-  const s = S(), p = s.preferences || {}, blinds = s.blinds || {};
+  const s = S();
   let d;
   if (cat === 'appearance') {
     d = `<h2>Appearance</h2><p class="muted small">The website follows your device's light or dark setting.</p>
-      ${pref('theme', 'Panel theme', { auto: 'Automatic', light: 'Light', dark: 'Dark' }[p.theme] || p.theme, 'Automatic switches between light by day and dark at night')}`;
-  } else if (cat === 'weather') {
+      ${prefs('appearance')}`;
+  } else if (cat === 'clock') {
     const w = s.weather || {};
     d = `<h2>Date & weather</h2>
-      ${pref('clock', 'Time format', p.clock === '24' ? '24-hour' : '12-hour')}
-      ${pref('temperature', 'Temperature', p.temperature === 'c' ? '°C' : '°F')}
+      ${prefs('clock')}
       <dl class="facts2"><dt>Room time</dt><dd>${roomTime(s, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</dd>
       <dt>Location</dt><dd>Troy, NY</dd><dt>Conditions</dt><dd>${esc(w.condition || '–')}</dd><dt>Forecast time</dt><dd>${esc((w.model_time || '–').replace('T', ' '))}</dd>
       <dt>Updated</dt><dd>${ago(s.weather_age_s)}</dd><dt>Source</dt><dd>Open-Meteo</dd></dl>`;
@@ -388,9 +388,7 @@ export function settings(cat, device) {
       <p class="muted small">LESA Smart Conference Room. Icons adapted from Lucide. Original contributors are in the project's Git history.</p>`;
   } else {
     d = `<h2>Screen</h2>
-      ${pref('idle', 'Screen saver', idleLabel(p.idle), 'Clock and weather after the panel is left alone')}
-      ${pref('blinds_display', 'Blind buttons on Home', p.blinds_display === 'hidden' ? 'Hidden' : 'Shown')}
-      ${blinds.connected ? pref('blinds_enabled', 'Blind movement', p.blinds_enabled ? 'Unlocked' : 'Locked', 'Locked keeps the blind buttons from moving anything') : '<p class="muted small">Blind movement can be unlocked once the blind controls are connected.</p>'}`;
+      ${prefs('screen')}`;
   }
   // Phone: the list is its own page, so nothing in it is current.
   const open = device === 'phone' ? null : (cat || 'screen').startsWith('help/') ? 'system' : (cat || 'screen');
@@ -420,18 +418,9 @@ export function sheet(name, powerAcknowledged = false) {
       <p><label><input type="checkbox" data-power-acknowledgement ${powerAcknowledged ? 'checked' : ''}> I have stopped any recording or experiment</label></p>
       <button class="btn" ${disabled(powerAcknowledged && s.power?.available && s.power?.actions?.reboot && store.reachable && !busy())} data-cmd="power" data-operation="reboot" data-label="Restart panel">Restart panel</button>`;
   }
-  const p = s.preferences || {};
-  const choices = {
-    idle: ['Screen saver', IDLE, p.idle],
-    theme: ['Panel theme', [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], p.theme],
-    clock: ['Time format', [['12', '12-hour'], ['24', '24-hour']], p.clock],
-    temperature: ['Temperature', [['f', '°F'], ['c', '°C']], p.temperature],
-    blinds_display: ['Blind buttons on Home', [['disabled', 'Shown'], ['hidden', 'Hidden']], p.blinds_display],
-    blinds_enabled: ['Blind movement', [[false, 'Locked'], [true, 'Unlocked']], p.blinds_enabled],
-  }[name];
-  if (!choices) return '';
-  const [title, options, current] = choices;
-  return `<h2>${title}</h2><div class="list">${options.map(([value, label]) => `<button data-pref="${name}" data-value='${JSON.stringify(value)}' data-label="${esc(title)}: ${esc(label)}">
-      <span class="t">${esc(label)}</span>${value === current ? '<b>Current</b>' : ''}</button>`).join('')}</div>
+  const item = setting(name);
+  if (!item) return '';
+  return `<h2>${esc(item.title)}</h2><div class="list">${item.choices.map(([label, value]) => `<button data-pref="${name}" data-value='${JSON.stringify(value)}' data-label="${esc(item.title)}: ${esc(label)}">
+      <span class="t">${esc(label)}</span>${value === s.preferences?.[name] ? '<b>Current</b>' : ''}</button>`).join('')}</div>
     <p class="muted small">Saved on the touch panel. Changing it never moves equipment.</p>`;
 }

@@ -2,24 +2,17 @@
 
 import collections
 import time
+import preferences
 from panel_version import VERSION, BUILD_COMMIT
 from room_controls import BLIND_ACTIONS, PRESETS, ROOM_NETWORK_NAME
 
 
 def snapshot(panel):
-    busy = bool(
-        panel.pending
-        or panel.queued_intent
-        or panel.release_target
-        or panel.closing
-        or getattr(panel, "legacy_stopping_at", None) is not None
-        or panel.press_active
-        or getattr(panel, "power_busy", lambda: False)()
-    )
+    busy = bool(panel.light_busy() or panel.press_active)
     lighting = bool(
         panel.args.live_lights
         and panel.light_state == "ready"
-        and not getattr(panel, "ownership_blocked", lambda: False)()
+        and not panel.ownership_blocked()
         and not busy
         and panel.mode != "original"
     )
@@ -28,33 +21,32 @@ def snapshot(panel):
         "app_version": VERSION,
         "build_commit": BUILD_COMMIT,
         "network_name": ROOM_NETWORK_NAME,
-        "power": getattr(panel, "power_snapshot", lambda: None)(),
+        "power": panel.power_snapshot(),
         "session": panel.run_id,
         "timezone": panel.args.timezone,
         "revision": "%s:%s:%s" % (panel.run_id, panel.control_sequence, panel.view_generation),
         "mode": panel.mode,
         "busy": busy,
         "can_control": lighting,
-        "lighting_recovery": getattr(panel, "recovery_snapshot", lambda: {})(),
+        "lighting_recovery": panel.recovery_snapshot(),
         # The room tour's live picture: the same colours and status line the panel draws.
-        "twin": {"lights": getattr(panel, "twin_colours", lambda: [])(),
-                 "live": getattr(panel, "twin_live", lambda: "")()},
-        "can_programme": getattr(panel, "programme_available", lambda: False)(),
+        "twin": {"lights": panel.twin_colours(),
+                 "live": panel.twin_live()},
+        "can_programme": panel.programme_available(),
         "lights": {
-            "capabilities": getattr(panel, "light_capabilities", {}),
-            "undo": bool(getattr(panel, "undo_available", lambda: False)()),
-            "programme": getattr(panel, "programme", None),
-            "programme_confirmed": False,
+            "capabilities": panel.light_capabilities,
+            "undo": panel.undo_available(),
+            "programme": panel.programme,
             "state": panel.light_state,
             "power": panel.confirmed_power if lighting else None,
             "confirmed_power": panel.confirmed_power,
-            "fixture_words": getattr(panel, "confirmed_fixture_words", None),
+            "fixture_words": panel.confirmed_fixture_words,
             "scene": panel.confirmed_scene if lighting else None,
             "cct": panel.cct.get(),
             "intensity": panel.intensity.get(),
             "channels": [v.get() for v in panel.channel_values],
             "message": panel.light_message.replace(" input / level ", " · level "),
-            "problem": getattr(panel, "light_problem", ""),
+            "problem": panel.light_problem,
             "recent": panel.confirmed_light.replace(" input / level ", " · level "),
             "confirmed_age_s": (
                 None
@@ -62,38 +54,7 @@ def snapshot(panel):
                 else max(0, time.monotonic() - panel.confirmed_at)
             ),
         },
-        "preferences": {
-            "theme": panel.theme_choice,
-            "resolved_theme": panel.theme,
-            "clock": "24" if panel.clock_24 else "12",
-            "temperature": panel.temperature_unit,
-            "idle": panel.idle_timeout,
-            "tips": panel.help_on,
-            "blinds_display": panel.blinds_display,
-            "blinds_enabled": panel.blinds_enabled,
-            "light_at": panel.args.light_at,
-            "dark_at": panel.args.dark_at,
-        },
-        "palette": {
-            key: getattr(panel, key)
-            for key in (
-                "bg",
-                "surface",
-                "ink",
-                "muted",
-                "control",
-                "border",
-                "accent",
-                "selected_ink",
-                "icon_colour",
-                "accent_pressed",
-                "pressed",
-                "good",
-                "warning",
-                "weather_warm",
-                "weather_cool",
-            )
-        },
+        "preferences": dict(panel.settings, resolved_theme=panel.theme),
         "weather": (dict(panel.weather_reading, daily_current=not panel.weather_is_earlier())
                     if panel.weather_reading else None),
         "weather_age_s": (
@@ -102,9 +63,7 @@ def snapshot(panel):
             else max(0, time.monotonic() - panel.weather_good)
         ),
         "health": panel.health_cache,
-        "room_status": panel.room_status,
-        "room_diagnostics": getattr(panel, "room_diagnostics", lambda: {})(),
-        "blinds_enabled": panel.blinds_enabled,
+        "room_diagnostics": panel.room_diagnostics(),
         "blinds": panel.blind_state(),
     }
 
@@ -161,19 +120,10 @@ def _power(panel, a, state):
     panel.request_power(a["operation"], confirmed=a["confirmed"])
 
 
-def _show(view):
-    return lambda panel, a, state: panel.show(view)
-
-
-def _choose(method):
-    return lambda panel, a, state: getattr(panel, method)(a["value"])
-
-
 # Every website command, once: its arguments, their allowed values, what it needs, and
 # the same panel method the touch button calls. panel_control checks requests against
 # this table and execute() runs them, so the two front ends cannot drift apart.
-# needs: "any" (even while busy), "idle" (panel not busy), "legacy" (also Legacy's
-# entry checks), "lights" (not busy and lighting under the panel's control).
+# needs: "any" (even while busy), "idle" (panel not busy), "lights" (not busy and lighting under the panel's control).
 Command = collections.namedtuple("Command", "args valid needs run")
 COMMANDS = {
     "refresh_status": Command((), None, "any", None),  # handled first: it may run while busy
@@ -190,24 +140,11 @@ COMMANDS = {
     "programme": Command(("name",), _one_of("name", ("Sun", "Circ", "Stop")), "idle", _programme),
     "blind": Command(("name",), _one_of("name", tuple(name for name, label in BLIND_ACTIONS)), "idle", _blind),
     "home": Command((), None, "idle", lambda p, a, s: p.open_home()),
-    "legacy": Command((), None, "legacy", _show("original")),
-    "original_fallback": Command((), None, "legacy", _show("original")),
-    "blank": Command((), None, "idle", _show("black")),
-    "clock_view": Command((), None, "idle", _show("visitor")),
     "power": Command(("operation", "confirmed", "acknowledged"),
                      lambda a: a["operation"] in ("reboot", "shutdown") and a["confirmed"] is True
                      and a["acknowledged"] is True, "idle", _power),
-    "schedule": Command(("which", "delta"), lambda a: a["which"] in ("light_at", "dark_at")
-                        and type(a["delta"]) is int and a["delta"] in (-60, 60),  # the panel's one-hour step
-                        "idle", lambda p, a, s: p.adjust_schedule(a["which"], a["delta"])),
-    "theme": Command(("value",), _one_of("value", ("light", "dark", "auto")), "idle", _choose("choose_theme")),
-    "clock": Command(("value",), _one_of("value", ("12", "24")), "idle", _choose("choose_clock")),
-    "temperature": Command(("value",), _one_of("value", ("c", "f")), "idle", _choose("choose_temperature")),
-    "idle": Command(("value",), _one_of("value", (0, 60, 300, 900)), "idle", _choose("choose_idle")),
-    "blinds_display": Command(("value",), _one_of("value", ("hidden", "disabled")), "idle",
-                              _choose("choose_blinds_display")),
-    "blinds_enabled": Command(("value",), _one_of("value", (True, False)), "idle", _choose("choose_blinds_enabled")),
-    "tips": Command(("value",), _one_of("value", (True, False)), "idle", _choose("choose_tips")),
+    "setting": Command(("key", "value"), lambda a: preferences.valid(a["key"], a["value"]), "idle",
+                       lambda p, a, s: p.choose(a["key"], a["value"])),
 }
 
 
@@ -217,14 +154,10 @@ def execute(panel, request):
     state = snapshot(panel)
     if action == "refresh_status":
         if not panel.refresh_status():
-            raise RuntimeError("Room service checks are unavailable or already running.")
+            raise RuntimeError("Room health is unavailable or already being checked.")
         panel.activity()
         return {"ok": True, "code": 202,
-                "detail": "Checking advertised room services. No sensor data is queried."}
-    if entry.needs == "legacy":
-        blocker = panel.legacy_entry_blocker()
-        if blocker:
-            raise RuntimeError(blocker)
+                "detail": "Checking room health."}
     if state["busy"]:
         raise RuntimeError(
             "The panel is busy. Wait for the current touch or command to finish."

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from test_panel_control import remote_owner, envelope
+from test_panel_control import envelope
 from panel_control import Bridge
 from panel_remote import execute, snapshot
 from scr_touch_panel import Panel

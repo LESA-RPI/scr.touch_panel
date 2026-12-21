@@ -215,8 +215,6 @@ def test_invalid_programme_and_blind_actions_have_no_side_effects():
 
 
 def test_status_requests_are_bounded_allowlisted_and_validate_acceptance(monkeypatch):
-    import urllib.request
-
     requests = []
     closed = []
 
@@ -226,7 +224,7 @@ def test_status_requests_are_bounded_allowlisted_and_validate_acceptance(monkeyp
         return SimpleNamespace(getcode=lambda: 202, read=lambda size: json.dumps({"name": name}).encode(),
                                close=lambda: closed.append(True))
 
-    monkeypatch.setattr(urllib.request, "urlopen", accepted)
+    monkeypatch.setattr(adapter, "urlopen", accepted)
     client = adapter.StatusProgrammes("http://status.invalid:5000/")
     client.stop()
     client.start("Sun")
@@ -238,7 +236,6 @@ def test_status_requests_are_bounded_allowlisted_and_validate_acceptance(monkeyp
 
 
 def test_programme_stop_rechecks_lease_before_each_http_request(monkeypatch):
-    import urllib.request
     requests = []
     def accepted(request, timeout):
         name = json.loads(request.data)["name"]
@@ -247,7 +244,7 @@ def test_programme_stop_rechecks_lease_before_each_http_request(monkeypatch):
     def lease():
         if requests:
             raise ValueError("lease ended")
-    monkeypatch.setattr(urllib.request, "urlopen", accepted)
+    monkeypatch.setattr(adapter, "urlopen", accepted)
     with pytest.raises(ValueError, match="lease ended"):
         adapter.StatusProgrammes("http://status.invalid", can_write=lease).stop()
     assert requests == ["sun"]

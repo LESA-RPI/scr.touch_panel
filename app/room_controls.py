@@ -29,7 +29,6 @@ PROGRAMMES = (
      "detail": "Colour and light-level curve across the whole room."},
 )
 UNAVAILABLE_LIGHTING = "Lighting programmes are unavailable while the room connection is not configured."
-BLINDS_UNAVAILABLE = "Not available yet: the blind adapter is not connected."
 BLIND_ACTIONS = (
     ("lift", "Lift blinds"),
     ("open", "Open slats"),
@@ -67,7 +66,7 @@ def blind_readiness(enabled, connected, busy=False):
         "connected": True,
         "available": True,
         "detail": "Ready",
-        "reason": "Controls unlocked",
+        "reason": "Ready",
     }
 
 # Room website shown as a QR code on the panel's About page. After changing it,

@@ -3,14 +3,8 @@
 import pytest
 from types import SimpleNamespace
 
-from test_panel_navigation import panel, view
 from panel_guides import DEMO
-
-
-def widgets(parent):
-    yield parent
-    for child in parent.winfo_children():
-        yield from widgets(child)
+from helpers import panel, widgets
 
 
 def visible_buttons(view):
@@ -20,7 +14,7 @@ def visible_buttons(view):
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_guide_and_home_recovery_keep_full_touch_targets(view, theme):
-    view.choose_theme(theme)
+    view.choose("theme", theme)
     view.choose_guide(-1)
     view.root.update()
     for button in visible_buttons(view):
@@ -38,7 +32,7 @@ def test_guide_and_home_recovery_keep_full_touch_targets(view, theme):
     view.confirmed_light, view.confirmed_at = "Fid scene", panel.monotonic()
     view.open_home()
     for enabled in (False, True):
-        view.blinds_enabled = enabled
+        view.settings["blinds_enabled"] = enabled
         view.update_light_buttons()
         view.root.update()
         assert view.recovery_button.winfo_ismapped() and view.recovery_button.winfo_height() >= 44
@@ -49,7 +43,7 @@ def test_guide_and_home_recovery_keep_full_touch_targets(view, theme):
         (True, None, "Not connected"),
         (True, SimpleNamespace(connected=True), "Room controls busy"),
     ):
-        view.blinds_enabled = enabled
+        view.settings["blinds_enabled"] = enabled
         view.blinds_connected = view.worker_ready = controller is not None
         view.worker = SimpleNamespace(poll=lambda: None, stdin=SimpleNamespace(closed=False)) if controller else None
         view.update_light_buttons()

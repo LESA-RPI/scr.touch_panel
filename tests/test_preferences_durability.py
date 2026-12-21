@@ -1,40 +1,41 @@
 """Preference completion includes the filename and the newest queued selection."""
 
 import json
-from pathlib import Path
-import sys
 import threading
 import pytest
-from types import SimpleNamespace
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import preferences
+from helpers import finish
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        None,
-        "{",
-        "[]",
-        '{"blinds_enabled": 1}',
-        '{"blinds_enabled": true, "theme": "broken"}',
-        '{"theme": "dark"}',
-    ],
-)
-def test_missing_corrupt_and_old_preferences_default_to_locked(tmp_path, text):
+DEFAULTS = {key: item.default for key, item in preferences.SETTINGS.items()}
+
+
+@pytest.mark.parametrize("text", [
+    None, "{", "[]", "x" * 5000, "[" * 4000, '{"theme": "broken"}', '{"blinds_enabled": 1}',
+    '{"idle_timeout": true}', '{"idle_timeout": 61}', '{"light_at": 425}', '{"temperature_unit": "kelvin"}',
+])
+def test_a_missing_or_broken_file_starts_with_the_defaults(tmp_path, text):
     path = tmp_path / "appearance.json"
     if text is not None:
         path.write_text(text)
-    saved, warning = preferences.load(str(path))
-    assert saved.get("blinds_enabled", False) is False
-    if text == '{"theme": "dark"}':
-        assert saved == {"theme": "dark"} and warning is None
+    settings, warning = preferences.load(str(path))
+    assert settings == DEFAULTS and (warning is None) == (text is None)
 
 
-def finish(writer):
-    writer.close()
-    assert writer.done.wait(3)
+def test_saved_settings_come_back_and_unknown_keys_are_ignored(tmp_path):
+    path = tmp_path / "appearance.json"
+    path.write_text('{"theme": "dark", "blinds_enabled": false, "lights": "on"}')
+    assert preferences.load(str(path)) == (dict(DEFAULTS, theme="dark", blinds_enabled=False), None)
+
+
+def test_every_setting_is_valid_as_shipped_and_shown_where_it_belongs():
+    assert all(preferences.valid(key, value) for key, value in DEFAULTS.items())
+    assert DEFAULTS["blinds_enabled"] is True  # blind movement is allowed unless someone locks it
+    assert "blinds_enabled" in preferences.shown(DEFAULTS, "screen", True)
+    assert "blinds_enabled" not in preferences.shown(DEFAULTS, "screen", False)
+    assert "light_at" in preferences.shown(dict(DEFAULTS, theme="auto"), "appearance", True)
+    assert "light_at" not in preferences.shown(dict(DEFAULTS, theme="dark"), "appearance", True)
 
 
 def test_settled_waits_for_directory_sync_and_newest_pending_snapshot(

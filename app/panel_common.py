@@ -2,7 +2,6 @@
 
 from scr_touch_panel_lights import PRESETS
 from room_controls import BLIND_ACTIONS
-import argparse
 import os
 from scr_touch_panel_lights import setter_words
 import subprocess
@@ -40,6 +39,7 @@ PAGE_REFERENCES = (
     "light_buttons",
     "home_power_buttons",
     "blind_buttons",
+    "power_buttons",
     "blind_status_label",
     "system_blind_status_label",
     "light_feedback_card",
@@ -49,7 +49,6 @@ PAGE_REFERENCES = (
     "services_button",
     "power_cycle_button",
     "legacy_button",
-    "power_buttons",
     "home_blind_row",
     "weather_symbol",
     "weather_symbol_size",
@@ -66,22 +65,33 @@ PAGE_REFERENCES = (
 TIPS = {
     "Lights on": "Applies the everyday Fid scene to all lights. Warm white is under Lighting → White light.",
     "Lights off": "Sends zero drive to all light channels. The panel screen stays on.",
-    "Advanced controls": "Adjust eight colour-channel drives. Values are controller percentages, not measured light.",
-    "Room": "Everyday lighting. Changes send automatically after your touch settles.",
-    "Visitor": "Room introduction and a large clock. Opening this page does not change lighting.",
     "System": "Panel resources and advertised room services. Presence does not prove sensor health.",
     "Legacy": "Opens the original room app, keeping current lighting. Its Home button returns here.",
-    "Original fallback": "Opens the untouched original application after releasing the shared controller. Return with Home.",
     "Blank screen": "Shows black pixels. Hold still for 2 seconds to return; the backlight remains on.",
     "Settings": "Appearance, date/time and screen options. Appearance choices can be saved on this device.",
-    "About panel": "Panel credits and source repository. No room settings change.",
 }
 
 
 def set_changed(variable, value):
     """Avoid scheduling redraws for unchanged clock/status values."""
-    if not hasattr(variable, "get") or variable.get() != value:
+    if variable.get() != value:
         variable.set(value)
+
+
+def alive(widget):
+    return widget is not None and bool(widget.winfo_exists())
+
+
+def update(widget, **options):
+    """The one way a tick changes a widget: only if it is still there and really differs."""
+    if alive(widget):
+        changed = {key: value for key, value in options.items() if str(widget.cget(key)) != str(value)}
+        if changed:
+            widget.config(**changed)
+
+
+def enabled(yes):
+    return "normal" if yes else "disabled"
 
 
 def boot_identity():
@@ -137,16 +147,6 @@ def health():
     return result
 
 
-def clock_minutes(text):
-    try:
-        hours, minutes = map(int, text.split(":"))
-        if not 0 <= hours <= 23 or not 0 <= minutes <= 59:
-            raise ValueError()
-        return 60 * hours + minutes
-    except ValueError:
-        raise argparse.ArgumentTypeError("Use HH:MM in the panel local timezone")
-
-
 def scheduled_theme(now, light_at, dark_at):
     light = (
         light_at <= now < dark_at
@@ -163,8 +163,8 @@ HELPER_ACTIONS = {
     "cct": "completed", "channels": "completed", "gradient": "completed",
     "programme": "completed", "blind": "completed",
 }
-SETTINGS = ("cct", "channels", "gradient")  # one light setting: confirmed by readback, undoable
-LIGHT_WRITES = SETTINGS + ("programme",)  # change the lights
+UNDOABLE = ("cct", "channels", "gradient")  # one light setting: confirmed by readback, undoable
+LIGHT_WRITES = UNDOABLE + ("programme",)  # change the lights
 WRITES = LIGHT_WRITES + ("blind",)  # change the room: blocked by the restart interlock, saved first
 
 

@@ -5,7 +5,7 @@ from panel_guides import SUPPORT
 from command_reference import command_tokens
 from help_reference import reference
 from room_actions import RESTARTS
-from panel_common import GAP
+from panel_common import GAP, enabled, update
 import sys
 import tkinter as tk
 
@@ -87,8 +87,8 @@ class PanelGuidance:
                     ("Previous step", lambda: self.change_support_step(-1), False),
                     ("Next step", lambda: self.change_support_step(1), False),
                 ])
-                nav[1].config(state="normal" if self.support_step else "disabled")
-                nav[2].config(state="normal" if self.support_step < len(steps) - 1 else "disabled")
+                nav[1].config(state=enabled(self.support_step))
+                nav[2].config(state=enabled(self.support_step < len(steps) - 1))
         if commands and (not show_commands or len(steps) == 1):
             self.row_buttons(content, [("Back to guidance" if show_commands else "View command steps",
                                         self.toggle_support_commands, False)], height=60)
@@ -128,15 +128,10 @@ class PanelGuidance:
         observed = ("Not checked yet" if age is None else "%d s ago" % max(0, int(age)) if age < 60
                     else "%d min ago" % int(age // 60) if age < 3600 else "%d h ago" % int(age // 3600))
         for label, text in ((self.diagnostics_message, detail), (self.diagnostics_age, observed)):
-            if label.cget("text") != text:
-                label.config(text=text)
-        colour = self.warning if data["state"] == "unavailable" else self.ink
-        if self.diagnostics_message.cget("fg") != colour:
-            self.diagnostics_message.config(fg=colour)
-        check = self.diagnostics_check
-        state, text = ("normal" if data["can_check"] else "disabled"), ("Checking…" if data["checking"] else "Check now")
-        if check.cget("state") != state or check.cget("text") != text:
-            check.config(state=state, text=text)
+            update(label, text=text)
+        update(self.diagnostics_message, fg=self.warning if data["state"] == "unavailable" else self.ink)
+        update(self.diagnostics_check, state=enabled(data["can_check"]),
+               text="Checking…" if data["checking"] else "Check now")
         entries = tuple((item["name"], item["state"], item.get("text")) for item in data["services"])
         if entries == self.diagnostics_rows_key:
             return
@@ -271,8 +266,8 @@ class PanelGuidance:
         self.guide_footer_navigation = buttons[0].master
         self.guide_footer_navigation.pack_configure(pady=GAP)
         previous, following = buttons[-2:]
-        previous.config(state="normal" if position else "disabled")
-        following.config(state="normal" if position < len(indices) - 1 else "disabled")
+        previous.config(state=enabled(position))
+        following.config(state=enabled(position < len(indices) - 1))
         for button, kind in zip(buttons, ["chevron-left"] * (len(buttons) - 1) + ["chevron-right"]):
             colour = self.muted if button.cget("state") == "disabled" else self.ink
             button.config(image=self.icon(kind, colour, 24), compound="left")

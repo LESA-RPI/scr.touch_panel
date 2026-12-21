@@ -1,6 +1,5 @@
 """Panel-owned command documentation. Display and copy only; never execute."""
 
-from command_reference import command_tokens
 
 REFERENCES = {
     "Power": (
@@ -133,7 +132,6 @@ def reference(title):
                 "commands": code,
                 "why": why,
                 "expect": expect,
-                "command_tokens": command_tokens(code),
             }
             for label, code, why, expect in items
         ],

@@ -1,10 +1,8 @@
-#!/usr/bin/env python
 """Optional SCR light adapter. Author: Diyanko Bhowmik, with Codex assistance.
 
 Uses the existing ROS owner. Releasing control keeps the current light settings.
 """
 
-from __future__ import print_function
 import argparse
 import ast
 import errno
@@ -16,6 +14,10 @@ import signal
 import socket
 import sys
 import time
+from time import monotonic as clock
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
+from xmlrpc.client import ServerProxy
 
 PRESETS = {
     "Fid": (39, 6, 25, 56, 57, 100, 3, 6),
@@ -52,14 +54,10 @@ STATUS_OFFLINE = "The room service for Sun and Circ is offline."
 FLAPPING = "A light answered one read and not the next; check its power and network cable."
 
 
-class StatusProgrammes(object):
+class StatusProgrammes:
     """Use the existing Status owner; an HTTP acknowledgement is only acceptance."""
 
     def __init__(self, base_url, can_write=lambda: None, deadline=None):
-        try:
-            from urlparse import urlparse
-        except ImportError:
-            from urllib.parse import urlparse
         url = urlparse(base_url)
         if (url.scheme not in ("http", "https") or not url.hostname
                 or url.username or url.password or url.query or url.fragment):
@@ -70,10 +68,6 @@ class StatusProgrammes(object):
     def request(self, operation, name):
         if operation not in ("Run", "Kill") or name not in ("sun", "circ"):
             raise ValueError("Only original Sun/Circ programme requests are permitted")
-        try:
-            from urllib2 import Request, urlopen
-        except ImportError:
-            from urllib.request import Request, urlopen
         request = Request(
             self.base_url + "/Script_" + operation,
             json.dumps({"name": name}).encode("utf-8"),
@@ -126,13 +120,6 @@ def setter_words(percent):
     return tuple(int((float(v) / 100) * 65535) for v in percent)
 
 
-def clock():
-    if hasattr(time, "monotonic"):
-        return time.monotonic()
-    with open("/proc/uptime") as stream:
-        return float(stream.read().split()[0])
-
-
 def sync_directory(path):
     descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -141,7 +128,7 @@ def sync_directory(path):
         os.close(descriptor)
 
 
-class ReceiptJournal(object):
+class ReceiptJournal:
     """Bound each helper's recovery history to two private files."""
 
     def __init__(self, path):
@@ -186,7 +173,7 @@ def preset_name(snapshot):
     return None
 
 
-class Lights(object):
+class Lights:
     def __init__(self, call, can_write=lambda: None, programmes=None, sleep=time.sleep,
                  blinds_connected=False, gradient_connected=True):
         self.call, self.can_write = call, can_write
@@ -548,10 +535,6 @@ def service_names(master, caller):
     if fake_room(master):
         from fake_room import FakeRoom
         return FakeRoom.SERVICES
-    try:
-        from xmlrpclib import ServerProxy
-    except ImportError:
-        from xmlrpc.client import ServerProxy
     result = ServerProxy(master).getSystemState(caller)
     if result[0] != 1:
         raise ValueError("Room master did not return its service graph")
@@ -605,23 +588,11 @@ def main():
     parser.add_argument(
         "--expected-master", required=True, help="Approved deployment ROS_MASTER_URI"
     )
-    parser.add_argument(
-        "--status-only",
-        action="store_true",
-        help="Read advertised services only; no ROS node or fixture queries",
-    )
     parser.add_argument("--status-url", default=os.environ.get("SCR_STATUS_URL"),
                         help="Approved existing Status HTTP service for Sun/Circ")
     args = parser.parse_args()
-    if (
-        not args.status_only
-        and os.environ.get("ROS_MASTER_URI") != args.expected_master
-    ):
+    if os.environ.get("ROS_MASTER_URI") != args.expected_master:
         parser.error("ROS_MASTER_URI does not match the approved master")
-    try:
-        from urlparse import urlparse
-    except ImportError:
-        from urllib.parse import urlparse
     master = urlparse(args.expected_master)
     if (
         master.scheme != "http"
@@ -629,26 +600,6 @@ def main():
         or master.hostname in ("localhost", "127.0.0.1", "::1")
     ):
         parser.error("A configured remote room master is required")
-    if args.status_only:
-        socket.setdefaulttimeout(3)
-        names = service_names(args.expected_master, "scr_panel_status")
-        required = [
-            ("Lighting", {"/get_lights", "/get_sources", "/cct_all"}),
-            ("Blinds", {"/get_blinds", "/lift_all", "/tilt_all"}),
-            ("Environment", {"/get_temp", "/get_rh"}),
-            ("TOF", {"/get_distances", "/get_distances_all"}),
-        ]
-        print(
-            json.dumps(
-                {
-                    "version": 1,
-                    "services": [
-                        (name, services <= names) for name, services in required
-                    ],
-                }
-            )
-        )
-        return 0
     if not args.receipt or not args.parent_pid:
         parser.error("Connected control requires --receipt and --parent-pid")
     fake = fake_room(args.expected_master)
@@ -776,7 +727,7 @@ def main():
                     result = lights.apply_gradient()
                 elif action == "programme":
                     result = lights.run_programme(item.get("arguments", {}).get("name"))
-                elif action in ("blind", "blinds"):
+                elif action == "blind":
                     result = lights.move_blinds(item.get("arguments", {}).get("name"))
                 else:
                     result = lights.apply(action, item.get("arguments", {}))

@@ -2,21 +2,8 @@
 
 import pytest
 
-from test_panel_navigation import panel, shared_worker, view
 from panel_guides import DEMO
-
-
-def widgets(parent):
-    yield parent
-    for child in parent.winfo_children():
-        yield from widgets(child)
-
-
-def button_named(view, text):
-    button, = [widget for widget in widgets(view.root)
-               if isinstance(widget, panel.tk.Button) and widget.winfo_ismapped()
-               and widget.cget("text") == text]
-    return button
+from helpers import button, panel, shared_worker
 
 
 def touch(view, button):
@@ -49,7 +36,7 @@ def test_rebuilt_buttons_finish_the_real_touch_release(view, destination):
                 "rail-home": "Home", "rail-settings": "Settings",
                 "rail-guide": "Help"}[destination]
     view.root.update()
-    touch(view, button_named(view, text))
+    touch(view, button(view, text))
     assert view.body.winfo_ismapped()
 
 
@@ -57,10 +44,10 @@ def test_screensaver_remains_wakeable_when_a_handoff_blocks_home(view):
     view.show("visitor")
     view.root.update()
     view.release_target = "original"
-    touch(view, button_named(view, "Touch anywhere for the lights"))
+    touch(view, button(view, "Touch anywhere for the lights"))
     assert view.idle_active and view.mode == "visitor"
     view.release_target = None
-    touch(view, button_named(view, "Touch anywhere for the lights"))
+    touch(view, button(view, "Touch anywhere for the lights"))
     assert not view.idle_active and view.mode == "room"
 
 
@@ -117,9 +104,9 @@ def test_real_check_then_sun_request_keeps_navigation_responsive(view):
     view.pending = None  # The delayed fake helper has completed its read.
     view.lighting_feedback("Current light settings checked. No lighting command was sent.")
     view.update_light_buttons()
-    touch(view, button_named(view, "Lights"))
-    touch(view, button_named(view, "Programmes"))
-    touch(view, button_named(view, "Start Sun"))
+    touch(view, button(view, "Lights"))
+    touch(view, button(view, "Programmes"))
+    touch(view, button(view, "Start Sun"))
     assert requests == [("check", None), ("programme", {"name": "Sun"})]
     assert view.pending["action"] == "programme"
     touch(view, view.home_button)

@@ -1,15 +1,13 @@
 """Weather meaning and pointer limits must remain correct as artwork changes."""
 
-from pathlib import Path
 from types import SimpleNamespace
-import sys
 import tkinter as tk
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 from panel_icons import weather_kind
 from touch_slider import TouchSlider, selected_value
 from panel_guides import SUPPORT
+from command_reference import command_tokens
 from help_reference import reference
 
 
@@ -23,10 +21,7 @@ def test_help_steps_preserve_copy_text_and_explain_machine_purpose_and_result():
         assert "\n\n".join(step["commands"] for step in guide["steps"]) == commands
         for step in guide["steps"]:
             assert step["title"] and step["why"] and step["expect"]
-            assert (
-                "".join(token["text"] for token in step["command_tokens"])
-                == step["commands"]
-            )
+            assert "".join(token["text"] for token in command_tokens(step["commands"])) == step["commands"]
     assert all(
         " && python " in step["commands"]
         for step in reference("Start services")["steps"]

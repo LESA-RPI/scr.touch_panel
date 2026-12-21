@@ -1,15 +1,13 @@
 """Storage failures remain visible without silently losing later panel events."""
 
 from io import StringIO
-from pathlib import Path
-import sys
 import threading
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import event_journal
 import preferences
+from helpers import finish
 
 
 def test_helper_receipts_keep_only_current_and_previous_complete_records(tmp_path, monkeypatch):
@@ -33,13 +31,6 @@ def test_helper_receipts_keep_only_current_and_previous_complete_records(tmp_pat
         assert saved["number"] == number and saved["baseline"] == [0] * 8
         assert (tmp_path / name).stat().st_size < 5 * 1024 * 1024
     assert synced == [str(tmp_path)] * 3
-
-
-def finish(writer):
-    writer.close()
-    assert writer.done.wait(3)
-    writer.thread.join(1)
-    assert not writer.thread.is_alive()
 
 
 @pytest.mark.parametrize("output_kind", ["closed", "absent"])
@@ -156,13 +147,6 @@ def test_unexpected_journal_failure_is_latched_and_rejects_later_events(monkeypa
         journal.append("later\n", 2)
     assert journal.pending.empty()
     finish(journal)
-
-
-def test_deeply_nested_corrupt_preferences_report_error(tmp_path):
-    path = tmp_path / "appearance.json"
-    path.write_text('{"theme":' + "[" * 1500 + "0" + "]" * 1500 + "}")
-    saved, error = preferences.load(str(path))
-    assert saved == {} and error
 
 
 def test_unexpected_preference_failure_is_latched_and_rejects_later_saves(

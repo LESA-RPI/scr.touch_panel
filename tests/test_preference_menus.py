@@ -1,14 +1,8 @@
 """Visible binary choices and longer menus keep saved values and room guards."""
 
 import pytest
+from helpers import panel, shared_worker, widgets
 
-from test_panel_navigation import panel, shared_worker, view
-
-
-def widgets(parent):
-    yield parent
-    for child in parent.winfo_children():
-        yield from widgets(child)
 
 
 def select(view, title, label):
@@ -51,26 +45,26 @@ def test_visible_binary_choices_and_longer_menus_save_without_room_requests(view
         pytest.fail("Preference selection must not request room equipment")
 
     view.request = view.start_worker = blocked
-    view.choose_theme(theme)
+    view.choose("theme", theme)
     view.open_advanced("appearance")
     view.root.update()
-    assert "Automatic schedule" not in texts(view)
+    assert "Light from" not in texts(view)
     select(view, "Theme", "Automatic")
-    assert view.theme_choice == "auto" and "Automatic schedule" in texts(view)
+    assert view.settings["theme"] == "auto" and "Light from" in texts(view)
     select(view, "Theme", "Light")
-    assert view.theme_choice == "light" and "Automatic schedule" not in texts(view)
+    assert view.settings["theme"] == "light" and "Light from" not in texts(view)
     select(view, "Touch explanations", "Off")
-    assert not view.help_on
+    assert not view.settings["hints"]
     view.open_advanced("clock")
     view.root.update()
     select(view, "Time format", "12-hour")
     select(view, "Temperature", "Celsius (°C)")
-    assert not view.clock_24 and view.temperature_unit == "c"
+    assert view.settings["clock_format"] == "12" and view.settings["temperature_unit"] == "c"
     view.open_advanced("screen")
     view.root.update()
     select(view, "Screen saver", "15 minutes")
     select(view, "Blinds on Home", "Hidden")
-    assert view.idle_timeout == 900 and view.blinds_display == "hidden"
+    assert view.settings["idle_timeout"] == 900 and view.settings["home_blinds"] is False
 
 
 def test_explicit_blind_permission_action_requires_a_connected_adapter(view):
@@ -83,14 +77,14 @@ def test_explicit_blind_permission_action_requires_a_connected_adapter(view):
     def shown():
         return "Blind movement" in texts(view)
 
-    assert not shown() and not view.blinds_enabled
+    assert not shown() and view.settings["blinds_enabled"]
     view.adapter_metadata({"blinds_connected": True})
     view.root.update()
     assert shown()
-    select(view, "Blind movement", "Allowed")
-    assert view.blinds_enabled
     select(view, "Blind movement", "Locked")
-    assert not view.blinds_enabled
+    assert not view.settings["blinds_enabled"]
+    select(view, "Blind movement", "Allowed")
+    assert view.settings["blinds_enabled"]
     view.adapter_metadata({"blinds_connected": False})
     view.root.update()
     assert not shown() and not requests

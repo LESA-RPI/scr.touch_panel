@@ -5,16 +5,14 @@ import threading
 import time
 from types import SimpleNamespace
 import pytest
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
-from lighting_recovery import LightingRecovery
 from panel_control import command, Bridge
 from panel_remote import execute
 from panel_remote import snapshot
 from design_tokens import THEMES
 from room_controls import blind_readiness
+from helpers import bare_panel
 
 
 def envelope(action="off", arguments=None, revision="current", id="test-command-00001"):
@@ -35,20 +33,19 @@ def test_blind_readiness_prioritizes_connection_without_changing_permission(enab
     assert state["available"] is (enabled and connected and not busy)
     assert state["reason"] == (
         "Not connected" if not connected else "Locked in settings" if not enabled
-        else "Room controls busy" if busy else "Controls unlocked"
+        else "Room controls busy" if busy else "Ready"
     )
 
 
 def test_commands_reject_blinds_shell_paths_extra_fields_and_invalid_numbers():
     for value in [
-        envelope("blinds"),
         envelope("shell", {"command": "echo hi"}),
         dict(envelope(), path="/tmp/x"),
         envelope("cct", {"cct": True, "intensity": 1000}),
         envelope("channels", {"values": [100] * 7}),
         envelope("channels", {"values": [101] * 8}),
-        envelope("idle", {"value": True}),
-        envelope("blinds_display", {"value": "enabled"}),
+        envelope("setting", {"key": "idle_timeout", "value": True}),
+        envelope("setting", {"key": "lights", "value": "on"}),
         envelope([], {}),
         envelope("cct", {"cct": 3500, "intensity": 1901}),
     ]:
@@ -175,23 +172,12 @@ def test_theme_text_contrast_and_neutral_dark_surfaces():
     )
 
 
-def test_blind_permission_is_strict_and_independent_of_visibility_and_connection():
-    import preferences
-    from scr_touch_panel import Panel
-
-    assert preferences.validated({}) == {}  # old files retain the disabled default
-    assert preferences.validated({"blinds_enabled": False}) == {"blinds_enabled": False}
+def test_blinds_need_permission_and_a_connection():
     for invalid in (1, 0, "true", None):
         with pytest.raises(ValueError):
-            preferences.validated({"blinds_enabled": invalid})
-        with pytest.raises(ValueError):
-            command(envelope("blinds_enabled", {"value": invalid}))
-    state = Panel.__new__(Panel)
-    state.recovery = LightingRecovery()
-    state.pending = state.queued_intent = state.release_target = state.closing = None
-    state.mode = "room"
-    state.blinds_display = "hidden"
-    state.blinds_enabled = False
+            command(envelope("setting", {"key": "blinds_enabled", "value": invalid}))
+    state = bare_panel()
+    state.settings["blinds_enabled"] = False
     messages = []
     calls = []
     state.status_text = SimpleNamespace(set=messages.append)
@@ -200,7 +186,7 @@ def test_blind_permission_is_strict_and_independent_of_visibility_and_connection
         assert not state.blind_command(name)
     assert state.blind_state()["detail"] == "Disabled"
     assert state.blind_state()["reason"] == "Not connected"
-    state.blinds_enabled = True
+    state.settings["blinds_enabled"] = True
     assert not state.blind_command("open")
     assert state.blind_state()["detail"] == "Disabled"
     assert state.blind_state()["reason"] == "Not connected"
@@ -225,7 +211,7 @@ def test_blind_permission_is_strict_and_independent_of_visibility_and_connection
     assert calls == [("blind", {"name": name}) for name in ("lift", "open", "close")]
     with pytest.raises(ValueError):
         state.blind_command("shell")
-    state.blinds_enabled = False
+    state.settings["blinds_enabled"] = False
     assert not state.blind_command("open") and len(calls) == 3
 
 
@@ -257,36 +243,6 @@ def test_remote_blind_action_uses_owner_readiness_and_never_bypasses_setting(
         else:
             assert execute(owner, envelope("blind", {"name": "lift"}))["ok"]
     assert calls == ["lift"]
-
-
-@pytest.fixture
-def remote_owner():
-    """Complete cached presentation state; every action stays inside this fake owner."""
-    def variable(value):
-        return SimpleNamespace(get=lambda: value)
-
-    owner = SimpleNamespace(
-        args=SimpleNamespace(live_lights=True, timezone="America/New_York", light_at=420, dark_at=1140),
-        pending=None, queued_intent=None, release_target=None, closing=None,
-        press_active=False, idle_active=False,
-        light_state="ready", mode="room",
-        run_id="owner", sequence=1, control_sequence=1, view_generation=1,
-        confirmed_power="on", confirmed_scene="Fid", confirmed_light="Fid scene",
-        confirmed_at=None, light_message="Light settings confirmed.",
-        cct=variable(3500), intensity=variable(1000),
-        channel_values=[variable(25) for _ in range(8)],
-        theme_choice="light", theme="light", clock_24=False, temperature_unit="f",
-        idle_timeout=300, help_on=True, blinds_display="disabled", blinds_enabled=False,
-        weather_reading=None, weather_good=None,
-        health_cache={}, room_status="Not checked",
-        blind_state=lambda: {"available":False},
-        emit=lambda *args, **kwargs: None, activity=lambda *args: None,
-    )
-    for name, value in THEMES["light"].items():
-        setattr(owner, name, value)
-    owner.calls = []
-    owner.lights_on = lambda: owner.calls.append(owner.mode)
-    return owner
 
 
 @pytest.mark.parametrize("mode", ["room", "guide", "settings", "health", "about", "advanced", "visitor"])
@@ -339,13 +295,6 @@ def test_remote_gradient_and_programme_call_existing_owner_without_navigation(re
     assert execute(remote_owner, envelope("programme", {"name": "Stop"}))["ok"]
     assert remote_owner.calls == [("gradient", {"immediate": True}), ("programme", "Stop")]
     assert remote_owner.mode == "guide"
-
-
-def test_remote_legacy_opens_original(remote_owner):
-    remote_owner.show = lambda mode: (remote_owner.calls.append(mode), setattr(remote_owner, "mode", mode))
-    remote_owner.legacy_entry_blocker = lambda: None  # the real panel always has this check
-    assert execute(remote_owner, envelope("legacy"))["ok"]
-    assert remote_owner.calls == ["original"] and remote_owner.mode == "original"
 
 
 def test_remote_power_permits_only_reboot(remote_owner):

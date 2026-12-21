@@ -2,15 +2,9 @@
 
 import pytest
 
-from test_panel_navigation import view, shared_worker
 from panel_guides import DEMO
 from scr_touch_panel_lights import PRESETS
-
-
-def widgets(parent):
-    yield parent
-    for child in parent.winfo_children():
-        yield from widgets(child)
+from helpers import shared_worker, widgets
 
 
 PAGES = {"home": ("room", None), "lights": ("room", "lighting"), "system": ("health", "system"),

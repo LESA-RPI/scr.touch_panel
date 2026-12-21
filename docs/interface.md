@@ -36,16 +36,15 @@ state before continuing. The browser never automatically resends a command.
 | `version`, `app_version`, `build_commit` | Schema 1, shared About version and build identifier. |
 | `session`, `revision`, `mode`, `timezone` | Panel run ID, `session:control_sequence:view_generation`, current panel view and configured timezone. Legacy is `original`, blank screen is `black`, clock view is `visitor`. |
 | `busy`, `can_control`, `can_programme` | Dispatch guards for pending/queued work, touch or handoff, ready lighting and programme availability. |
-| `lights` | `capabilities` (`gradient`, `programmes` when advertised), `programme`, `programme_confirmed` (always false), `state`, guarded `power` and `scene` (null when control is unavailable), and input `cct`, `intensity`, `channels`. Historical readback uses `confirmed_power`, `fixture_words`, `recent`, `confirmed_age_s`. Feedback uses `message`, `problem`. |
+| `lights` | `capabilities` (`gradient`, `programmes` when advertised), `programme`, `state`, guarded `power` and `scene` (null when control is unavailable), and input `cct`, `intensity`, `channels`. Historical readback uses `confirmed_power`, `fixture_words`, `recent`, `confirmed_age_s`. Feedback uses `message`, `problem`. |
 | `twin` | The tour's live picture as the panel draws it: `lights` (one colour per light from confirmed readings, null when off, empty until read) and `live` (status line). |
 | `lighting_recovery` | `status`, `title`, `detail`, `can_check`, `needs_staff`, `write_blocked`. Status is `normal`, `uncertain`, `legacy`, `writing`, `checking`, `returning`, `restarting` or `offline`. Storage errors require staff. |
-| `preferences` | `theme`, `resolved_theme`, `clock`, `temperature`, `idle`, `tips`, `blinds_display`, `blinds_enabled`, `light_at`, `dark_at`. Schedule times are minutes since midnight. |
-| `palette` | `bg`, `surface`, `ink`, `muted`, `control`, `border`, `accent`, `selected_ink`, `icon_colour`, `accent_pressed`, `pressed`, `good`, `warning`, `weather_warm`, `weather_cool`. |
-| `blinds_enabled`, `blinds` | Saved permission, and readiness with `enabled`, `connected`, `available`, `detail`, `reason`. Home visibility is independent of permission. |
+| `preferences` | Every key of the `SETTINGS` table in `app/preferences.py` with its saved value, plus `resolved_theme`. The export's `settings` list gives each one's page, title, choices, note and when it is shown. |
+| `blinds` | Readiness with `enabled` (saved permission, allowed by default), `connected`, `available`, `detail`, `reason`. |
 | `blinds.blocked` | Boolean. A blind result is unconfirmed and needs acknowledgement through Check connection. |
 | `weather`, `weather_age_s` | Cached `temperature_f`, `temperature_c`, `condition`, `code`, `sunrise`, `sunset`, `model_time`. Optional `feels_like_f`, `high_f`, `low_f` have corresponding `_c` values. Optional `rain_chance` is today's maximum forecast probability, 0–100. Age is monotonic. |
 | `weather.daily_current` | Boolean on cached weather. Daily details are current only for today's recent, successfully refreshed reading. |
-| `health`, `room_status`, `room_diagnostics` | Pi cache (`ram_available`, `ram_total`, `load`, `disk_available`, `disk_used`, `temperature`, `uptime`, `power`, `power_warning`, `error` as available), room status text and `state`, `services`, `observed_at`, `age_s`, `checking`, `can_check`, `detail`. Rows have `name`, `state` (`listed` or `missing`) and optional `text`. Failed metadata probes keep the last good sample and age. |
+| `health`, `room_diagnostics` | Pi cache (`ram_available`, `ram_total`, `load`, `disk_available`, `disk_used`, `temperature`, `uptime`, `power`, `power_warning`, `error` as available) and the room computer's report: `state` (`available`, `unavailable`, `unconfigured`), `services`, `observed_at`, `age_s`, `checking`, `can_check`, `detail`. Rows have `name`, `state` (`listed` or `missing`) and optional `text`. A failed check keeps the last good report and its age. |
 | `power` | Pi OS power availability, with `available`, `actions` (`reboot`, `shutdown` booleans), `phase`, `message`. |
 | `network_name` | Configured visitor Wi-Fi display name. The optional private key stays on the physical panel. |
 | `available`, `receipts` | Added by the socket bridge. Treat unavailable state as stale. |
@@ -60,21 +59,17 @@ state before continuing. The browser never automatically resends a command.
 | `channels` | `values` is eight integer percentages (0–100) in Blue 1, Blue 2, Blue 3, Lime, Amber, Orange, Red 1, Red 2 order. |
 | `gradient` | `{}`. Requires the Gradient capability. |
 | `programme` | `name` = `Sun`, `Circ`, `Stop`. Requires a qualified helper and capability. Stop can be available without lighting-ready state, subject to ownership and recovery guards. |
-| `blind` | `name` = `lift`, `open`, `close`. Requires connected, unlocked and available blinds. |
+| `blind` | `name` = `lift`, `open`, `close`. Requires connected and allowed blinds. |
 | `check_connection` | `{}`. Requires `lighting_recovery.can_check`. Reads current settings or runs the recovery path below. |
-| `refresh_status` | `{}`. Starts the ROS metadata probe when available, including during a held touch or lighting uncertainty. The physical panel's Check now also requests SSH `status` when its action slot is free. |
-| `home`, `legacy`, `original_fallback`, `blank`, `clock_view` | `{}`. Legacy and its alias require a safe ownership handoff. |
-| `theme`, `clock`, `temperature` | `value` = `light`/`dark`/`auto`, string `12`/`24`, or `c`/`f`, respectively. |
-| `idle`, `blinds_display` | `value` = integer `0`/`60`/`300`/`900` seconds, or `hidden`/`disabled`, respectively. |
-| `blinds_enabled`, `tips` | Boolean `value`. Unlocking grants permission only. |
-| `schedule` | `which` = `light_at` or `dark_at`, integer `delta` = −60 or +60 minutes. |
+| `refresh_status` | `{}`. Asks the room computer for a new report, including during a held touch or lighting uncertainty. |
+| `undo`, `home` | `{}`. Undo needs `lights.undo`. |
+| `setting` | `key` and `value` from the `SETTINGS` table. Any other pair is refused. |
 | `power` | `operation` = `reboot` or `shutdown`, `confirmed: true`, `acknowledged: true` (recordings and experiments have stopped). The socket owner refuses shutdown. Requires eligible OS policy, settled lighting, confirmed release, helper exit and durable saves before execution. |
 
 Except for `refresh_status`, a busy owner refuses dispatch. Manual lighting requires
 `can_control` and is available from ordinary Beta pages and while the cabinet is blank.
-Legacy and uncertain ownership block manual lighting. Status metadata covers registrations,
-with no sensor or recording queries. Room-service restarts and maintenance commands are
-outside the gateway vocabulary. Reference commands are display/copy text.
+Legacy and uncertain ownership block manual lighting. Opening Legacy, room-service restarts and
+maintenance commands are outside the gateway vocabulary. Reference commands are display/copy text.
 
 ### Ownership and recovery
 
@@ -97,8 +92,7 @@ One subprocess under the approved ROS environment. JSON lines carry `version: 1`
 reply includes capabilities. The same-host monotonic lease is ten seconds. One non-heartbeat
 request may be pending, up to 4096 bytes per line and 8192 bytes buffered. Operations have a
 30-second budget and individual ROS calls are capped at 12 seconds. These deadlines exclude
-filesystem stalls. `--status-only` separately returns `version` and `services` (name/boolean
-pairs) from the ROS graph, with no fixture reads.
+filesystem stalls.
 
 | Action | Arguments and result |
 |---|---|
@@ -107,7 +101,7 @@ pairs) from the ROS graph, with no fixture reads.
 | `return_legacy` | `{}` → `ready`. Fresh helper with configured Status only. Stop Sun/Circ, then acquire stable current settings. |
 | `cct`, `channels`, `gradient` | Same arguments as above → `completed` after drive-word readback. Gradient applies the fixed spatial pattern. |
 | `programme` | `name` = `Sun`, `Circ`, `Stop` → `completed` on accepted fixed Status requests with a stable drive check after Stop. Start acknowledgement does not measure running status. |
-| `blind` (alias `blinds`) | `name` = `lift` (lift 100), `open` (tilt 50), `close` (tilt 100, then lift 0 after two seconds) → `completed` with `blind`. Requires matched service acknowledgement. Physical position is unmeasured. |
+| `blind` | `name` = `lift` (lift 100), `open` (tilt 50), `close` (tilt 100, then lift 0 after two seconds) → `completed` with `blind`. Requires matched service acknowledgement. Physical position is unmeasured. |
 | `release` | `{}` → `released` with `preserved: true`; current settings are kept. |
 | `heartbeat` | No request ID or response. Renews the parent lease. |
 
@@ -155,8 +149,7 @@ check before another restart or device change. SSH disconnection does not cancel
 
 - Lifecycle and timing: `panel_opened`, `panel_closed`, `mode_changed` (`target`, `render_ms`),
   `slow_ui_callback` (`callback`, `duration_ms`, `delay_ms`).
-- Preferences: `theme_selected`, `theme_schedule_changed`, `clock_format_selected`, `temperature_unit_selected`,
-  `idle_timeout_selected`, `help_selected`, `blinds_display_selected`, `blinds_enabled_selected`.
+- Settings: `setting_changed` (`key`, `value`).
 - Dispatch and results: `light_requested` (`request`), `light_result` (`result`), `browser_command`
   (`command_id`, `action`, `helper_request_id`), `room_action` (`verb`), `room_action_result`
   (`result`), `power_selected`, `power_requested` (both carry `operation`).
@@ -170,14 +163,14 @@ events with `epoch_s`, `pid` and `baseline` when established.
 
 Run `python app/export_room_content.py browser/room-content.json` after editing shared content.
 It regenerates schema-1 JSON and `browser/tokens.css` from the panel sources. Tests check drift.
-The export includes `version`, `app_version`, `generated_from`, `icons`, `themes`, `weather_accents`,
-`lighting_tabs`, `scenes`, `gradient`, `programmes`, `presets`, `previous_on`, `unavailable_lighting`,
-`blinds_unavailable`, `blind_actions`, `network_name` (default), `channels`, `guide`,
+The export includes `version`, `app_version`, `icons`,
+`scenes`, `gradient`, `programmes`, `presets`, `previous_on`, `unavailable_lighting`,
+`blind_actions`, `network_name` (default), `channels`, `settings`, `guide`,
 `guide_sections`, `twin` and `help`. Icons are arrays of SVG `tag`/`attributes` records.
 
-Help has `title`, `text`, `commands`, `command_tokens`, `reference`. The reference exposes
+Help has `title`, `text`, `commands`, `reference`. The reference exposes
 `machine`, `effect`, optional `documentation` (label/URL), and `steps` with `title`, `commands`,
-`why`, `expect` and `command_tokens`. Copy uses exact command text. Help and tour navigation are passive; explicit light buttons use
+`why` and `expect`. Copy uses exact command text. Help and tour navigation are passive; explicit light buttons use
 normal dispatch. `twin` is the tour's room in metres (x along the room from the whiteboard wall,
 y from the door wall, z up): `room`, `fixtures`, `tiles`, `furniture`, `air`, `vents`, sensor
 positions `combo`/`irma`/`colour`, `kinects` (`at`, `corners` at head height), `plane`, `step`,

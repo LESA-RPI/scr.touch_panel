@@ -5,11 +5,10 @@ import json
 from pathlib import Path
 from panel_guides import DEMO, SUPPORT, GUIDE_SECTIONS
 from panel_twin import web_twin
-from design_tokens import THEMES, WEATHER_ACCENTS, css
+from preferences import SETTINGS
+from design_tokens import css
 from help_reference import reference
-from command_reference import command_tokens
 from room_controls import (
-    LIGHTING_TABS,
     SCENES,
     GRADIENT,
     PROGRAMMES,
@@ -17,7 +16,6 @@ from room_controls import (
     PRESETS,
     PREVIOUS_ON,
     UNAVAILABLE_LIGHTING,
-    BLINDS_UNAVAILABLE,
     DEFAULT_ROOM_NETWORK_NAME,
 )
 from panel_version import VERSION
@@ -75,20 +73,16 @@ def content():
         "version": 1,
         "app_version": VERSION,
         "icons": icons,
-        "themes": THEMES,
-        "weather_accents": WEATHER_ACCENTS,
-        "lighting_tabs": LIGHTING_TABS,
         "scenes": SCENES,
         "gradient": GRADIENT,
         "programmes": PROGRAMMES,
         "presets": PRESETS,
         "previous_on": PREVIOUS_ON,
         "unavailable_lighting": UNAVAILABLE_LIGHTING,
-        "blinds_unavailable": BLINDS_UNAVAILABLE,
-        "generated_from": "app/export_room_content.py",
         "blind_actions": BLIND_ACTIONS,
         "network_name": DEFAULT_ROOM_NETWORK_NAME,
         "channels": [{"label": name, "colour": colour} for name, colour in zip(CHANNELS, CHANNEL_COLOURS)],
+        "settings": [dict(item._asdict(), key=key) for key, item in SETTINGS.items()],
         "guide": list(DEMO),
         "guide_sections": GUIDE_SECTIONS,
         "twin": web_twin(),
@@ -97,7 +91,6 @@ def content():
                 "title": title,
                 "text": text,
                 "commands": commands,
-                "command_tokens": command_tokens(commands),
                 "reference": reference(title),
             }
             for title, kind, text, commands in SUPPORT

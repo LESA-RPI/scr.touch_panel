@@ -1,0 +1,63 @@
+"""What several test files share: a panel without a screen, the room fakes and widget finders."""
+
+from io import BytesIO
+from types import SimpleNamespace
+
+import scr_touch_panel as panel
+from lighting_recovery import LightingRecovery
+from panel_power import PowerActions
+from room_actions import RoomActions
+
+REAL_POLL_WORKER = panel.Panel.poll_worker
+REAL_START_WEATHER = panel.Panel.start_weather
+
+
+def bare_panel(**values):
+    """The real panel logic with its real defaults, but no window, process or room."""
+    state = panel.Panel.__new__(panel.Panel)
+    state.args = panel.arguments([])
+    state.settings, state.preference_error = panel.load_preferences(None)
+    state.recovery, state.power = LightingRecovery(), PowerActions()
+    state.room_actions = RoomActions(None, "")
+    vars(state).update(values)
+    return state
+
+
+def fake_room_actions(**values):
+    return SimpleNamespace(**dict(
+        dict(configured=True, running=None, result=None, rows=list, status=None, progress="",
+             status_observation=None, reachable=None), **values))
+
+
+def shared_worker(view):
+    """Lights already read and ready; navigation cannot start or dispatch any process."""
+    worker = SimpleNamespace(pid=7301, stdin=BytesIO(), stdout=SimpleNamespace(fileno=lambda: 99), poll=lambda: None)
+    view.worker = worker
+    view.worker_ready = True
+    view.worker_started = view.last_heartbeat = panel.monotonic()
+    view.args.live_lights = True
+    view.light_state = "ready"
+    view.light_capabilities = {"gradient": True, "programmes": True}
+    view.confirmed_power, view.confirmed_scene = "on", "Fid"
+    view.confirmed_light, view.confirmed_at = "Fid scene", panel.monotonic()
+    view.light_changes_requested = True
+    view.request_seq = 23
+    return worker
+
+
+def widgets(parent):
+    yield parent
+    for child in parent.winfo_children():
+        yield from widgets(child)
+
+
+def button(view, text):
+    """The one visible button with this text, on the page or in a dialog."""
+    found, = [w for w in widgets(view.root) if isinstance(w, panel.tk.Button)
+              and w.winfo_ismapped() and w.cget("text") == text]
+    return found
+
+
+def finish(writer):
+    writer.close()
+    assert writer.done.wait(3)

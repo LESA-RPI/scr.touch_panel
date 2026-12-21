@@ -1,10 +1,7 @@
 """The pretend room answers every light action the real helper sends, so the fake panel works end to end."""
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
-import scr_touch_panel_lights as adapter  # noqa: E402
-from fake_room import FakeRoom  # noqa: E402
+import scr_touch_panel_lights as adapter
+from fake_room import FakeRoom
 
 
 def test_every_light_action_reads_back_in_the_fake_room():

@@ -3,27 +3,15 @@
 from types import SimpleNamespace
 
 import pytest
+from helpers import button, fake_room_actions, panel, shared_worker, widgets
 
 
-from test_panel_navigation import panel, view, shared_worker
-import panel_recovery  # noqa: E402  (app/ is on the path after the import above)
-
-
-def widgets(parent):
-    yield parent
-    for child in parent.winfo_children():
-        yield from widgets(child)
-
-
-def button(view, text):
-    found, = [w for w in widgets(view.body)
-              if isinstance(w, panel.tk.Button) and w.cget("text") == text]
-    return found
+import panel_recovery
 
 
 def test_restart_lights_dialog_requires_confirmation_and_rechecks_the_slot(view):
     shared_worker(view)
-    view.room_actions = SimpleNamespace(configured=True, running=None, result=None, rows=list)
+    view.room_actions = fake_room_actions(configured=True, running=None, result=None, rows=list)
     view.recovery.path = None
     started = []
     view.room_actions.start = lambda verb: started.append(verb) or True
@@ -55,8 +43,8 @@ def test_restart_lights_dialog_requires_confirmation_and_rechecks_the_slot(view)
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, theme):
     shared_worker(view)
-    view.choose_theme(theme)
-    view.room_actions = SimpleNamespace(configured=True, running="status", progress="",
+    view.choose("theme", theme)
+    view.room_actions = fake_room_actions(configured=True, running="status", progress="",
                                         result=None, rows=list)
     view.open_advanced("system")
     view.root.update()
@@ -121,7 +109,7 @@ def test_home_and_system_blind_status_follow_connection_permission_and_busy_stat
     worker = shared_worker(view)
     controls = tuple(view.blind_buttons)
     assert len(controls) == 3
-    view.blinds_enabled, view.blinds_connected = False, False
+    view.settings["blinds_enabled"], view.blinds_connected = False, False
     view.tick()
     assert view.blind_status_label.cget("text") == "Not connected"
     view.root.update()
@@ -131,7 +119,7 @@ def test_home_and_system_blind_status_follow_connection_permission_and_busy_stat
     view.adapter_metadata({"blinds_connected": True})
     view.tick()
     assert view.system_blind_status_label.cget("text") == "Blinds · Locked in settings"
-    view.blinds_enabled = True
+    view.settings["blinds_enabled"] = True
     view.tick()
     assert view.system_blind_status_label.cget("text") == "Blinds · Ready"
     view.pending = {"action": "blind"}
@@ -246,7 +234,7 @@ def test_help_topic_opens_on_its_own_and_returns_to_system(view):
 def test_restart_room_services_is_on_system_and_runs_weekly_only_when_quiet(view, monkeypatch):
     shared_worker(view)
     started = []
-    view.room_actions = SimpleNamespace(configured=True, running=None, result=None, rows=list,
+    view.room_actions = fake_room_actions(configured=True, running=None, result=None, rows=list,
                                         status={"services_age_days": 8}, progress="",
                                         start=lambda verb: started.append(verb) or True)
     view.recovery.path = None

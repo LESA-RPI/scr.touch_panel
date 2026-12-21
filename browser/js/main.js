@@ -79,7 +79,7 @@ document.addEventListener('click', async (event) => {
   else if (d.pick) sheetName = d.pick;
   else if (d.pref) {
     sheetName = null;
-    await send(d.pref, { value: JSON.parse(d.value) }, d.label);
+    await send('setting', { key: d.pref, value: JSON.parse(d.value) }, d.label);
   }
   else if (d.copy !== undefined) {
     try {

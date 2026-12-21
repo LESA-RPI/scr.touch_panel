@@ -2,9 +2,7 @@
 
 import json
 from pathlib import Path
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 from export_room_content import content
 from design_tokens import css
 from panel_version import VERSION

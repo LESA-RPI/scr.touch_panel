@@ -1558,69 +1558,6 @@
       }
     ]
   },
-  "themes": {
-    "light": {
-      "bg": "#ffffff",
-      "surface": "#f5f6f7",
-      "ink": "#24292d",
-      "muted": "#596269",
-      "control": "#e0e5e8",
-      "border": "#c9ced2",
-      "accent": "#1f5f99",
-      "selected_ink": "#ffffff",
-      "accent_pressed": "#2a72b3",
-      "pressed": "#d2d9dd",
-      "icon_colour": "#515d65",
-      "good": "#1d6f44",
-      "warning": "#875709",
-      "weather_warm": "#a16a24",
-      "weather_cool": "#3b7590"
-    },
-    "dark": {
-      "bg": "#171717",
-      "surface": "#202020",
-      "ink": "#f2f2f2",
-      "muted": "#bdbdbd",
-      "control": "#303030",
-      "border": "#4d4d4d",
-      "accent": "#2e6eaa",
-      "selected_ink": "#ffffff",
-      "accent_pressed": "#255d94",
-      "pressed": "#414141",
-      "icon_colour": "#c7cbce",
-      "good": "#89caa2",
-      "warning": "#e8b86a",
-      "weather_warm": "#e5b874",
-      "weather_cool": "#8cb8db"
-    }
-  },
-  "weather_accents": {
-    "sun": "weather_warm",
-    "moon": "weather_warm",
-    "cloud-sun": "weather_warm",
-    "cloud-moon": "weather_warm",
-    "cloud-rain": "weather_cool",
-    "cloud-snow": "weather_cool",
-    "cloud-lightning": "weather_cool"
-  },
-  "lighting_tabs": [
-    [
-      "White light",
-      "white"
-    ],
-    [
-      "Scenes",
-      "scenes"
-    ],
-    [
-      "Programmes",
-      "programmes"
-    ],
-    [
-      "Channels",
-      "channels"
-    ]
-  ],
   "scenes": [
     {
       "id": "Fid",
@@ -1706,8 +1643,6 @@
     }
   },
   "unavailable_lighting": "Lighting programmes are unavailable while the room connection is not configured.",
-  "blinds_unavailable": "Not available yet: the blind adapter is not connected.",
-  "generated_from": "app/export_room_content.py",
   "blind_actions": [
     [
       "lift",
@@ -1755,6 +1690,222 @@
     {
       "label": "Red 2",
       "colour": "#a84658"
+    }
+  ],
+  "settings": [
+    {
+      "default": 300,
+      "page": "screen",
+      "title": "Screen saver",
+      "choices": [
+        [
+          "Off",
+          0
+        ],
+        [
+          "1 minute",
+          60
+        ],
+        [
+          "5 minutes",
+          300
+        ],
+        [
+          "15 minutes",
+          900
+        ]
+      ],
+      "note": "First touch opens Home. Pauses during commands.",
+      "needs": null,
+      "key": "idle_timeout"
+    },
+    {
+      "default": true,
+      "page": "screen",
+      "title": "Blind movement",
+      "choices": [
+        [
+          "Allowed",
+          true
+        ],
+        [
+          "Locked",
+          false
+        ]
+      ],
+      "note": "Locked keeps the blind buttons from moving anything.",
+      "needs": "blinds",
+      "key": "blinds_enabled"
+    },
+    {
+      "default": true,
+      "page": "screen",
+      "title": "Blinds on Home",
+      "choices": [
+        [
+          "Shown",
+          true
+        ],
+        [
+          "Hidden",
+          false
+        ]
+      ],
+      "note": "",
+      "needs": null,
+      "key": "home_blinds"
+    },
+    {
+      "default": "auto",
+      "page": "appearance",
+      "title": "Theme",
+      "choices": [
+        [
+          "Light",
+          "light"
+        ],
+        [
+          "Dark",
+          "dark"
+        ],
+        [
+          "Automatic",
+          "auto"
+        ]
+      ],
+      "note": "Automatic changes between light and dark at the times you choose.",
+      "needs": null,
+      "key": "theme"
+    },
+    {
+      "default": 420,
+      "page": "appearance",
+      "title": "Light from",
+      "choices": [
+        [
+          "05:00",
+          300
+        ],
+        [
+          "06:00",
+          360
+        ],
+        [
+          "07:00",
+          420
+        ],
+        [
+          "08:00",
+          480
+        ],
+        [
+          "09:00",
+          540
+        ],
+        [
+          "10:00",
+          600
+        ],
+        [
+          "11:00",
+          660
+        ]
+      ],
+      "note": "",
+      "needs": "auto_theme",
+      "key": "light_at"
+    },
+    {
+      "default": 1140,
+      "page": "appearance",
+      "title": "Dark from",
+      "choices": [
+        [
+          "16:00",
+          960
+        ],
+        [
+          "17:00",
+          1020
+        ],
+        [
+          "18:00",
+          1080
+        ],
+        [
+          "19:00",
+          1140
+        ],
+        [
+          "20:00",
+          1200
+        ],
+        [
+          "21:00",
+          1260
+        ],
+        [
+          "22:00",
+          1320
+        ]
+      ],
+      "note": "",
+      "needs": "auto_theme",
+      "key": "dark_at"
+    },
+    {
+      "default": true,
+      "page": "appearance",
+      "title": "Touch explanations",
+      "choices": [
+        [
+          "On",
+          true
+        ],
+        [
+          "Off",
+          false
+        ]
+      ],
+      "note": "Short hints at the bottom of the touch panel.",
+      "needs": null,
+      "key": "hints"
+    },
+    {
+      "default": "12",
+      "page": "clock",
+      "title": "Time format",
+      "choices": [
+        [
+          "12-hour",
+          "12"
+        ],
+        [
+          "24-hour",
+          "24"
+        ]
+      ],
+      "note": "",
+      "needs": null,
+      "key": "clock_format"
+    },
+    {
+      "default": "f",
+      "page": "clock",
+      "title": "Temperature",
+      "choices": [
+        [
+          "Celsius (°C)",
+          "c"
+        ],
+        [
+          "Fahrenheit (°F)",
+          "f"
+        ]
+      ],
+      "note": "Display only; the room is not changed.",
+      "needs": null,
+      "key": "temperature_unit"
     }
   ],
   "guide": [
@@ -2844,7 +2995,6 @@
       "title": "Lighting",
       "text": "Check connection reads current settings without changing the lights. If a change cannot be confirmed, the panel reads the lights again; press the control again if needed.",
       "commands": "",
-      "command_tokens": [],
       "reference": {
         "machine": "",
         "effect": "",
@@ -2856,20 +3006,6 @@
       "title": "Power",
       "text": "Low supply voltage can slow the Pi and affect storage reliability. Check its supply, cable and connector; a separately powered LCD does not rule out a Pi power problem.\n\nOpen the reference to distinguish current warnings from earlier ones. Do not hide warnings or repeatedly power-cycle. Shut down normally before changing power.",
       "commands": "vcgencmd get_throttled",
-      "command_tokens": [
-        {
-          "text": "vcgencmd",
-          "kind": "command"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "get_throttled",
-          "kind": "text"
-        }
-      ],
       "reference": {
         "machine": "Raspberry Pi",
         "effect": "Read only",
@@ -2882,21 +3018,7 @@
             "title": "Check power warnings",
             "commands": "vcgencmd get_throttled",
             "why": "Read the Pi firmware flags when the panel is slow or reports a power warning.",
-            "expect": "0x0 means no flags. Nonzero can include earlier warnings; it does not always mean a fault is active now.",
-            "command_tokens": [
-              {
-                "text": "vcgencmd",
-                "kind": "command"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "get_throttled",
-                "kind": "text"
-              }
-            ]
+            "expect": "0x0 means no flags. Nonzero can include earlier warnings; it does not always mean a fault is active now."
           }
         ]
       }
@@ -2905,168 +3027,6 @@
       "title": "Ubuntu checks",
       "text": "Use a Terminal on the Ubuntu room computer. These commands inspect state; they do not start devices.\n\nROS owns room controls. Status owns the TV display and its clients. Session presence alone does not prove health.",
       "commands": "hostname\n\nuptime\n\nfree -m\n\ndf -h /\n\ntmux list-sessions\n\nsource /opt/ros/indigo/setup.bash\n\nsource ~/catkin_ws/devel/setup.bash\n\ntimeout 10 rosservice list",
-      "command_tokens": [
-        {
-          "text": "hostname",
-          "kind": "command"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "uptime",
-          "kind": "command"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "free",
-          "kind": "command"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "-m",
-          "kind": "option"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "df",
-          "kind": "command"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "-h",
-          "kind": "option"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "/",
-          "kind": "path"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "tmux",
-          "kind": "command"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "list-sessions",
-          "kind": "text"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "source",
-          "kind": "command"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "/opt/ros/indigo/setup.bash",
-          "kind": "path"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "source",
-          "kind": "command"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "~/catkin_ws/devel/setup.bash",
-          "kind": "path"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "timeout",
-          "kind": "command"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "10",
-          "kind": "number"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "rosservice",
-          "kind": "command"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "list",
-          "kind": "text"
-        }
-      ],
       "reference": {
         "machine": "Ubuntu room computer",
         "effect": "Check in this order",
@@ -3079,169 +3039,49 @@
             "title": "Confirm the computer",
             "commands": "hostname",
             "why": "Check which computer this Terminal is connected to.",
-            "expect": "A host name. Confirm it is the room computer before continuing.",
-            "command_tokens": [
-              {
-                "text": "hostname",
-                "kind": "command"
-              }
-            ]
+            "expect": "A host name. Confirm it is the room computer before continuing."
           },
           {
             "title": "Check running time and load",
             "commands": "uptime",
             "why": "See time since boot and recent system load.",
-            "expect": "Uptime and load averages. Load is not a CPU percentage.",
-            "command_tokens": [
-              {
-                "text": "uptime",
-                "kind": "command"
-              }
-            ]
+            "expect": "Uptime and load averages. Load is not a CPU percentage."
           },
           {
             "title": "Check memory",
             "commands": "free -m",
             "why": "Inspect memory in MiB when the room computer feels slow.",
-            "expect": "Memory totals and available/free space. Cached memory is not automatically a problem.",
-            "command_tokens": [
-              {
-                "text": "free",
-                "kind": "command"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "-m",
-                "kind": "option"
-              }
-            ]
+            "expect": "Memory totals and available/free space. Cached memory is not automatically a problem."
           },
           {
             "title": "Check storage",
             "commands": "df -h /",
             "why": "Check space on the root filesystem before collecting more data.",
-            "expect": "Filesystem size, used space, available space and use percentage.",
-            "command_tokens": [
-              {
-                "text": "df",
-                "kind": "command"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "-h",
-                "kind": "option"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "/",
-                "kind": "path"
-              }
-            ]
+            "expect": "Filesystem size, used space, available space and use percentage."
           },
           {
             "title": "Inspect existing sessions",
             "commands": "tmux list-sessions",
             "why": "Look for existing sessions before considering a service start.",
-            "expect": "Session names, or no server. A session name alone does not prove the service is healthy.",
-            "command_tokens": [
-              {
-                "text": "tmux",
-                "kind": "command"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "list-sessions",
-                "kind": "text"
-              }
-            ]
+            "expect": "Session names, or no server. A session name alone does not prove the service is healthy."
           },
           {
             "title": "Load the ROS environment",
             "commands": "source /opt/ros/indigo/setup.bash",
             "why": "Make the installed ROS tools available in this Terminal. This does not start ROS.",
-            "expect": "Usually no output. If the file is missing, stop and check the installed setup with staff.",
-            "command_tokens": [
-              {
-                "text": "source",
-                "kind": "command"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "/opt/ros/indigo/setup.bash",
-                "kind": "path"
-              }
-            ]
+            "expect": "Usually no output. If the file is missing, stop and check the installed setup with staff."
           },
           {
             "title": "Load the room workspace",
             "commands": "source ~/catkin_ws/devel/setup.bash",
             "why": "Add the installed room packages to this Terminal after loading ROS.",
-            "expect": "Usually no output. Keep using the same Terminal for the next check.",
-            "command_tokens": [
-              {
-                "text": "source",
-                "kind": "command"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "~/catkin_ws/devel/setup.bash",
-                "kind": "path"
-              }
-            ]
+            "expect": "Usually no output. Keep using the same Terminal for the next check."
           },
           {
             "title": "List advertised services",
             "commands": "timeout 10 rosservice list",
             "why": "Ask the configured ROS master for service names, with a ten-second time limit.",
-            "expect": "Service names, an error or a timeout. Names show registration, not working sensors or devices.",
-            "command_tokens": [
-              {
-                "text": "timeout",
-                "kind": "command"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "10",
-                "kind": "number"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "rosservice",
-                "kind": "command"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "list",
-                "kind": "text"
-              }
-            ]
+            "expect": "Service names, an error or a timeout. Names show registration, not working sensors or devices."
           }
         ]
       }
@@ -3250,88 +3090,6 @@
       "title": "Start services",
       "text": "Room host only: stop experiments and check tmux sessions first. startROS.py replaces the ROS session; startStatus.py replaces Status. Do not use them as a quick connection fix.\n\nInstalled paths below are instructions only, not automatic recovery.",
       "commands": "cd ~/catkin_ws/src/scr_control && python startROS.py\n\ncd ~/scr.status_display && python startStatus.py",
-      "command_tokens": [
-        {
-          "text": "cd",
-          "kind": "command"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "~/catkin_ws/src/scr_control",
-          "kind": "path"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "&&",
-          "kind": "operator"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "python",
-          "kind": "command"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "startROS.py",
-          "kind": "path"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "\n",
-          "kind": "text"
-        },
-        {
-          "text": "cd",
-          "kind": "command"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "~/scr.status_display",
-          "kind": "path"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "&&",
-          "kind": "operator"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "python",
-          "kind": "command"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "startStatus.py",
-          "kind": "path"
-        }
-      ],
       "reference": {
         "machine": "Ubuntu room computer",
         "effect": "Room host only · replaces sessions",
@@ -3344,89 +3102,13 @@
             "title": "Start the ROS session",
             "commands": "cd ~/catkin_ws/src/scr_control && python startROS.py",
             "why": "Only after studies are stopped, ownership is checked and the existing sessions are understood.",
-            "expect": "The launcher replaces the ROS session. Inspect its output and check services before using controls.",
-            "command_tokens": [
-              {
-                "text": "cd",
-                "kind": "command"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "~/catkin_ws/src/scr_control",
-                "kind": "path"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "&&",
-                "kind": "operator"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "python",
-                "kind": "command"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "startROS.py",
-                "kind": "path"
-              }
-            ]
+            "expect": "The launcher replaces the ROS session. Inspect its output and check services before using controls."
           },
           {
             "title": "Start the Status session",
             "commands": "cd ~/scr.status_display && python startStatus.py",
             "why": "Use only when the room host has decided the shared TV/Status session must be started.",
-            "expect": "The launcher replaces Status. Check the TV and required feeds; a session name is not a health check.",
-            "command_tokens": [
-              {
-                "text": "cd",
-                "kind": "command"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "~/scr.status_display",
-                "kind": "path"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "&&",
-                "kind": "operator"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "python",
-                "kind": "command"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "startStatus.py",
-                "kind": "path"
-              }
-            ]
+            "expect": "The launcher replaces Status. Check the TV and required feeds; a session name is not a health check."
           }
         ]
       }
@@ -3435,20 +3117,6 @@
       "title": "Restart computer",
       "text": "Room host only: stop recordings and coordinate with other room users. Restarting interrupts shared controls and feeds.\n\nUse the Ubuntu Restart action or its Terminal command below. After the desktop and network return, check ROS and Status; service autostart is not verified.",
       "commands": "sudo reboot",
-      "command_tokens": [
-        {
-          "text": "sudo",
-          "kind": "command"
-        },
-        {
-          "text": " ",
-          "kind": "text"
-        },
-        {
-          "text": "reboot",
-          "kind": "command"
-        }
-      ],
       "reference": {
         "machine": "Ubuntu room computer",
         "effect": "Room host only · interrupts shared work",
@@ -3461,21 +3129,7 @@
             "title": "Restart the room computer",
             "commands": "sudo reboot",
             "why": "Use after recordings have stopped and room users have coordinated the interruption.",
-            "expect": "The connection ends. Wait for the desktop/network, then check ROS and Status; autostart is not assured.",
-            "command_tokens": [
-              {
-                "text": "sudo",
-                "kind": "command"
-              },
-              {
-                "text": " ",
-                "kind": "text"
-              },
-              {
-                "text": "reboot",
-                "kind": "command"
-              }
-            ]
+            "expect": "The connection ends. Wait for the desktop/network, then check ROS and Status; autostart is not assured."
           }
         ]
       }

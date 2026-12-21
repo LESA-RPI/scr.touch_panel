@@ -1,6 +1,5 @@
 """Every tour stop and help topic keeps the panel's frame intact and draws its room picture."""
 
-from test_panel_navigation import view  # noqa: F401
 from panel_guides import DEMO
 
 

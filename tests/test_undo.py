@@ -1,6 +1,6 @@
 """Undo puts back the confirmed lighting from before the last change, for 30 s."""
 
-from test_panel_navigation import view, shared_worker, panel
+from helpers import panel, shared_worker
 
 
 def test_undo_offers_the_previous_confirmed_lighting(view):

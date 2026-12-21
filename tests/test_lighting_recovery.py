@@ -1,13 +1,10 @@
 """Everyday control returns only after confirmed ownership and fresh acquisition."""
 
 import json
-from pathlib import Path
-import sys
 
 import pytest
 import threading
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import lighting_recovery
 from lighting_recovery import LightingRecovery
 
@@ -49,31 +46,10 @@ def test_everyday_commands_stay_in_memory_and_never_wait_for_storage(tmp_path):
     assert not path.exists()
 
 
-def test_older_record_left_mid_command_reopens_ready_for_a_fresh_read(tmp_path):
-    path = tmp_path / "lighting.json"
-    state = dict(LightingRecovery().state, status="writing", request_id="before-crash")
-    path.write_text(json.dumps(state))
-    restarted = LightingRecovery(path)
-    assert restarted.public()["status"] == "normal" and not restarted.error
-    restarted.ready(stable=True)
-
-
-@pytest.mark.parametrize("status", ["releasing", "reserved"])
-def test_retired_experiment_handoff_loads_as_uncertain_not_a_storage_error(tmp_path, status):
-    path = tmp_path / "lighting.json"
-    old = dict(LightingRecovery().state, status=status, token_hash="a" * 64,
-               label="Study", heartbeat_at=1.0)
-    path.write_text(json.dumps(old))
-    restarted = LightingRecovery(path)
-    assert not restarted.error
-    assert restarted.state["status"] == "uncertain" and restarted.public()["write_blocked"]
-
-
-@pytest.mark.parametrize("status", ["uncertain", "recovering", "legacy", "releasing", "reserved"])
+@pytest.mark.parametrize("status", ["uncertain", "legacy"])
 def test_persisted_handoff_can_retry_bounded_return(tmp_path, status):
     path = tmp_path / "lighting.json"
-    old = dict(LightingRecovery().state, status=status, legacy_log=None,
-               acknowledged_at=1, recovered_at=None, request_id="", token_hash="", label="", heartbeat_at=None)
+    old = dict(LightingRecovery().state, status=status)
     path.write_text(json.dumps(old))
     guard = LightingRecovery(path)
     assert not guard.error and guard.public()["can_check"]

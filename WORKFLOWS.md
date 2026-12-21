@@ -138,10 +138,8 @@ Keep `~/.config/scr-panel/deployment.env` private, mode 0600 and outside Git. Us
 | `ROS_HOSTNAME` | Panel hostname reachable on that network, when used. |
 | `DISPLAY` | Panel desktop display, defaults to `:0`. |
 | `SCR_START_DELAY` | Startup wait in seconds, defaults to 8. |
-| `SCR_START_MODE` | `room` (default) or `original` (open Legacy at start). |
-| `SCR_PANEL_PYTHON` | Beta Python 3.11+ with Tk and Pillow, defaults to `/usr/bin/python3`. |
-| `SCR_CLASSIC_PYTHON` | Legacy interpreter, defaults to `/usr/bin/python2.7`. Use `/usr/bin/python3` on fresh Pi OS. |
-| `SCR_ADAPTER_PYTHON` | ROS adapter interpreter, defaults to the Legacy interpreter. Use `/usr/bin/python3` on fresh Pi OS. |
+| `SCR_PANEL_PYTHON` | Python 3.11+ with Tk and Pillow for the panel and its light helper, defaults to `/usr/bin/python3`. |
+| `SCR_CLASSIC_PYTHON` | Legacy interpreter, defaults to `/usr/bin/python3`. |
 | `SCR_STATUS_URL` | Existing approved HTTP(S) Status base URL, with no credentials, query or fragment. Enables Sun/Circ and Legacy return. Also available as `--status-url`. |
 | `SCR_ROOM_ACTION_HOST` | Approved SSH destination for room actions as `user@host`. |
 | `SCR_ROOM_ACTION_KEY` | Optional exported private key path. Defaults to `~/.ssh/scr_room_action`. |
@@ -154,9 +152,8 @@ Keep `~/.config/scr-panel/deployment.env` private, mode 0600 and outside Git. Us
 | `SCR_PANEL_PREFERENCES` | Private preferences file, defaults to `~/.config/scr-panel/appearance.json`. |
 | `SCR_CONTROL_SOCKET` | Optional absolute controller socket path under the panel user's private cache. |
 
-Saved preferences override defaults. Back up and remove the file while stopped to reset. Previews save only
-with `--preferences PATH`. Overrides include `--font`, `--temperature-unit c` (or `f`), `--idle-timeout`,
-`--weather-latitude`, `--weather-longitude` and `--weather-name`. Verify rendered fonts. Weather is display-only.
+Choices made in Settings are saved in that file. Back up and remove it while stopped to reset.
+A preview saves only with `--preferences PATH`. Weather is display-only.
 
 ## Fresh Raspberry Pi OS
 
@@ -209,7 +206,7 @@ from the panel.
 Everyone on the allowlist can control the room. Keep the subnet explicit and never forward the site publicly.
 Restart only the owned website unit (`systemctl --user restart scr-browser-status.service`) after selecting
 its release. It restarts on failure after 15 seconds. Check controller availability and receipts with a
-same-value display preference. With a missing bridge, web controls disable and guidance stays available.
+same-value `setting`. With a missing bridge, web controls disable and guidance stays available.
 See the [gateway contract](docs/interface.md#optional-browser-gateway-version-1).
 
 ## Desktop preview
@@ -222,7 +219,7 @@ cd scr.touch_panel
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r app/requirements.txt
-python -B app/scr_touch_panel.py --windowed --theme light
+python -B app/scr_touch_panel.py --windowed
 ```
 
 Supply Tk and venv packages on Linux as needed. On Windows, use `python` and `.venv\Scripts\Activate.ps1`.

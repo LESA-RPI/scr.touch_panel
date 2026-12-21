@@ -1,5 +1,6 @@
-"""Small appearance preferences; atomic writes stay off the Tk thread."""
+"""Saved settings, defined once; atomic writes stay off the Tk thread."""
 
+import collections
 import json
 import os
 import tempfile
@@ -38,61 +39,64 @@ def write_json(path, value, prefix):
     sync_directory(directory)
 
 
-def validated(value):
-    if not isinstance(value, dict):
-        raise ValueError("Expected an appearance settings object")
-    allowed = {
-        "theme": ("auto", "light", "dark"),
-        "clock_format": ("12", "24"),
-        "tips": ("on", "off"),
-        "temperature_unit": ("c", "f"),
-        "blinds_display": ("disabled", "hidden"),
-    }
-    result = {}
-    if "blinds_enabled" in value:
-        if type(value["blinds_enabled"]) is not bool:
-            raise ValueError("Invalid blinds_enabled")
-        result["blinds_enabled"] = value["blinds_enabled"]
-    for key, choices in allowed.items():
-        if key in value:
-            if value[key] not in choices:
-                raise ValueError("Invalid " + key)
-            result[key] = value[key]
-    for key in ("light_at", "dark_at"):
-        if key in value:
-            if type(value[key]) is not int or not 0 <= value[key] < 1440:
-                raise ValueError("Invalid " + key)
-            result[key] = value[key]
-    if "idle_timeout" in value:
-        if type(value["idle_timeout"]) is not int or value["idle_timeout"] not in (
-            0,
-            60,
-            300,
-            900,
-        ):
-            raise ValueError("Invalid idle_timeout")
-        result["idle_timeout"] = value["idle_timeout"]
-    if result.get("light_at", 420) == result.get("dark_at", 1140):
-        raise ValueError("Theme schedule times must differ")
-    return result
+def hourly(first, last):
+    return tuple(("%02d:00" % hour, hour * 60) for hour in range(first, last + 1))
 
 
-def load(path, defaults=None):
+# Every saved setting, once: its default, the Settings page and title it appears under,
+# its choices as (label, value), a note, and when it is shown ("auto_theme", "blinds" or
+# None for always). The panel's pages, the website's pages, the saved file and the
+# website's "setting" command all come from this table, so a new setting is added here only.
+Setting = collections.namedtuple("Setting", "default page title choices note needs")
+ON_OFF = (("On", True), ("Off", False))
+SETTINGS = {
+    "idle_timeout": Setting(300, "screen", "Screen saver", (
+        ("Off", 0), ("1 minute", 60), ("5 minutes", 300), ("15 minutes", 900)),
+        "First touch opens Home. Pauses during commands.", None),
+    "blinds_enabled": Setting(True, "screen", "Blind movement", (("Allowed", True), ("Locked", False)),
+                              "Locked keeps the blind buttons from moving anything.", "blinds"),
+    "home_blinds": Setting(True, "screen", "Blinds on Home", (("Shown", True), ("Hidden", False)), "", None),
+    "theme": Setting("auto", "appearance", "Theme", (
+        ("Light", "light"), ("Dark", "dark"), ("Automatic", "auto")),
+        "Automatic changes between light and dark at the times you choose.", None),
+    "light_at": Setting(7 * 60, "appearance", "Light from", hourly(5, 11), "", "auto_theme"),
+    "dark_at": Setting(19 * 60, "appearance", "Dark from", hourly(16, 22), "", "auto_theme"),
+    "hints": Setting(True, "appearance", "Touch explanations", ON_OFF,
+                     "Short hints at the bottom of the touch panel.", None),
+    "clock_format": Setting("12", "clock", "Time format", (("12-hour", "12"), ("24-hour", "24")), "", None),
+    "temperature_unit": Setting("f", "clock", "Temperature", (("Celsius (°C)", "c"), ("Fahrenheit (°F)", "f")),
+                                "Display only; the room is not changed.", None),
+}
+
+
+def valid(key, value):
+    return isinstance(key, str) and key in SETTINGS and any(type(value) is type(choice) and value == choice  # True is not 1 here
+                                   for _, choice in SETTINGS[key].choices)
+
+
+def shown(settings, page, blinds_connected):
+    """The settings a page shows now, in order."""
+    now = {None: True, "auto_theme": settings["theme"] == "auto", "blinds": blinds_connected}
+    return [key for key, item in SETTINGS.items() if item.page == page and now[item.needs]]
+
+
+def load(path):
+    """All settings, and what was wrong with the file (None when it was fine)."""
+    settings = {key: item.default for key, item in SETTINGS.items()}
     if not path or not os.path.exists(path):
-        return {}, None
+        return settings, None
     try:
-        with open(path) as stream:
-            text = stream.read(4097)
-        if len(text) > 4096:
-            raise ValueError("Appearance settings are too large")
-        value = validated(json.loads(text))
-        if defaults:
-            merged = dict(defaults)
-            merged.update(value)
-            validated(merged)
-        return value, None
-    except (IOError, OSError, ValueError, RecursionError) as error:
-        return {}, str(error)
+        with open(path, encoding="utf-8") as stream:
+            saved = json.loads(stream.read(4097))
+        if not isinstance(saved, dict):
+            raise ValueError("Expected a settings object")
+        saved = {key: value for key, value in saved.items() if key in SETTINGS}
+        wrong = [key for key, value in saved.items() if not valid(key, value)]
+        if wrong:
+            raise ValueError("Invalid settings: " + ", ".join(wrong))
+        return dict(settings, **saved), None
+    except (OSError, ValueError, RecursionError) as error:
+        return settings, str(error)
 
 
 class Preferences(object):
@@ -113,7 +117,7 @@ class Preferences(object):
         self.thread.start()
 
     def save(self, value):
-        value = validated(value)
+        value = dict(value)
         with self.condition:
             if self.closing:
                 return

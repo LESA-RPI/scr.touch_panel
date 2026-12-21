@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from test_scr_touch_panel import Room, adapter, panel
-from lighting_recovery import LightingRecovery
+from test_scr_touch_panel import Room, adapter
+from helpers import bare_panel, panel
 
 
 def gradient_room():
@@ -118,18 +118,13 @@ def test_explicit_selection_replaces_an_external_change():
 @pytest.fixture
 def controller(monkeypatch):
     """Run the real owner poller without Tk, processes, sockets or device access."""
-    state = panel.Panel.__new__(panel.Panel)
-    state.recovery = LightingRecovery()
-    state.closed, state.closing, state.keep_switcher = False, None, True
+    state = bare_panel()
+    state.closed, state.closing = False, None
     state.mode, state.light_state = "room", "connecting"
     state.worker_ready = True
     state.light_capabilities = {}
     state.light_programme, state.light_manual_blocked = None, False
-    state.blinds_connected = False
-    state.release_confirmed = state.light_changes_requested = False
-    state.release_target = state.queued_intent = state.intent_timer = None
     state.pending = {"request_id": "test:1", "action": "acquire", "arguments": {}}
-    state.worker_buffer = ""
     state.last_heartbeat = panel.monotonic()
     state.root = SimpleNamespace(after=lambda *args: state.scheduled.append(args))
     state.scheduled, state.messages, state.events, state.shown = [], [], [], []
@@ -138,7 +133,7 @@ def controller(monkeypatch):
     state.emit = lambda *args, **kwargs: state.events.append((args, kwargs))
     state.cancel_intent = lambda: setattr(state, "queued_intent", None)
     state.update_light_buttons = lambda: None
-    state.poll_journal = state.poll_power = state.poll_status = state.poll_weather = (
+    state.poll_journal = state.poll_power = state.poll_weather = (
         lambda: None
     )
     state.show = state.shown.append
@@ -271,7 +266,7 @@ def test_response_deadline_disables_controls_without_retry(controller, monkeypat
 def test_failed_relaunch_after_confirmed_old_session_keeps_legacy_available(
     controller, monkeypatch
 ):
-    controller.args = SimpleNamespace(journal="unused", expected_master="http://unused", live_lights=False)
+    vars(controller.args).update(journal="unused", expected_master="http://unused", live_lights=False)
     controller.worker = None
     controller.release_confirmed = controller.light_changes_requested = True
     controller.cancel_hold = lambda: None
@@ -290,7 +285,7 @@ def test_failed_relaunch_after_confirmed_old_session_keeps_legacy_available(
 
 
 def test_helper_starts_without_any_hardware_change(controller, monkeypatch):
-    controller.args = SimpleNamespace(journal="unused", expected_master="http://unused", live_lights=False)
+    vars(controller.args).update(journal="unused", expected_master="http://unused", live_lights=False)
     commands = []
     worker = controller.worker
     controller.worker = None

@@ -11,7 +11,7 @@ from time import localtime, monotonic
 from lighting_recovery import LightingRecovery
 from preferences import sync_directory
 from room_actions import RESTARTS
-from panel_common import GAP, WRITES
+from panel_common import GAP, WRITES, alive, enabled, update
 from scr_touch_panel_lights import PRESETS
 
 
@@ -40,20 +40,11 @@ class PanelRecovery:
     restart_verb = "restart-lights"  # the room action of the current or last restart
 
     def init_recovery(self):
-        path = getattr(self.args, "lighting_state", None)
+        path = self.args.lighting_state
         if self.args.live_lights and not path:  # any connected launch: uncertainty must survive a restart
-            socket = getattr(self.args, "control_socket", None)
+            socket = self.args.control_socket
             path = (socket + ".lighting.json") if socket else str(Path.home() / ".cache/scr-panel/lighting-ownership.json")
         self.recovery = LightingRecovery(path, background=True)
-        self.legacy_process = None
-        self.legacy_previous_pid = None
-        self.legacy_stopping_at = None
-        self.legacy_killed = False
-        self.legacy_returning = False
-        self.reconnect_after_exit = False
-        self.legacy_start_requested = self.mode == "original"
-        if self.args.live_lights and (self.mode == "original" or self.recovery.state["status"] == "legacy"):
-            self.mode = "room"
 
     def startup_lighting(self):
         if not self.args.live_lights:
@@ -61,8 +52,6 @@ class PanelRecovery:
         self.legacy_previous_pid = self.previous_legacy_pid()
         if self.recovery.state["status"] == "legacy" or self.legacy_previous_pid is not None:
             self.stop_legacy()
-        elif self.legacy_start_requested:
-            self.show("original")
         elif not self.ownership_blocked():
             self.start_worker()
 
@@ -98,12 +87,12 @@ class PanelRecovery:
 
     def restart_in_progress(self):
         return (self.restart_save_started is not None
-                or getattr(self.room_actions, "running", None) in RESTARTS)
+                or self.room_actions.running in RESTARTS)
 
     def restart_interlock(self):
         if self.restart_in_progress():
             return "Wait for the restart to finish."
-        if getattr(self.recovery, "restart_pending", False):
+        if self.recovery.restart_pending:
             return "Run Check connection before continuing."
         return None
 
@@ -192,8 +181,8 @@ class PanelRecovery:
         self.update_recovery_view()
 
     def update_recovery_view(self):
-        label = getattr(self, "recovery_label", None)
-        if label is None or not label.winfo_exists():
+        label = self.recovery_label
+        if not alive(label):
             return
         # Keep the button in place during its own press; dispatch still checks
         # normal readiness after Tk's global release handler clears the touch.
@@ -220,8 +209,7 @@ class PanelRecovery:
         blind_blocked = not card._system and self.blind_state()["blocked"]
         if blind_blocked:
             text = BLINDS_UNCONFIRMED if status == "normal" else text + " " + BLINDS_UNCONFIRMED
-        if label.cget("text") != text:
-            label.config(text=text)
+        update(label, text=text)
         if card._system and bool(text) != bool(label.winfo_manager()):  # no empty line
             label.pack(fill="x", pady=(0, GAP), after=card._grid) if text else label.pack_forget()
         show_card = card._system or show_restart or blind_blocked or (
@@ -233,18 +221,13 @@ class PanelRecovery:
             card.pack_forget()
 
         checking = status == "checking"
-        text = "Checking…" if checking else "Check connection"
-        style = "normal" if state["can_check"] else "disabled"
-        if button.cget("text") != text or button.cget("state") != style:
-            button.config(text=text, state=style)
+        update(button, text="Checking…" if checking else "Check connection", state=enabled(state["can_check"]))
         if card._system:  # fixed row: only text and state change
             for verb, widget in (("restart-lights", restart), ("restart-services", self.services_button),
                                  ("power-cycle-lights", self.power_cycle_button)):
                 busy = status == "restarting" and self.restart_verb == verb
-                text = "Restarting…" if busy else RESTART_NAMES[verb]
-                style = "disabled" if blocker or not show_restart else "normal"
-                if widget.cget("text") != text or widget.cget("state") != style:
-                    widget.config(text=text, state=style)
+                update(widget, text="Restarting…" if busy else RESTART_NAMES[verb],
+                       state=enabled(show_restart and not blocker))
             return
         if state["can_check"] or checking:
             if not button.winfo_manager():
@@ -255,10 +238,8 @@ class PanelRecovery:
         elif button.winfo_manager():
             button.pack_forget()
         if show_restart:
-            text = "Restarting…" if status == "restarting" else "Restart lights"
-            style = "disabled" if blocker else "normal"
-            if restart.cget("text") != text or restart.cget("state") != style:
-                restart.config(text=text, state=style)
+            update(restart, text="Restarting…" if status == "restarting" else "Restart lights",
+                   state=enabled(not blocker))
             if not restart.winfo_manager():
                 restart.pack(side="left", padx=(GAP, 0))
         elif restart.winfo_manager():
