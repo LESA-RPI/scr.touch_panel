@@ -11,6 +11,10 @@ SSH_ORIGINAL_COMMAND (or argv for a manual run). Nothing free-form is accepted.
   power-cycle-lights  restart-lights, always switching the lights outlet off and on
   restart-services  restart every room service (ROS and Status) to free the memory
                   their tmux server leaks; refused if anything else is in use
+  outlet-tof-on, outlet-tof-off, outlet-hvac-on, outlet-hvac-off
+                  switch one outlet of the power strip and read it back
+  restart-computer  reboot this computer, with the same checks as restart-services;
+                  refused unless it can come back without anyone at its keyboard
 
 Every line printed is one JSON object; the last one has "result". Python 2.7
 (the room computer's ROS Indigo) and Python 3 compatible. Credentials are read
@@ -40,6 +44,7 @@ POWER_CLIENT = HOME + "/scr.status_display/Clients/Power_Client.py"
 COORDINATES = ["0 0", "0 2", "1 1", "2 0", "2 2", "3 0", "3 2", "4 1", "5 0", "5 2"]
 LIGHTS_OUTLET = 2
 SHOWN_OUTLETS = {2: "Lights", 3: "TOF sensors", 8: "HVAC"}
+SWITCHED = {"tof": 3, "hvac": 8}
 COOLDOWN_S = 300
 # Brackets and "python" keep pgrep from matching shells that only mention the name.
 SERVER = "python.*[S]CR_OctaLight_server.py"
@@ -200,8 +205,8 @@ class Pdu(object):
         return self.get("1.3.6.1.4.1.13742.6.5.2.3.1.4.1.1.5")
 
     def switch(self, n, on):
-        if n != LIGHTS_OUTLET:
-            raise ValueError("Only the lights outlet may be switched")
+        if n not in SHOWN_OUTLETS:
+            raise ValueError("This outlet may not be switched")
         error, status, index, rows = self.gen.setCmd(
             self.cmdgen.CommunityData(self.write), self.target(),
             (self.cmdgen.MibVariable("1.3.6.1.4.1.13742.6.4.1.2.1.2.1.%d" % n),
@@ -243,6 +248,7 @@ def status():
         "memory": memory(),
         "services_age_days": services_age_days(),
         "uptime_days": int(float(open("/proc/uptime").read().split()[0]) // 86400),
+        "can_restart_computer": can_restart_computer(),
     }
     try:
         pdu = Pdu()
@@ -282,9 +288,8 @@ def start_light_service(pane, previous_pid):
     raise RuntimeError("The light service did not start")
 
 
-def begin(name):
-    """Shared preflight: one restart at a time, a cooldown, and no Sun/Circ. Returns the
-    held lock (keep it referenced) and the cooldown stamp, or None after refusing."""
+def only_one():
+    """The lock every action holds (keep it referenced), or None after refusing."""
     os.makedirs(STATE) if not os.path.isdir(STATE) else None
     # Programs started here (the room software's tmux) must not inherit the lock and hold it.
     lock = open(os.path.join(STATE, "actions.lock"), "a")
@@ -292,7 +297,16 @@ def begin(name):
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except IOError:
-        return say(result="refused", detail="A restart is already running.")
+        return say(result="refused", detail="Another room action is still running.")
+    return lock
+
+
+def begin(name):
+    """Preflight of the restarts: one at a time, a cooldown, and no Sun/Circ. Returns the
+    held lock and the cooldown stamp, or None after refusing."""
+    lock = only_one()
+    if not lock:
+        return None
     stamp = os.path.join(STATE, name + ".last")
     if os.path.exists(stamp) and time.time() - os.path.getmtime(stamp) < COOLDOWN_S:
         return say(result="refused", detail="This was restarted in the last 5 minutes. Wait, then try again.")
@@ -387,26 +401,34 @@ def restart_lights(power=False):
                detail="Light service restarted; %d of 10 lights answer." % len(up))
 
 
+def in_use():
+    """Why the room's software must not be stopped now, or None."""
+    code, output = run("tmux list-sessions -F '#{session_name} #{session_attached}'", 5)
+    unclear = "Could not check whether the room is in use. Nothing was stopped. Ask at the CSCMS Suite (CII 7015)."
+    if code == 124:
+        return unclear
+    sessions = dict(line.split() for line in output.splitlines() if len(line.split()) == 2)
+    if code == 0 and (set(sessions) - SESSIONS or any(v != "0" for v in sessions.values())):
+        return "Someone else is using the room computer's terminals. Ask at the CSCMS Suite (CII 7015)."
+    code, output = run(ROS + "rosnode list", 15)
+    if code == 124:
+        return unclear
+    if code == 0:
+        others = [n for n in output.split() if n not in NODES and not n.startswith("/scr_panel_lights")]
+        if others:
+            return "Other room software is connected (%s). Ask at the CSCMS Suite (CII 7015)." % ", ".join(others[:3])
+    return None
+
+
 def restart_services():
     held = begin("restart-services")
     if not held:
         return
     lock, stamp = held
     # Everything is checked before stopping anything: nobody may be there to fix a failed start.
-    code, output = run("tmux list-sessions -F '#{session_name} #{session_attached}'", 5)
-    unclear = "Could not check whether the room is in use. Nothing was stopped. Ask at the CSCMS Suite (CII 7015)."
-    if code == 124:
-        return say(result="refused", detail=unclear)
-    sessions = dict(line.split() for line in output.splitlines() if len(line.split()) == 2)
-    if code == 0 and (set(sessions) - SESSIONS or any(v != "0" for v in sessions.values())):
-        return say(result="refused", detail="Someone else is using the room computer's terminals. Ask at the CSCMS Suite (CII 7015).")
-    code, output = run(ROS + "rosnode list", 15)
-    if code == 124:
-        return say(result="refused", detail=unclear)
-    if code == 0:
-        others = [n for n in output.split() if n not in NODES and not n.startswith("/scr_panel_lights")]
-        if others:
-            return say(result="refused", detail="Other room software is connected (%s). Ask at the CSCMS Suite (CII 7015)." % ", ".join(others[:3]))
+    reason = in_use()
+    if reason:
+        return say(result="refused", detail=reason)
     if run("bash -ic 'python -c \"import libtmux\"'", 20)[0] != 0:
         return say(result="failed", detail="The room start scripts cannot run. Nothing was stopped. Ask at the CSCMS Suite (CII 7015).")
     open(stamp, "a").close()
@@ -439,9 +461,57 @@ def restart_services():
     return say(result="done", memory=memory(), detail="Room services restarted; all lights answer.")
 
 
+def switch_outlet(name, on):
+    lock = only_one()
+    if not lock:
+        return
+    outlet = SWITCHED[name]
+    label, word = SHOWN_OUTLETS[outlet], "on" if on else "off"
+    pdu = Pdu()
+    say(step="power", detail="Switching %s %s." % (label, word))
+    if on:
+        switched = pdu.restore(outlet, 20)
+    else:
+        try:
+            pdu.switch(outlet, False)
+        except Exception:
+            pass  # the reply may be lost although it switched: the reading below decides
+        switched = pdu.wait(outlet, False)
+    say(result="done" if switched else "failed",
+        detail="%s switched %s." % (label, word) if switched else
+        "%s could not be confirmed %s. Press Check now in Settings, System." % (label, word))
+
+
+def can_restart_computer():
+    """A reboot must need nobody at the keyboard: root allows it without a password, and the
+    desktop that Sun/Circ and the TV display draw on signs in by itself."""
+    return (run("sudo -n -l /sbin/reboot", 5)[0] == 0
+            and run("grep -rqs '^autologin-user=' /etc/lightdm", 5)[0] == 0)
+
+
+def restart_computer():
+    held = begin("restart-computer")
+    if not held:
+        return
+    lock, stamp = held
+    reason = in_use() or (None if can_restart_computer() else
+                          "Restarting the room computer is not set up. Ask at the CSCMS Suite (CII 7015).")
+    if reason:
+        return say(result="refused", detail=reason)
+    open(stamp, "a").close()
+    os.utime(stamp, None)
+    with open(os.devnull, "r+") as nothing:  # a moment later, so this answer still reaches the panel
+        subprocess.Popen(["sh", "-c", "sleep 3; exec sudo -n /sbin/reboot"], close_fds=True,
+                         stdin=nothing, stdout=nothing, stderr=nothing)
+    say(result="done", detail="The room computer is restarting.")
+
+
 VERBS = {"status": status, "restart-lights": restart_lights,
          "power-cycle-lights": lambda: restart_lights(power=True),
-         "restart-services": restart_services}
+         "restart-services": restart_services, "restart-computer": restart_computer}
+for _name in SWITCHED:
+    for _word, _on in (("on", True), ("off", False)):
+        VERBS["outlet-%s-%s" % (_name, _word)] = lambda name=_name, on=_on: switch_outlet(name, on)
 
 
 def main():

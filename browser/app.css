@@ -162,6 +162,17 @@ input[type=range]:disabled{opacity:.45}
 .facts.wide{gap:0;border-top:1px solid var(--border)}
 .facts.wide>*{padding:8px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
 .facts.wide dd{text-align:right;font-weight:700;padding-left:16px}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--space) 32px}
+.chart{margin:0;min-width:0}
+.plot{display:grid;grid-template:160px / 64px minmax(0,1fr);margin:14px 0 6px}
+.scale,.when{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;line-height:1}
+.scale{flex-direction:column;margin:-6px 0}
+.when{margin:12px 0 10px 64px}
+.plot svg{width:100%;height:100%;overflow:visible}
+.plot path{fill:none;vector-effect:non-scaling-stroke}
+.plot .rule{stroke:var(--border);stroke-width:1px}
+.plot .line{stroke:var(--accent);stroke-width:2px;stroke-linecap:round;stroke-linejoin:round}
+.plot rect{fill:transparent}
 pre{background:var(--bg);padding:12px;overflow-x:auto;font:14px/1.5 ui-monospace,Consolas,'DejaVu Sans Mono',monospace;user-select:all}
 .steps{list-style:none;counter-reset:step;padding:0;display:grid;gap:8px}
 .steps li{counter-increment:step;display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--surface)}

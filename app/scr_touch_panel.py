@@ -31,6 +31,7 @@ from panel_helper import PanelHelper
 from panel_lights import PanelLights
 from panel_power import PanelPower, PowerActions
 from panel_recovery import PanelRecovery
+from panel_room_power import PanelRoomPower, PowerHistory
 from panel_screensaver import PanelScreensaver
 from panel_twin import PanelTwin
 from panel_views import PanelViews
@@ -54,7 +55,8 @@ def unhover(event):
         pass
 
 
-class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, PanelViews, PanelScreensaver, PanelGuidance, PanelTwin):
+class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, PanelViews, PanelScreensaver, PanelGuidance, PanelTwin,
+            PanelRoomPower):
     # Every starting value lives here once; __init__ only builds what needs building.
     recovery = room_actions = power = journal = preferences = control_bridge = None
     # Light helper and the one request it may have.
@@ -75,7 +77,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     # Legacy, room restarts and panel power.
     legacy_process = legacy_previous_pid = legacy_stopping_at = None
     legacy_returning = False
-    restart_save_started = restore_after_restart = auto_restart_day = recovery_displayed = None
+    restart_save_started = computer_back_by = restore_after_restart = auto_restart_day = recovery_displayed = None
     power_deadline = power_sequence = power_dialog = power_dialog_close = None
     power_cleanup_confirmed = power_checkpoint_saved = False
     # Where the panel is.
@@ -106,6 +108,8 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.settings, self.preference_error = load_preferences(args.preferences)
         self.resources, self.forecast = Job(health), Job(weather_data.fetch)
         self.preferences = Preferences(args.preferences) if args.preferences else None
+        self.power_history = PowerHistory(args.preferences and os.path.join(
+            os.path.dirname(os.path.abspath(args.preferences)), "power-history.json"))
         self.started, self.run_id = monotonic(), uuid.uuid4().hex
         self.boot_id, self.last_touch = boot_identity(), self.started
         self.room_actions = RoomActions(

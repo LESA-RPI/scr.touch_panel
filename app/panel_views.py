@@ -88,6 +88,8 @@ class PanelViews:
         try:
             if self.page == "system":
                 self.system_contents()
+            elif self.page == "power":
+                self.power_contents()
             elif self.page == "about":
                 self.about_contents(self.body)
             else:

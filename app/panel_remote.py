@@ -89,6 +89,7 @@ def snapshot(panel):
         ),
         "health": panel.health_cache,
         "room_diagnostics": panel.room_diagnostics(),
+        "room_power": panel.room_power(),
         "blinds": panel.blind_state(),
     }
 

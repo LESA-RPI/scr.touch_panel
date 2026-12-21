@@ -65,13 +65,17 @@ STATUS = {"result": "status", "lights_answering": 10, "lights_missing": 0, "ligh
           "ros_master": True, "status_service": True, "programme_running": False, "uptime_days": 3,
           "memory": {"available_mb": 6000, "total_mb": 7900, "swap_used_mb": 0, "tmux_mb": 900, "status_mb": 800},
           "power": {"watts": 160, "outlets": {"Lights": True, "TOF sensors": True, "HVAC": True}},
-          "services_age_days": 3}
+          "services_age_days": 3, "can_restart_computer": True}
 
 
 def room_computer(command, **kwargs):
     """Stand-in for ssh to the room computer: the fixed verbs answer with canned replies."""
     verb = command[-1]
-    if verb == "status":
+    if verb.startswith("outlet-"):
+        name = {"tof": "TOF sensors", "hvac": "HVAC"}[verb.split("-")[1]]
+        STATUS["power"]["outlets"][name] = verb.endswith("-on")
+        lines = [{"result": "done", "detail": "Pretend room: switched."}]
+    elif verb == "status":
         lines = [STATUS]
     else:
         lines = [{"step": "stopping", "detail": "Pretend room: stopping."},

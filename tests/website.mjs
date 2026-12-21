@@ -84,7 +84,7 @@ try {
   const pages = { home: 'home', 'lights-white': 'lights/white', 'lights-scenes': 'lights/scenes', 'lights-programmes': 'lights/programmes',
     'lights-channels': 'lights/channels', help: 'guide', 'help-topic': `guide/${topic}`, tour: 'tour', 'tour-combo': `tour/${combo}`,
     settings: 'settings', 'settings-screen': 'settings/screen', 'settings-clock': 'settings/clock', system: 'settings/system',
-    about: 'settings/about' };
+    power: 'settings/power', about: 'settings/about' };
   const everyPage = async (device, theme, names = Object.keys(pages)) => {
     const tab = await Tab.start(device, theme);
     for (const name of names) {
@@ -114,6 +114,8 @@ try {
     await tab.press('24-hour');
     await tab.until('the saved choice', "document.querySelector('.list .v').innerText === '24-hour'");
     await tab.open(urls.pressed, 'home');
+    await tab.press('Dimmer', '· 90%');
+    await tab.press('Undo', 'Lights are on · Sat');
     await tab.press('Ready', 'Check connection');
     await tab.picture('phone-sheet');
   };

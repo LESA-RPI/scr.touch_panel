@@ -104,6 +104,7 @@ class Pictures(Walk):
             ("tour", self.open_tour), ("tour-combo", lambda: self.choose_guide(stop)),
             ("settings-screen", settings("screen")), ("settings-appearance", settings("appearance")),
             ("settings-clock", settings("clock")), ("settings-about", settings("about")),
+            ("power", settings("power")),
             ("system", settings("system")), ("clock", lambda: self.show("saver")),
         ]
         yield from everyday

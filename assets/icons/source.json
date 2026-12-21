@@ -12,6 +12,7 @@
     "flask-conical",
     "activity",
     "clock",
+    "power",
     "circle-check",
     "circle-slash",
     "layers",

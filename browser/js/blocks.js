@@ -35,6 +35,19 @@ export function slider(action, args, field, value, { low, high, step, unit = '',
 // Name and value pairs; a value that needs attention is marked.
 export const facts = (rows, cls = 'facts') => `<dl class="${cls}">${rows.map(([name, value, warn]) =>
   `<dt>${esc(name)}</dt><dd class="${warn ? 'warn-text' : ''}">${esc(value ?? '–')}</dd>`).join('')}</dl>`;
+// One thin line over time, drawn from the panel's own points. Touch or point at it to read a value.
+export function chart({ title, points, labels, top, summary, hours_each: each }) {
+  const x = (i) => ((i / (points.length - 1)) * 100).toFixed(2), y = (watts) => (100 - (watts / top) * 100).toFixed(1);
+  const line = points.map((watts, i) => (watts == null ? '' : `${points[i - 1] == null ? `M${x(i)} ${y(watts)}` : ''}L${x(i)} ${y(watts)}`)).join('');
+  const wide = 100 / (points.length - 1);
+  const when = (i) => ((points.length - 1 - i) * each < 1 ? 'in the last hour' : `${Math.round((points.length - 1 - i) * each)} h ago`);
+  return `<figure class="chart"><figcaption>${esc(title)}</figcaption>
+    <div class="plot"><div class="scale">${[top, top / 2, 0].map((watts) => `<span>${num(watts)} W</span>`).join('')}</div>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${esc(`${title}. ${summary}`)}">
+        <path class="rule" d="M0 0H100M0 50H100M0 100H100"/><path class="line" d="${line}"/>
+        ${points.map((watts, i) => (watts == null ? '' : `<rect x="${(i - 0.5) * wide}" y="0" width="${wide}" height="100"><title>${num(watts)} W, ${when(i)}</title></rect>`)).join('')}</svg></div>
+    <div class="when">${labels.map((text) => `<span>${esc(text)}</span>`).join('')}</div><p class="muted small">${esc(summary)}</p></figure>`;
+}
 export const link = (href, title, note = '', kind = '') => `<a href="${href}">${kind ? icon(kind) : ''}<span class="t">${esc(title)}${
   note ? `<small>${esc(note)}</small>` : ''}</span>${icon('chevron-right', 'chev')}</a>`;
 export const links = (rows) => `<nav class="list">${rows.join('')}</nav>`;

@@ -1,8 +1,8 @@
 import { store, blocked } from './api.js';
 import { esc, icon, ago, clockTime, roomTime } from './ui.js';
-import { S, L, content, button, facts, link, links, split, sideLink, status, lightsNow, health } from './blocks.js';
+import { S, L, content, button, facts, link, links, split, sideLink, status, lightsNow, health, chart } from './blocks.js';
 
-const PAGES = [['screen', 'Screen'], ['appearance', 'Appearance'], ['clock', 'Date & weather'], ['system', 'System'], ['about', 'About']];
+const PAGES = [['screen', 'Screen'], ['appearance', 'Appearance'], ['clock', 'Date & weather'], ['system', 'System'], ['power', 'Power'], ['about', 'About']];
 
 // Settings come from the panel's own table (app/preferences.py): same titles, choices and notes.
 function saved(page) {
@@ -47,6 +47,18 @@ function system() {
       ${links(staff.map(({ title, reference }) => link(`#settings/help/${encodeURIComponent(title)}`, title, `${reference.machine} · ${reference.steps.length} step${reference.steps.length > 1 ? 's' : ''}`)))}</section>`;
 }
 
+// The panel's Power page: the same charts and words; switching stays at the panel.
+function power() {
+  const room = S().room_power || {};
+  return `<section class="stack"><div class="row"><h3>Power use</h3><span class="spacer"></span>
+      <span class="muted small">${esc(room.now || 'Not known now')}${room.age_s == null ? '' : ` · read ${esc(ago(room.age_s))}`}</span></div>
+      <div class="charts">${(room.charts || []).map(chart).join('')}</div></section>
+    <section class="stack"><h3>Outlets and room computer</h3>${facts([...(room.outlets || []).map(({ name, on }) => [name, on ? 'On' : 'Off', !on]),
+      ['Room computer', room.computer || 'Not known now']], 'facts wide')}
+      <p class="muted small">Switch them on the touch panel: Settings → Power.</p></section>
+    ${saved('power')}`;
+}
+
 function maintenance(title) {
   const { text, reference } = (content().help || []).find((item) => item.title === title) || {};
   if (!reference) return '<p>Topic not found.</p>';
@@ -64,7 +76,7 @@ const about = () => `${facts([['Version', S().app_version || content().app_versi
 export const settingsTitle = (page) => (page.startsWith('help/') ? decodeURIComponent(page.slice(5)) : PAGES.find(([id]) => id === page)?.[1]);
 export function settings(chosen) {
   const page = settingsTitle(chosen) ? chosen : 'screen', open = page.startsWith('help/') ? 'system' : page;
-  const body = open !== page ? maintenance(settingsTitle(page)) : { clock, system, about }[page]?.()
+  const body = open !== page ? maintenance(settingsTitle(page)) : { clock, system, power, about }[page]?.()
     || `${saved(page)}${page === 'appearance' ? '<p class="muted small">The website follows your device\'s light or dark setting.</p>' : ''}`;
   return split(PAGES.map(([id, title]) => sideLink(`#settings/${id}`, title, id, id === open)).join(''), `<h2>${esc(settingsTitle(page))}</h2>${body}`, Boolean(chosen));
 }

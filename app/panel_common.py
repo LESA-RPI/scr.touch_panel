@@ -30,6 +30,7 @@ SETTINGS_PAGES = [
     ("Appearance", "appearance"),
     ("Date & weather", "clock"),
     ("System", "system"),
+    ("Power", "power"),
     ("About", "about"),
 ]
 SETTINGS = [name for _, name in SETTINGS_PAGES]

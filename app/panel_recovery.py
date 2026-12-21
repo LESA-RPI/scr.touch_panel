@@ -10,7 +10,7 @@ from time import localtime, monotonic
 
 from lighting_recovery import LightingRecovery
 from preferences import sync_directory
-from room_actions import RESTART_NAMES, RESTART_NOTES, RESTARTS
+from room_actions import COMPUTER_BACK_S, RESTART_NAMES, RESTART_NOTES, RESTARTS
 from panel_common import GAP, WRITES, alive, enabled, update
 from scr_touch_panel_lights import PRESETS
 
@@ -110,7 +110,7 @@ class PanelRecovery:
         return self.root is not None and bool(self.root.tk.call("grab", "current"))
 
     def restart_in_progress(self):
-        return (self.restart_save_started is not None
+        return (self.restart_save_started is not None or self.computer_back_by is not None
                 or self.room_actions.running in RESTARTS)
 
     def restart_interlock(self):
@@ -152,9 +152,11 @@ class PanelRecovery:
         actions = self.room_actions
         if self.restart_in_progress():
             title = {"restart-services": "Restarting room services",
+                     "restart-computer": "Restarting the room computer",
                      "power-cycle-lights": "Power-cycling lights"}.get(self.restart_verb, "Restarting lights")
             result.update(status="restarting", title=title,
                           detail=(actions.progress if actions.running in RESTARTS else
+                                  "Waiting for the room computer to come back." if self.computer_back_by else
                                   "Saving the lighting recovery checkpoint.") or "Working on the room computer.",
                           can_check=False, write_blocked=True)
         problem = self.light_problem
@@ -291,7 +293,7 @@ class PanelRecovery:
         if not (actions and actions.configured and self.args.live_lights):
             return "Restart lights is unavailable."
         if actions.running:
-            return "The room status check is running. Try again when it finishes."
+            return "The room computer is busy. Try again in a moment."
         if self.recovery.error or self.recovery.pending:
             return "Wait for lighting recovery to finish saving or ask at the CSCMS Suite (CII 7015)."
         if self.page == "legacy" or self.legacy_active():
@@ -314,7 +316,8 @@ class PanelRecovery:
             return
         name = RESTART_NAMES[verb]
         self.confirmation_dialog(name + "?", RESTART_NOTES[verb], name,
-                                 lambda close, say: (close(), self.confirm_restart_lights(verb)))
+                                 lambda close, say: (close(), self.confirm_restart_lights(verb)),
+                                 "I have stopped any recording or experiment" if verb == "restart-computer" else None)
 
     def confirm_restart_lights(self, verb="restart-lights"):
         blocker = self.restart_lights_blocker()
@@ -367,6 +370,8 @@ class PanelRecovery:
         status_started = False
         if self.restart_save_started is not None:
             self.start_saved_restart()
+        elif self.computer_back_by is not None:
+            self.services_after_computer()
         elif self.auto_restart_due():
             self.auto_restart_day = localtime().tm_yday  # one try a night, whatever the outcome
             self.emit("auto_restart", age_days=actions.status.get("services_age_days"))
@@ -379,14 +384,21 @@ class PanelRecovery:
             if status_started or actions.progress != before or self.page == "system":
                 self.refresh_room_views()
             return
-        if result["verb"] in RESTARTS:
+        if result["verb"] == "status":
+            self.power_reading(result)
+        else:
             self.emit("room_action_result", result=result)
+            actions.status_at = actions.status_at and actions.status_at - 3600  # look again soon
+        if result["verb"] in RESTARTS:
             outcome = result.get("result")
             if outcome == "refused":
                 self.restore_after_restart = None  # nothing was changed, so nothing to put back
-            if outcome in ("done", "partial", "refused"):
+            if result["verb"] == "restart-computer" and outcome == "done":
+                self.computer_back_by = monotonic() + COMPUTER_BACK_S
+                actions.status, actions.status_at = None, actions.clock()  # what it said before no longer counts
+                self.lighting_feedback("The room computer is restarting. Controls come back by themselves.")
+            elif outcome in ("done", "partial", "refused"):
                 self.lighting_feedback(result.get("detail", "Lights restarted.") + " Checking the lights.")
-                actions.status_at = None  # refresh Room services soon
                 if self.recovery_snapshot(ignore_touch=True)["can_check"]:
                     self.restore_until = monotonic() + 120
                     try:
@@ -404,6 +416,20 @@ class PanelRecovery:
             self.update_light_buttons()
         self.refresh_room_views()
 
+    def services_after_computer(self):
+        """The room computer starts nothing by itself: once it is back, start the room services."""
+        actions = self.room_actions
+        status = actions.status or {}
+        if monotonic() > self.computer_back_by:
+            self.computer_back_by = self.restore_after_restart = None
+            self.lighting_feedback("The room computer did not come back. Ask at the CSCMS Suite (CII 7015).")
+            self.update_light_buttons()
+        elif actions.running is None and status.get("uptime_days") == 0 and status.get("ros_master") is False:
+            self.computer_back_by, self.restart_verb = None, "restart-services"
+            actions.start("restart-services")
+        elif actions.running is None and actions.clock() - actions.status_at > 40:
+            actions.start("status")
+
     def auto_restart_due(self):
         age = (self.room_actions.status or {}).get("services_age_days")
         return (self.settings["weekly_restart"] and isinstance(age, int) and age >= AUTO_RESTART_DAYS and self.room_actions.reachable is True
@@ -414,6 +440,7 @@ class PanelRecovery:
 
     def refresh_room_views(self):
         self.update_recovery_view()
+        self.update_power_page()
         rows = self.diagnostics_rows
         if self.page == "system" and rows is not None:
             try:

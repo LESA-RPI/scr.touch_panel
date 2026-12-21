@@ -34,7 +34,7 @@ def test_restart_lights_dialog_requires_confirmation_and_rechecks_the_slot(view)
     view.room_actions.running = "status"
     confirm.invoke()
     assert started == [] and not view.recovery.restart_pending
-    assert "room status check is running" in view.recovery_label.cget("text")
+    assert "room computer is busy" in view.recovery_label.cget("text")
     view.room_actions.running = None
     view.update_recovery_view()
     open_dialog()["Restart lights"].invoke()
@@ -51,7 +51,7 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
     view.root.update()
     assert (view.root.winfo_width(), view.root.winfo_height()) == (1280, 800)
     assert view.restart_button.winfo_ismapped() and view.restart_button.cget("state") == "disabled"
-    assert "room status check is running" in view.recovery_label.cget("text")
+    assert "room computer is busy" in view.recovery_label.cget("text")
     assert view.legacy_button.cget("state") == "normal"
 
     view.room_actions.running = "restart-lights"

@@ -11,15 +11,20 @@ import os
 import subprocess
 from time import monotonic
 
-VERBS = {"status": 30, "restart-lights": 330, "power-cycle-lights": 330, "restart-services": 480}  # seconds
+VERBS = {"status": 30, "restart-lights": 330, "power-cycle-lights": 330, "restart-services": 480,
+         "restart-computer": 60}  # seconds
+OUTLETS = {"TOF sensors": "tof", "HVAC": "hvac"}  # the ones a person may switch: name on the strip, name in the verb
+VERBS.update(("outlet-%s-%s" % (name, word), 60) for name in OUTLETS.values() for word in ("on", "off"))
 RESTART_NAMES = {"restart-lights": "Restart lights", "power-cycle-lights": "Power-cycle lights",
-                 "restart-services": "Restart room services"}
+                 "restart-services": "Restart room services", "restart-computer": "Restart room computer"}
 RESTART_NOTES = {
     "restart-lights": "The light software restarts and the panel checks all ten lights, about 30 seconds. The lights stay on. If a light is not answering, they are also switched off and on, and the room is dark for about a minute.",
     "power-cycle-lights": "The ceiling lights are switched off and on at the power strip. The room is dark for about a minute, then the panel checks all ten lights. Use this when a light is still missing after Restart lights.",
     "restart-services": "All the room computer's software restarts: lights, blinds, sensors, Sun/Circ and the TV display. The lights stay as they are; controls pause for about 2 minutes. Use this when the room feels slow or Room health asks for it.",
+    "restart-computer": "The room computer switches off and on, then starts the room software again, about 5 minutes. The lights stay as they are; controls pause. Anything else open on that computer is closed. Use this when Restart room services did not help.",
 }
 RESTARTS = tuple(RESTART_NAMES)
+COMPUTER_BACK_S = 600  # a restarted room computer answers again well before this
 WEBSITE_RESTARTS = ("restart-lights", "restart-services")  # the room stays lit: may be asked from a phone
 STATUS_EVERY_S = 300
 
@@ -105,7 +110,7 @@ class RoomActions:
         verb, self.process, self.verb = self.verb, None, None
         if finished is None and verb != "status" and not timed_out:
             self.lost = verb, self.started + VERBS[verb]
-            self.progress = "Lost contact with the room computer. Waiting until the restart must have finished."
+            self.progress = "Lost contact with the room computer. Waiting until it must have finished."
         if finished is None:
             finished = {"result": "failed",
                         "detail": "The room computer did not answer." if not timed_out

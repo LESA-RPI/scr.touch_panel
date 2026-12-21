@@ -4,7 +4,7 @@ Use the Beta touch panel or room website to control the LESA Smart Conference Ro
 
 | Page | What you can do |
 |---|---|
-| Home | Turn the lights on or off, open, close or lift the blinds, and see the time and outdoor weather. Lights on applies Fid. **Undo** reverses a light change for 30 seconds. |
+| Home | Turn the lights on or off, open, close or lift the blinds, and see the time and outdoor weather. Lights on applies Fid. **Dimmer** and **Brighter** change the level and keep the colour. **Undo** reverses the last light change. |
 | Lights | Adjust white light, choose a scene, run a programme when available, or mix the light colours. |
 | Help | Numbered steps for everyday tasks and for when something goes wrong, gentlest fix first. |
 | Tour | A live 3D picture of the room: the lights as they are now, and what each kind of sensor sees. Touch the floor to try a seat. Positions are approximate. |
@@ -25,7 +25,10 @@ whether the room accepted a request. **Settings → Screen** can lock or hide th
   Restart room services, Power-cycle lights, Restart panel. Each asks first and says what happens.
   Restart lights keeps the lights on unless one is off the network; then the room is dark for
   about a minute. Wait for the follow-up check; after an error, choose **Check connection**.
-- Room services restart themselves weekly in the early morning when nobody is using the panel.
+- **Settings → Power** shows the room's power use for the last day and week, and turns the TOF sensor and
+  HVAC outlets off or on (at the touch panel, after a confirmation).
+- Room services restart themselves weekly in the early morning when nobody is using the panel. Pause this
+  in Settings → Power.
 - **Legacy** opens the original app from **Settings → System**.
   Website lighting pauses while Legacy is open. Choose **Home** to return to Beta.
   The panel stops Sun/Circ and checks the lights before returning to Ready.

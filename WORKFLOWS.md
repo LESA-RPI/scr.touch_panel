@@ -7,8 +7,8 @@
 - The Ubuntu room PC owns ROS, the native ten-fixture server and Status (Sun/Circ and TV display).
   Keep room services separate from panel/website maintenance. Coordinate with other users and stop
   experiments and recordings, including on other computers, before interrupting shared work.
-- Switch Raritan outlets only through `room/room_action.py restart-lights`. It can switch only the Lights
-  outlet. Use the panel's confirmed action. Any other room-service restart needs the researcher's yes.
+- Switch Raritan outlets only through `room/room_action.py`, using the panel's confirmed actions. It can switch
+  the Lights (restarts only), TOF sensors and HVAC outlets. Any other room-service restart needs the researcher's yes.
 - Treat Room health and ROS registration as diagnostics. Verify physical devices, sensor feeds and
   recording separately. Use the existing HVAC client's passive feed for future readings because
   its connection is shared and unlocked. TV/Status has no verified measurement read API.
@@ -118,7 +118,11 @@ or remove only the added one. Use an authorized reboot test. Autostart does not 
 exec so tmux never inherits it), refuse overlap and active Sun/Circ, and keep a five-minute cooldown.
 `restart-lights` verifies the outlet first and cycles power only for a missing light; `power-cycle-lights`
 always cycles it; `restart-services` restarts the room PC's light, blinds, sensor and Status software.
-The panel runs `restart-services` itself once a week at 04:00 after two idle hours, once a night at most.
+The panel runs `restart-services` itself once a week at 04:00 after two idle hours, once a night at most,
+unless Weekly restart is Paused in Settings → Power.
+`restart-computer` stays off until an administrator of the room PC sets up both: a sudoers entry allowing
+only `/sbin/reboot` without a password, and automatic desktop sign-in (Sun/Circ and the TV display draw there).
+Power readings are kept for a week in `power-history.json` beside the panel's saved settings.
 After SSH loss, an action can still run.
 Observe first and use Check connection. [Reply contract](docs/interface.md#room-actions)
 

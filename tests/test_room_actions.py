@@ -291,3 +291,50 @@ def test_restart_services_refuses_when_it_cannot_tell_who_is_using_the_room(room
     reply = json.loads(capsys.readouterr().out)
     assert reply["result"] == "refused" and "Nothing was stopped" in reply["detail"]
     assert not any("kill-server" in c for c in commands)
+
+
+@pytest.mark.parametrize("verb, outlet, on", [("outlet-tof-off", 3, False), ("outlet-hvac-on", 8, True)])
+def test_the_room_script_switches_one_outlet_and_reads_it_back(room_script, tmp_path, monkeypatch, capsys, verb, outlet, on):
+    script = room_script
+    script.STATE = str(tmp_path)
+    state = {3: True, 8: False}
+
+    class Pdu:
+        wait, restore = script.Pdu.wait, script.Pdu.restore
+
+        def outlet_on(self, number):
+            return state[number]
+
+        def switch(self, number, value):
+            state[number] = value
+            raise RuntimeError("sensitive community value")  # the reply was lost; the reading decides
+
+    script.Pdu = Pdu
+    script.VERBS[verb]()
+    output = capsys.readouterr().out
+    assert json.loads(output.splitlines()[-1])["result"] == "done" and "sensitive" not in output
+    assert state[outlet] is on and set(script.SWITCHED.values()) == {3, 8}  # the lights only through their restarts
+
+
+def test_the_strip_refuses_every_other_outlet(room_script):
+    with pytest.raises(ValueError):
+        room_script.Pdu.switch(SimpleNamespace(), 5, False)
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+def test_the_room_computer_restarts_only_when_it_can_come_back_alone(room_script, tmp_path, allowed, capsys):
+    script = room_script
+    script.STATE = str(tmp_path)
+    script.programme_running, script.in_use = lambda: False, lambda: None
+    script.run = lambda command, timeout=20: (0 if allowed or "autologin" not in command else 1, "")
+    started = []
+    script.subprocess = SimpleNamespace(Popen=lambda command, **kwargs: started.append(command))
+    script.restart_computer()
+    reply = json.loads(capsys.readouterr().out)
+    assert reply["result"] == ("done" if allowed else "refused") and len(started) == allowed
+    assert (tmp_path / "restart-computer.last").exists() is allowed
+
+
+def test_the_panel_asks_only_for_verbs_the_room_script_has(room_script):
+    from room_actions import VERBS
+    assert set(VERBS) == set(room_script.VERBS)

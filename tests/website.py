@@ -16,7 +16,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, folder) for folder in ("app", "browser", "tests")]
 from helpers import bare_panel, fake_room_actions, shared_worker  # noqa: E402
 import panel_remote  # noqa: E402
+from panel_room_power import PowerHistory, STEP_S  # noqa: E402
 import serve  # noqa: E402
+from panel_common import light_selection  # noqa: E402
 from panel_control import command  # noqa: E402
 from scr_touch_panel_lights import GRADIENT, PRESETS, setter_words  # noqa: E402
 
@@ -35,10 +37,15 @@ class Room:
             theme="light", worker_buffer="", render=lambda: None, blinds_connected=True, apply=self.apply,
             health_cache={"power": "OK", "temperature": 48, "ram_available": 500, "ram_total": 900,
                           "disk_available": 20.0, "uptime": 3.0},
-            room_actions=fake_room_actions(status_observation=(time.monotonic(), "now"), reachable=True, rows=lambda: [
+            power_history=PowerHistory(None),
+            room_actions=fake_room_actions(status_observation=(time.monotonic(), "now"), reachable=True, status={
+                "uptime_days": 12, "power": {"watts": 160, "outlets": {"Lights": True, "TOF sensors": True, "HVAC": False}}},
+                                           rows=lambda: [
                 {"name": "Ceiling lights", "state": "listed", "text": "10 of 10 answering"},
                 {"name": "Room computer memory", "state": "listed", "text": "5.9 GB free"}]))
         shared_worker(panel)
+        now = int(time.time() // STEP_S)
+        panel.power_history.points = {now - i: [150 + i * 37 % 60 + (i // 40 % 2) * 80, 3] for i in range(500) if i % 90 > 8}
         panel.args.timezone, panel.args.weather_name = "America/New_York", "Troy, NY"
         panel.recovery.state["status"] = status
         self.apply("channels", values=PRESETS["Fid"])
@@ -56,7 +63,8 @@ class Room:
         else:
             words = [20000 if values.get("intensity", 1) else 0] * 8
         reply = {"state": "completed", "fixtures": 10, "words": words, "fixture_words": [[light, words] for light in FIXTURES]}
-        self.panel.set_confirmed(action, reply)
+        self.panel.set_confirmed(light_selection(action, values), reply)
+        self.panel.remember_for_undo(action, values, reply)
         self.panel.sliders_follow(action, values, reply)
 
     def read(self):
