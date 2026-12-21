@@ -60,8 +60,9 @@ class PowerHistory:
             charts.append({
                 "title": title, "points": points, "labels": labels, "hours_each": width / 4,
                 "top": next((top for top in TOPS if top >= highest), highest),
-                "summary": "{} to {} W, average {} W".format(min(known), highest, round(sum(known) / len(known)))
-                if known else "No readings yet. One arrives every 5 minutes."})
+                "summary": "No readings yet. One arrives every 5 minutes." if not known
+                else "%d W" % highest if min(known) == highest
+                else "%d to %d W, average %d W" % (min(known), highest, round(sum(known) / len(known)))})
         return charts
 
 
@@ -122,7 +123,7 @@ class PanelRoomPower:
             if not alive(canvas):
                 return
             canvas.delete("all")
-            left, right, top, bottom = 64, canvas.winfo_width() - 4, 12, 150
+            left, right, top, bottom = 64, canvas.winfo_width() - 5, 12, 150
             font = (self.font_family, 13)
             for part in (0, 0.5, 1):
                 y = bottom - (bottom - top) * part
@@ -138,8 +139,9 @@ class PanelRoomPower:
                     run += [left + index * step, bottom - (bottom - top) * watts / chart["top"]]
                 elif run:
                     if len(run) == 2:  # one reading alone is a dot
-                        run = [run[0] - 1, run[1], run[0] + 1, run[1]]
-                    canvas.create_line(*run, fill=self.accent, width=2, capstyle="round", joinstyle="round")
+                        canvas.create_oval(run[0] - 4, run[1] - 4, run[0] + 4, run[1] + 4, fill=self.accent, width=0)
+                    else:
+                        canvas.create_line(*run, fill=self.accent, width=2, capstyle="round", joinstyle="round")
                     run = []
             update(note, text=chart["summary"])
 

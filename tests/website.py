@@ -45,7 +45,7 @@ class Room:
                 {"name": "Room computer memory", "state": "listed", "text": "5.9 GB free"}]))
         shared_worker(panel)
         now = int(time.time() // STEP_S)
-        panel.power_history.points = {now - i: [150 + i * 37 % 60 + (i // 40 % 2) * 80, 3] for i in range(500) if i % 90 > 8}
+        panel.power_history.points = {now - i: [150 + i * 37 % 60 + (i // 40 % 2) * 80, 3] for i in range(500) if i % 90 > 8 or i == 4}
         panel.args.timezone, panel.args.weather_name = "America/New_York", "Troy, NY"
         panel.recovery.state["status"] = status
         self.apply("channels", values=PRESETS["Fid"])

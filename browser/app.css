@@ -172,6 +172,7 @@ input[type=range]:disabled{opacity:.45}
 .plot path{fill:none;vector-effect:non-scaling-stroke}
 .plot .rule{stroke:var(--border);stroke-width:1px}
 .plot .line{stroke:var(--accent);stroke-width:2px;stroke-linecap:round;stroke-linejoin:round}
+.plot .dot{stroke-width:8px}
 .plot rect{fill:transparent}
 pre{background:var(--bg);padding:12px;overflow-x:auto;font:14px/1.5 ui-monospace,Consolas,'DejaVu Sans Mono',monospace;user-select:all}
 .steps{list-style:none;counter-reset:step;padding:0;display:grid;gap:8px}
