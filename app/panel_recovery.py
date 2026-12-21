@@ -17,6 +17,7 @@ from scr_touch_panel_lights import PRESETS
 
 BLINDS_UNCONFIRMED = "Blinds may not have finished moving. Check them, then press Check connection."
 # Room services leak memory; restart them weekly in the quiet hour when nobody is using the panel.
+STUCK = "Still stuck? Open Legacy, the original app, or ask at the CSCMS Suite (CII 7015)."
 AUTO_RESTART_DAYS, AUTO_RESTART_HOUR, AUTO_RESTART_IDLE_S = 7, 4, 2 * 3600
 RESTART_NAMES = {"restart-lights": "Restart lights", "power-cycle-lights": "Power-cycle lights",
                  "restart-services": "Restart room services"}
@@ -111,6 +112,10 @@ class PanelRecovery:
         """Anything that must finish before a new light action starts."""
         return bool(self.pending or self.queued_intent or self.handoff_busy())
 
+    def dialog_open(self):
+        """A question or a list waits for a touch: redrawing the page now would close it."""
+        return self.root is not None and bool(self.root.tk.call("grab", "current"))
+
     def restart_in_progress(self):
         return (self.restart_save_started is not None
                 or self.room_actions.running in RESTARTS)
@@ -194,18 +199,15 @@ class PanelRecovery:
                    lambda: self.confirm_power("reboot"), lambda: self.confirm_power("shutdown")]
         self.services_button = self.power_cycle_button = None
         if card._system:
-            # Status goes under the buttons, so changing text never moves a touch target.
-            self.recovery_label = self.wrap_label(self.label(card))
             buttons = self.action_grid(card, [(text, action, note) for (text, note), action in zip(FIXES, actions)], 3)
-            card._grid = buttons[0].master.master
             self.recovery_button, self.restart_button, self.services_button, self.power_cycle_button = buttons[:4]
             self.power_buttons = [(buttons[4], "reboot"), (buttons[5], "shutdown")]
             stuck = tk.Frame(card, bg=self.bg)
             stuck.pack(fill="x", pady=(GAP, 0))
             self.legacy_button = self.button(stuck, "Legacy", lambda: self.show("original"))
             self.legacy_button.pack(side="right")
-            self.text(stuck, "Still stuck? Open Legacy, the original app, or ask at the CSCMS Suite (CII 7015).",
-                      "small", True, side="left", expand=True, padx=(0, 2 * GAP))
+            # A problem takes over this line, under the buttons, so no touch target ever moves.
+            self.recovery_label = self.text(stuck, STUCK, "small", side="left", expand=True, padx=(0, 2 * GAP))
         else:
             row = tk.Frame(card, bg=self.bg)
             row.pack(anchor="w", pady=(0, GAP))
@@ -232,7 +234,7 @@ class PanelRecovery:
         blocker = self.restart_lights_blocker() if show_restart else None
         detail = state.get("detail", "")
         if card._system:
-            text = "" if status == "normal" else state.get("title", "") + ". " + detail
+            text = "" if status == "normal" else detail
         elif status == "returning":
             text = "Reading current settings before everyday controls return."
         else:
@@ -245,9 +247,7 @@ class PanelRecovery:
         blind_blocked = not card._system and self.blind_state()["blocked"]
         if blind_blocked:
             text = BLINDS_UNCONFIRMED if status == "normal" else text + " " + BLINDS_UNCONFIRMED
-        update(label, text=text)
-        if card._system and bool(text) != bool(label.winfo_manager()):  # no empty line
-            label.pack(fill="x", pady=(0, GAP), after=card._grid) if text else label.pack_forget()
+        update(label, text=text or (STUCK if card._system else ""))
         show_card = card._system or show_restart or blind_blocked or (
             self.args.live_lights and status not in ("normal", "writing")
         )
@@ -317,7 +317,7 @@ class PanelRecovery:
             self.lighting_feedback(blocker)
             self.refresh_room_views()
             return
-        if self.root.grab_current() is not None:
+        if self.dialog_open():
             return
         name = RESTART_NAMES[verb]
         self.confirmation_dialog(name + "?", RESTART_NOTES[verb], name,

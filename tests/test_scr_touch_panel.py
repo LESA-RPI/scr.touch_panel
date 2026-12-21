@@ -344,7 +344,7 @@ def test_slow_resource_read_never_holds_navigation_or_starts_a_second_query(
     state.mode, state.health_at = "health", panel.monotonic()
     state.update_health()
     assert state.health_cache == {"error": "Controlled slow resource read"}
-    assert any("Controlled slow resource read" in item["text"] for item in shown)
+    assert any("Reading unavailable" in item["text"] for item in shown)
 
 
 def test_slow_adapter_initialization_sends_fresh_request_once_and_honors_exit(
@@ -590,11 +590,11 @@ def test_idle_guards_and_wake_do_not_dispatch_a_touch(monkeypatch):
     state.open_lighting = lambda: restored.append("lighting")
     state.return_from_idle()
     assert shown[-1] == "room" and not restored and not state.idle_active
-    assert panel.confirmation_age(59, 0) == "just now"
-    assert panel.confirmation_age(60, 0) == "1 min ago"
-    assert panel.confirmation_age(3600, 0) == "1 h ago"
-    assert panel.confirmation_age(86400, 0) == "1 d ago"
-    assert panel.confirmation_age(500, None) == ""
+    assert panel.ago(59) == "just now"
+    assert panel.ago(60) == "1 min ago"
+    assert panel.ago(3600) == "1 h ago"
+    assert panel.ago(86400) == "1 d ago"
+    assert panel.ago(None) == "not yet"
 
 
 def capture_lighting_feedback(state):

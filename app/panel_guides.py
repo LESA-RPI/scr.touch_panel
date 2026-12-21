@@ -141,9 +141,8 @@ DEMO = (
         "chip": "Air",
         "icon": "health",
         "twin": "air",
-        "text": "Six wall monitors, beside the whiteboard, either side of the back window and on each long wall, "
-        "read CO₂, temperature and humidity, while vents in the ceiling bring in fresh air. "
-        "Motion sensors, door sensors and the power supply complete the picture."
+        "text": "Six wall monitors read CO₂, temperature and humidity, and vents in the ceiling bring in fresh air. "
+                "Motion sensors, door sensors and the power supply complete the picture.",
     },
     {
         "section": "room",

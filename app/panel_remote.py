@@ -23,6 +23,7 @@ def blockers(panel):
         "programme": busy or panel.programme_blocker("Sun"),
         "stop": busy or panel.programme_blocker("Stop"),
         "blinds": busy or ("" if blinds["available"] else "Blinds · " + blinds["reason"]),
+        "setting": busy or ("Someone is using a dialog on the touch panel." if panel.dialog_open() else ""),
         "check": "" if panel.recovery_snapshot()["can_check"] else busy or "The lights cannot be checked right now.",
         "reboot": busy or ("" if power["available"] and power["actions"]["reboot"]
                            else power["message"] or "Restarting the panel is not available."),
@@ -43,6 +44,7 @@ def snapshot(panel):
         "power": panel.power_snapshot(),
         "session": panel.run_id,
         "timezone": panel.args.timezone,
+        "place": panel.args.weather_name,
         "revision": "%s:%s:%s" % (panel.run_id, panel.control_sequence, panel.view_generation),
         "mode": panel.mode,
         "busy": bool(why["idle"]),
@@ -146,7 +148,7 @@ COMMANDS = {
     "power": Command(("operation", "confirmed", "acknowledged"),
                      lambda a: a["operation"] == "reboot" and a["confirmed"] is True  # shut down only at the panel
                      and a["acknowledged"] is True, "reboot", lambda p, a: p.request_power("reboot", confirmed=True)),
-    "setting": Command(("key", "value"), lambda a: preferences.valid(a["key"], a["value"]), "idle",
+    "setting": Command(("key", "value"), lambda a: preferences.valid(a["key"], a["value"]), "setting",
                        lambda p, a: p.choose(a["key"], a["value"])),
 }
 

@@ -112,7 +112,7 @@ try {
     await tab.open(urls.pressed, 'settings/clock');
     await tab.press('Time format');
     await tab.press('24-hour');
-    await tab.until('the saved choice', "document.querySelector('.pref .v').innerText === '24-hour'");
+    await tab.until('the saved choice', "document.querySelector('.list .v').innerText === '24-hour'");
     await tab.open(urls.pressed, 'home');
     await tab.press('Ready', 'Check connection');
     await tab.picture('phone-sheet');

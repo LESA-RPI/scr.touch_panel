@@ -71,7 +71,7 @@ def test_delayed_connection_check_stays_visible_and_navigation_responds(view, ou
     assert button.winfo_ismapped() and button.cget("state") == "disabled"
     assert "Checking" in button.cget("text")
     assert position == (button.winfo_rootx(), button.winfo_rooty(), button.winfo_height())
-    assert "Checking" in view.recovery_label.cget("text")
+    assert "Reading" in view.recovery_label.cget("text")
     assert view.connection_badge.cget("text") == "Checking"
     touch(view, view.home_button)
     assert view.mode == "room" and view.body.winfo_ismapped()
@@ -186,7 +186,7 @@ def test_real_check_shows_checking_during_slow_helper_startup(view):
     assert view.pending is None and not view.worker_ready
     assert button.winfo_ismapped() and button.cget("state") == "disabled"
     assert button.cget("text") == "Checking…"
-    assert "Checking" in view.recovery_label.cget("text")
+    assert "Reading" in view.recovery_label.cget("text")
     assert view.connection_badge.cget("text") == "Checking"
     touch(view, view.home_button)
     assert view.mode == "room" and view.body.winfo_ismapped()

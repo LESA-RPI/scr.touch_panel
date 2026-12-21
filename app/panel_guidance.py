@@ -5,7 +5,7 @@ from panel_guides import SUPPORT
 from command_reference import command_tokens
 from help_reference import reference
 from room_actions import RESTARTS
-from panel_common import GAP, enabled, update
+from panel_common import GAP, ago, enabled, update
 import sys
 import tkinter as tk
 
@@ -125,8 +125,7 @@ class PanelGuidance:
             detail = "Last restart: " + actions.result.get("detail", actions.result.get("result", ""))
         age = data["age_s"]
         # Short enough to sit beside "Room health" and Check now without clipping.
-        observed = ("Not checked yet" if age is None else "%d s ago" % max(0, int(age)) if age < 60
-                    else "%d min ago" % int(age // 60) if age < 3600 else "%d h ago" % int(age // 3600))
+        observed = "Not checked yet" if age is None else "Checked " + ago(age)
         for label, text in ((self.diagnostics_message, detail), (self.diagnostics_age, observed)):
             update(label, text=text)
         update(self.diagnostics_message, fg=self.warning if data["state"] == "unavailable" else self.ink)
@@ -239,7 +238,7 @@ class PanelGuidance:
         if self.guide_page not in stops:
             self.guide_page, self.guide_section = stops[0], "room"
         topic = DEMO[self.guide_page]
-        self.twin_view(self.body, topic["twin"], 380)  # same on every stop: nothing moves
+        self.twin_view(self.body, topic["twin"], 404)  # same on every stop: nothing moves
         chips = self.row_buttons(self.body, [(DEMO[i]["chip"], lambda i=i: self.choose_guide(i), i == self.guide_page)
                                              for i in stops])
         chips[0].master.pack_configure(pady=(GAP, 2 * GAP))
@@ -255,7 +254,6 @@ class PanelGuidance:
             actions[1]._gradient = True
             self.light_buttons.extend(actions[:2])  # disabled whenever the lights are not safe to use
             self.update_light_buttons()
-        self.guide_footer(stops, stops.index(self.guide_page))
 
     def guide_footer(self, indices, position):
         items = [("Previous", lambda: self.change_guide(-1), False), ("Next", lambda: self.change_guide(1), False)]

@@ -33,7 +33,7 @@
 
 1. Before any live action, check **Settings → About**, both `current/DEPLOYED_COMMIT` files as applicable,
    and the actual running panel, helper, Legacy or website processes. Check room state and last receipts.
-2. Use `python .local/deploy-1.0/deploy.py --check` for the guarded preflight. It uploads support scripts
+2. Use the maintainer's private `python .local/deploy-1.0/deploy.py --check` (not in Git) for the guarded preflight. It uploads support scripts
    and reads state without activating a release. After coordination, run `python .local/deploy-1.0/deploy.py`
    from the approved checkout. It packages committed HEAD. `--web-only` switches only the website.
    `--allow-recent-use` bypasses the two-minute idle check, so use it only after confirming the room is clear.
@@ -76,7 +76,7 @@ or remove only the added one. Use an authorized reboot test. Autostart does not 
   guards permit. The handoff needs configured Status. If Status refuses a connection, stable fixture
   reads may still permit return and manual lighting. Sun/Circ remain unavailable. Ask the researcher
   before repairing ownership files or restoring Status. Verify uncertain results before retrying a setter.
-- Use **Help and maintenance steps** for the [installed reference commands](app/help_reference.py).
+- Use **Settings → System → For staff** on the website for the [installed reference commands](app/help_reference.py).
   With the researcher's yes, stop experiments, coordinate ownership and use the installed working
   directories. The launchers replace their named tmux sessions. Use the installed environment and
   `DISPLAY=:0` for the TV. The commands below bypass a ROS rebuild.
@@ -100,8 +100,7 @@ or remove only the added one. Use an authorized reboot test. Autostart does not 
   `launcher.log` at 5 MiB with one old copy. Helper `.lights-*.jsonl` receipts rotate at the same size.
   Keep logs and services during investigation. Blank screen leaves the backlight on.
 - If the panel ever hangs half-drawn after a restart (no rail, no lights helper), it did not finish
-  closing: stop that PID with SIGKILL, relaunch `start_panel.sh` with its own environment, then deploy. Hold still two seconds
-  to return. Use qualified display-power control for complete darkness.
+  closing: stop that PID with SIGKILL, relaunch `start_panel.sh` with its own environment, then deploy. Use qualified display-power control for complete darkness.
 
 ## Room actions
 
@@ -233,7 +232,13 @@ lights off the network to try the recovery screens. It needs Linux (a Linux desk
 
 `python check.py` runs every test; `python check.py tests/test_tour.py` runs some. Two more checks use
 the pretend room and need a display (or `xvfb-run -a`): `python check.py pictures` draws every page into
-`check-pictures/`, and `python check.py poke` taps at random while the light helper dies and lights drop
+`panel-pictures/`, and `python check.py poke` taps at random while the light helper dies and lights drop
 out, then expects the panel to recover by itself. A failed poke prints its seed; `python check.py poke 45
-SEED` repeats it. CI runs all three on every push and lists the pages that changed in the run's summary,
-with before and after pictures in the `panel-pictures` download.
+SEED` repeats it.
+
+`python check.py website` opens every website page in Chrome (phone, tablet, desktop, light and dark, with
+and without trouble), presses its main buttons against the panel's real rules and fails on a script error or
+a page wider than its screen. It draws `website-pictures/` and needs Chrome and Node 22, on any system.
+
+CI runs all four on every push. Each picture run lists the pages that changed in its summary, with before
+and after pictures in the `panel-pictures` and `website-pictures` downloads.

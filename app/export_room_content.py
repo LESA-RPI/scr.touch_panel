@@ -16,7 +16,6 @@ from room_controls import (
     PRESETS,
     PREVIOUS_ON,
     WHITE_LIGHT,
-    UNAVAILABLE_LIGHTING,
     DEFAULT_ROOM_NETWORK_NAME,
 )
 from panel_version import VERSION
@@ -80,7 +79,6 @@ def content():
         "presets": PRESETS,
         "previous_on": PREVIOUS_ON,
         "white_light": WHITE_LIGHT,
-        "unavailable_lighting": UNAVAILABLE_LIGHTING,
         "blind_actions": BLIND_ACTIONS,
         "network_name": DEFAULT_ROOM_NETWORK_NAME,
         "channels": [{"label": name, "colour": colour} for name, colour in zip(CHANNELS, CHANNEL_COLOURS)],
@@ -105,7 +103,8 @@ if __name__ == "__main__":
     parser.add_argument("output")
     args = parser.parse_args()
     Path(args.output).write_text(
-        json.dumps(content(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+        "{\n" + ",\n".join('"%s": %s' % (key, json.dumps(value, ensure_ascii=False, separators=(",", ":")))
+                            for key, value in content().items()) + "\n}\n", encoding="utf-8"
+    )  # one line per topic: small to load, and a change shows which topic changed
     # The website's design tokens come from the same source as the panel's.
     Path(args.output).with_name("tokens.css").write_text(css(), encoding="utf-8")

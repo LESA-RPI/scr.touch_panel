@@ -3,6 +3,7 @@
 import http.client
 import importlib.util
 import json
+import re
 from pathlib import Path
 import socket
 import threading
@@ -49,21 +50,18 @@ def test_http_boundary_and_cache(server):
     code, image, headers = request(server, "GET", "/logo.jpg")
     assert code == 200 and image.startswith(b"\xff\xd8")
     assert headers["Content-Type"] == "image/jpeg"
-    code, image, headers = request(server, "GET", "/icons/cloud-moon-light.png")
-    assert code == 200 and image.startswith(b"\x89PNG\r\n\x1a\n")
-    assert headers["Content-Type"] == "image/png"
-    code, icon, headers = request(server, "GET", "/icons/lightbulb.svg")
-    assert code == 200 and b"<svg" in icon
-    assert headers["Content-Type"] == "image/svg+xml"
+    for script in re.findall(r"from '\./(\w+\.js)'", request(server, "GET", "/js/main.js")[1].decode()):
+        assert request(server, "GET", "/js/" + script)[0] == 200, script
+    assert request(server, "GET", "/?theme=dark")[0] == 200
     for method in ("POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
         assert request(server, method, "/api/controller")[0] == 405
     for path in (
         "/../README.md",
         "/api/status",
         "/deployment.env",
-        "/icons/../serve.py",
-        "/icons/not-listed.svg",
-        "/icons/LICENSE",
+        "/js/../serve.py",
+        "/js/not-listed.js",
+        "/serve.py",
     ):
         assert request(server, "GET", path)[0] == 404
     assert request(server, "GET", "/api/controller", {"Host": "foreign.test"})[0] == 403

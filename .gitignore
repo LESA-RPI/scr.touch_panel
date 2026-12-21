@@ -2,6 +2,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .local/
-check-pictures/
+*-pictures/
 .check-tmp/
 check-previous/

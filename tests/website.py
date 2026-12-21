@@ -32,14 +32,14 @@ class Room:
         self.available = available
         self.panel = panel = bare_panel(
             run_id="website-check", emit=lambda *args, **kw: None, activity=lambda *args: None,
-            theme="light", worker_buffer="", blinds_connected=True, apply=self.apply,
+            theme="light", worker_buffer="", render=lambda: None, blinds_connected=True, apply=self.apply,
             health_cache={"power": "OK", "temperature": 48, "ram_available": 500, "ram_total": 900,
                           "disk_available": 20.0, "uptime": 3.0},
             room_actions=fake_room_actions(status_observation=(time.monotonic(), "now"), reachable=True, rows=lambda: [
                 {"name": "Ceiling lights", "state": "listed", "text": "10 of 10 answering"},
                 {"name": "Room computer memory", "state": "listed", "text": "5.9 GB free"}]))
         shared_worker(panel)
-        panel.args.timezone = "America/New_York"
+        panel.args.timezone, panel.args.weather_name = "America/New_York", "Troy, NY"
         panel.recovery.state["status"] = status
         self.apply("channels", values=PRESETS["Fid"])
         today = "2026-06-01"

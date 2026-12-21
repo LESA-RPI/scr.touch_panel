@@ -23,45 +23,15 @@ ASSETS = {
     "/": ("index.html", "text/html"),
     "/tokens.css": ("tokens.css", "text/css"),
     "/app.css": ("app.css", "text/css"),
-    "/js/api.js": ("js/api.js", "text/javascript"),
-    "/js/ui.js": ("js/ui.js", "text/javascript"),
-    "/js/pages.js": ("js/pages.js", "text/javascript"),
-    "/js/main.js": ("js/main.js", "text/javascript"),
     "/room-content.json": ("room-content.json", "application/json"),
     "/logo.jpg": ("lesa-logo.jpeg", "image/jpeg"),
+    "/fonts.css": ("fonts.css", "text/css"),
+    "/fonts/Cantarell-Regular.otf": ("fonts/Cantarell-Regular.otf", "font/otf"),
+    "/fonts/Cantarell-Bold.otf": ("fonts/Cantarell-Bold.otf", "font/otf"),
 }
 
-# Explicit static artwork allowlist; never resolve request paths from the filesystem.
-ASSETS.update(
-    {
-        "/fonts.css": ("fonts.css", "text/css"),
-        "/fonts/Cantarell-Regular.otf": ("fonts/Cantarell-Regular.otf", "font/otf"),
-        "/fonts/Cantarell-Bold.otf": ("fonts/Cantarell-Bold.otf", "font/otf"),
-        "/icons/book-open.svg": ("icons/book-open.svg", "image/svg+xml"),
-        "/icons/circle-question-mark-light.png": (
-            "icons/circle-question-mark-light.png",
-            "image/png",
-        ),
-        "/icons/cloud-fog-light.png": ("icons/cloud-fog-light.png", "image/png"),
-        "/icons/cloud-light.png": ("icons/cloud-light.png", "image/png"),
-        "/icons/cloud-lightning-light.png": (
-            "icons/cloud-lightning-light.png",
-            "image/png",
-        ),
-        "/icons/cloud-moon-light.png": ("icons/cloud-moon-light.png", "image/png"),
-        "/icons/cloud-rain-light.png": ("icons/cloud-rain-light.png", "image/png"),
-        "/icons/cloud-snow-light.png": ("icons/cloud-snow-light.png", "image/png"),
-        "/icons/cloud-sun-light.png": ("icons/cloud-sun-light.png", "image/png"),
-        "/icons/lightbulb-off.svg": ("icons/lightbulb-off.svg", "image/svg+xml"),
-        "/icons/lightbulb.svg": ("icons/lightbulb.svg", "image/svg+xml"),
-        "/icons/moon-light.png": ("icons/moon-light.png", "image/png"),
-        "/icons/sliders-horizontal.svg": (
-            "icons/sliders-horizontal.svg",
-            "image/svg+xml",
-        ),
-        "/icons/sun-light.png": ("icons/sun-light.png", "image/png"),
-    }
-)
+# Request paths are only looked up here, never resolved from the filesystem.
+ASSETS.update({"/js/" + path.name: ("js/" + path.name, "text/javascript") for path in (ROOT / "js").glob("*.js")})
 
 
 def utc():
@@ -90,7 +60,7 @@ class RoomServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, *args, **kwargs):
-        self.slots = threading.BoundedSemaphore(8)
+        self.slots = threading.BoundedSemaphore(64)
         super().__init__(*args, **kwargs)
         self.controller = None
         self.control_nonce = secrets.token_urlsafe(32)
@@ -173,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         # Fonts and artwork rarely change; everything else reflects the live room.
         cacheable = status == 200 and self.path.startswith(
-            ("/fonts/", "/icons/", "/logo.jpg")
+            ("/fonts/", "/logo.jpg")
         )
         self.send_header("Cache-Control", "max-age=86400" if cacheable else "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")

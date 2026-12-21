@@ -4,7 +4,7 @@ import { store } from './api.js';
 export const esc = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-// Lucide outline icons exported by the panel (app/export_room_content.py).
+// Lucide outline icons, exported by the panel (app/export_room_content.py).
 const ALIASES = { on: 'lighting', health: 'system' }; // panel guide icon names
 export function icon(name, cls = '') {
   const parts = store.content?.icons?.[ALIASES[name] || name];
@@ -15,12 +15,11 @@ export function icon(name, cls = '') {
   return `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
+// Same words as the panel's ago() (app/panel_common.py).
 export const ago = (seconds) => {
   if (seconds == null) return 'not yet';
-  if (seconds < 5) return 'just now';
-  if (seconds < 60) return `${Math.round(seconds)} s ago`;
-  if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`;
-  return `${Math.round(seconds / 3600)} h ago`;
+  const [size, unit] = seconds < 60 ? [] : seconds < 3600 ? [60, 'min'] : seconds < 86400 ? [3600, 'h'] : [86400, 'd'];
+  return unit ? `${Math.floor(seconds / size)} ${unit} ago` : 'just now';
 };
 export const num = (value) => Number(value).toLocaleString('en-US');
 
@@ -30,6 +29,13 @@ export function roomTime(state, options) {
   } catch {
     return new Intl.DateTimeFormat('en-US', options).format(new Date());
   }
+}
+
+// A forecast time such as 2026-06-01T05:20, in the clock format chosen on the panel.
+export function clockTime(state, iso) {
+  const [h, m] = (iso || '').slice(11, 16).split(':');
+  if (!m) return '–';
+  return state?.preferences?.clock_format === '24' ? `${h}:${m}` : `${((Number(h) + 11) % 12) + 1}:${m} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
 export function weatherIcon(weather) {

@@ -1,6 +1,7 @@
 """Every tour stop and help topic keeps the panel's frame intact and draws its room picture."""
 
 from panel_guides import DEMO
+from panel_twin import scene, watchers
 
 
 def frame_intact(view):
@@ -80,3 +81,40 @@ def test_closing_while_widgets_have_timers_destroys_everything(view):
         alive = False
     assert view.closed and not alive
     root.destroy = lambda: None  # already gone; the fixture's teardown must not destroy twice
+
+
+def test_the_room_is_painted_from_the_floor_up():
+    """Coverage lies on the floor, so furniture, lights and sensors are always drawn over it."""
+    order = ["floor", "seen", "wall", "leg", "table", "light", "device"]
+    for focus in ("combo", "irma", "colour", "kinects", "air"):
+        roles = [role.rstrip("123").split("-")[0].replace("sensor", "device").replace("outline", "table")
+                 for role, _ in scene(focus)]
+        places = [order.index(role) for role in roles if role in order]
+        assert places == sorted(places), focus
+        assert roles[-1] == "device", focus  # nothing ever covers the sensors
+        assert all(point[2] == 0 for role, points in scene(focus) if role.startswith("seen") for point in points)
+
+
+def test_touching_the_floor_says_which_sensors_see_that_spot(view):
+    places, words = watchers("combo", (3.3, 1.7))
+    assert places and "seen by %d of" % len(places) in words
+    view.open_tour()
+    view.choose_guide(next(i for i, topic in enumerate(DEMO) if topic.get("chip") == "Kinect"))
+    view.root.update()
+    view.twin_canvas.event_generate("<ButtonPress-1>", x=view.twin_canvas.winfo_width() // 2,
+                                    y=view.twin_canvas.winfo_height() // 2)
+    view.root.update()
+    frame_intact(view)
+
+
+def test_the_current_scene_shows_on_its_card_and_the_screen_saver(view):
+    view.confirmed_power, view.confirmed_scene, view.light_state = "on", "Fid", "ready"
+    view.lighting_tab = "scenes"
+    view.open_advanced("lighting")
+    view.update_light_buttons()
+    assert [mark._scene for mark in view.scene_marks if mark.cget("text")] == ["Fid"]
+    view.show("visitor")
+    assert view.idle_lights.cget("text") == "Lights on · Fid"
+    view.light_state = "failed"  # old readings are never shown as current
+    view.update_light_buttons()
+    assert view.idle_lights.cget("text") == ""

@@ -37,6 +37,8 @@ ADVANCED_PAGES = [("Lights", "lighting")] + SETTINGS_PAGES
 PAGE_REFERENCES = (
     "programme_buttons",
     "light_buttons",
+    "idle_lights",
+    "scene_marks",
     "home_power_buttons",
     "blind_buttons",
     "power_buttons",
@@ -63,7 +65,7 @@ PAGE_REFERENCES = (
     "weather_rendered_minute",
 )
 TIPS = {
-    "Lights on": "Applies the everyday Fid scene to all lights. Warm white is under Lighting → White light.",
+    "Lights on": "Applies the everyday Fid scene to all lights. Warm white is under Lights → White light.",
     "Lights off": "Sends zero drive to all light channels. The panel screen stays on.",
     "System": "Panel resources and advertised room services. Presence does not prove sensor health.",
     "Legacy": "Opens the original room app, keeping current lighting. Its Home button returns here.",
@@ -185,10 +187,10 @@ def light_selection(action, arguments):
     return "Custom eight-channel mix"
 
 
-def confirmation_age(now, confirmed_at):
-    if confirmed_at is None:
-        return ""
-    seconds = max(0, now - confirmed_at)
+def ago(seconds):
+    """A reading's age in words, the same on every page."""
+    if seconds is None:
+        return "not yet"
     if seconds < 60:
         return "just now"
     if seconds < 3600:

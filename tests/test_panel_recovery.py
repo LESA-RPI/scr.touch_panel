@@ -27,7 +27,7 @@ def recoverable(tmp_path, monkeypatch):
     view.recovery = LightingRecovery(tmp_path / "lighting.json")
     view.light_message = "Lighting unavailable"
     view.events, view.messages, view.scheduled = [], [], []
-    view.root = SimpleNamespace(after=lambda *args: view.scheduled.append(args))
+    view.root = SimpleNamespace(tk=SimpleNamespace(call=lambda *args: ""), after=lambda *args: view.scheduled.append(args))
     view.status_text = SimpleNamespace(set=view.messages.append)
     view.lighting_feedback = view.messages.append
     view.emit = lambda event, **values: view.events.append((event, values))

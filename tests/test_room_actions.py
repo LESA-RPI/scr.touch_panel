@@ -71,8 +71,8 @@ def test_status_becomes_plain_language_rows(key):
     assert finish(actions)["result"] == "status"
     rows = {row["name"]: row for row in actions.rows()}
     assert rows["Ceiling lights"]["text"] == "9 of 10 answering" and rows["Ceiling lights"]["state"] == "missing"
-    assert rows["Light service"]["state"] == "listed"
-    assert rows["Sun/Circ and TV display"]["text"] == "Offline"
+    assert rows["Room software"] == {"name": "Room software", "state": "missing",
+                                     "text": "Sun/Circ and TV display stopped"}
     assert "press Restart room services" in rows["Room computer memory"]["text"]
     assert rows["Power strip"]["text"] == "Off: TOF sensors"
     assert actions.status_observation[0] == actions.status_at

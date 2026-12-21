@@ -56,6 +56,8 @@ class PanelScreensaver:
         period.config(textvariable=self.idle_period)
         period.pack(side="left", anchor="s", padx=(12, 0), pady=(0, 22))
         self.text(left, size=21).config(textvariable=self.visitor_date)
+        self.idle_lights = self.label(left, self.lights_now(), 21, True)
+        self.idle_lights.pack(anchor="w", pady=(12, 0))
         self.weather_contents(right, large=True)
 
     def weather_contents(self, right, large=False):

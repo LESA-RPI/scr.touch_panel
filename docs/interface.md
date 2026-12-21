@@ -35,10 +35,12 @@ state before continuing. The browser never automatically resends a command.
 |---|---|
 | `version`, `app_version`, `build_commit` | Schema 1, shared About version and build identifier. |
 | `session`, `revision`, `mode`, `timezone` | Panel run ID, `session:control_sequence:view_generation`, current panel view and configured timezone. Legacy is `original`, blank screen is `black`, clock view is `visitor`. |
-| `busy`, `can_control`, `can_programme` | Dispatch guards for pending/queued work, touch or handoff, ready lighting and programme availability. |
-| `lights` | `capabilities` (`gradient`, `programmes` when advertised), `programme`, `state`, guarded `power` and `scene` (null when control is unavailable), and input `cct`, `intensity`, `channels`. Historical readback uses `confirmed_power`, `fixture_words`, `recent`, `confirmed_age_s`. Feedback uses `message`, `problem`. |
+| `status` | One answer to how the room is, for the header, status dialog and System: `key`, `label`, `icon`, `tone` (`good`, `busy`, `warning`, `off`) and `detail`. |
+| `can` | One entry per controller command: `""` when it may be sent now, otherwise the reason not. `execute()` reads the same rules, so a button and the panel cannot disagree. |
+| `busy` | A touch, a pending or queued change, or a handoff is under way. |
+| `place` | Forecast area label. |
+| `lights` | `capabilities` (`gradient`, `programmes` when advertised), `programme`, `state`, guarded `power` and `scene` (null when the lights cannot be changed now), and input `cct`, `intensity`, `channels`. Historical readback uses `confirmed_power`, `fixture_words`, `recent`, `confirmed_age_s`. Feedback uses `message`, `problem`. |
 | `twin` | The tour's live picture as the panel draws it: `lights` (one colour per light from confirmed readings, null when off, empty until read) and `live` (status line). |
-| `lighting_recovery` | `status`, `title`, `detail`, `can_check`, `needs_staff`, `write_blocked`. Status is `normal`, `uncertain`, `legacy`, `writing`, `checking`, `returning`, `restarting` or `offline`. Storage errors require staff. |
 | `preferences` | Every key of the `SETTINGS` table in `app/preferences.py` with its saved value, plus `resolved_theme`. The export's `settings` list gives each one's page, title, choices, note and when it is shown. |
 | `blinds` | Readiness with `enabled` (saved permission, allowed by default), `connected`, `available`, `detail`, `reason`. |
 | `blinds.blocked` | Boolean. A blind result is unconfirmed and needs acknowledgement through Check connection. |
@@ -58,16 +60,17 @@ state before continuing. The browser never automatically resends a command.
 | `cct` | Integers `cct` (1600–10000 K), `intensity` (0–1900). Warm white is 3500 K, level 1000. |
 | `channels` | `values` is eight integer percentages (0–100) in Blue 1, Blue 2, Blue 3, Lime, Amber, Orange, Red 1, Red 2 order. |
 | `gradient` | `{}`. Requires the Gradient capability. |
-| `programme` | `name` = `Sun`, `Circ`, `Stop`. Requires a qualified helper and capability. Stop can be available without lighting-ready state, subject to ownership and recovery guards. |
+| `programme` | `name` = `Sun`, `Circ`. Requires the Status service and ready lights. |
+| `stop` | `{}`. Stops Sun/Circ, also while the lights are not ready, subject to ownership and recovery guards. |
 | `blind` | `name` = `lift`, `open`, `close`. Requires connected and allowed blinds. |
-| `check_connection` | `{}`. Requires `lighting_recovery.can_check`. Reads current settings or runs the recovery path below. |
+| `check_connection` | `{}`. Reads current settings or runs the recovery path below. |
 | `refresh_status` | `{}`. Asks the room computer for a new report, including during a held touch or lighting uncertainty. |
-| `undo`, `home` | `{}`. Undo needs `lights.undo`. |
-| `setting` | `key` and `value` from the `SETTINGS` table. Any other pair is refused. |
-| `power` | `operation` = `reboot` or `shutdown`, `confirmed: true`, `acknowledged: true` (recordings and experiments have stopped). The socket owner refuses shutdown. Requires eligible OS policy, settled lighting, confirmed release, helper exit and durable saves before execution. |
+| `undo`, `home` | `{}`. Undo needs an earlier confirmed light (`lights.undo`). |
+| `setting` | `key` and `value` from the `SETTINGS` table. Any other pair is refused, and so is any change while a dialog is open on the panel. |
+| `power` | `operation` = `reboot`, `confirmed: true`, `acknowledged: true` (recordings and experiments have stopped). Shutdown is only at the panel. Requires eligible OS policy, settled lighting, confirmed release, helper exit and durable saves before execution. |
 
-Except for `refresh_status`, a busy owner refuses dispatch. Manual lighting requires
-`can_control` and is available from ordinary Beta pages and while the cabinet is blank.
+Except for `refresh_status`, a busy owner refuses dispatch. Every command
+follows its entry in `can`. Manual lighting is available from ordinary Beta pages and while the cabinet is blank.
 Legacy and uncertain ownership block manual lighting. Opening Legacy, room-service restarts and
 maintenance commands are outside the gateway vocabulary. Reference commands are display/copy text.
 
@@ -164,16 +167,15 @@ events with `epoch_s`, `pid` and `baseline` when established.
 Run `python app/export_room_content.py browser/room-content.json` after editing shared content.
 It regenerates schema-1 JSON and `browser/tokens.css` from the panel sources. Tests check drift.
 The export includes `version`, `app_version`, `icons`,
-`scenes`, `gradient`, `programmes`, `presets`, `previous_on`, `unavailable_lighting`,
+`scenes`, `gradient`, `programmes`, `presets`, `previous_on`, `white_light`,
 `blind_actions`, `network_name` (default), `channels`, `settings`, `guide`,
 `guide_sections`, `twin` and `help`. Icons are arrays of SVG `tag`/`attributes` records.
 
 Help has `title`, `text`, `commands`, `reference`. The reference exposes
 `machine`, `effect`, optional `documentation` (label/URL), and `steps` with `title`, `commands`,
-`why` and `expect`. Copy uses exact command text. Help and tour navigation are passive; explicit light buttons use
+`why` and `expect`. Help and tour navigation are passive; explicit light buttons use
 normal dispatch. `twin` is the tour's room in metres (x along the room from the whiteboard wall,
-y from the door wall, z up): `room`, `fixtures`, `tiles`, `furniture`, `air`, `vents`, sensor
-positions `combo`/`irma`/`colour`, `kinects` (`at`, `corners` at head height), `plane`, `step`,
-`shades`, `colours`, and `coverage` (per stop, one string per row, one digit per cell: sensors
-seeing it, 3 meaning 3+). It comes from `app/panel_twin.py` and `app/room_twin.json`, a Project-X
+y from the door wall, z up). `scenes` has one list per stop of `[role, points]`, painted in that order;
+both front ends give each role its look. `places`, `sees` (per stop and floor cell, one character per
+sensor) and `seen` answer a touch on the floor. It comes from `app/panel_twin.py` and `app/room_twin.json`, a Project-X
 snapshot; positions are approximate and carry no live sensor data.

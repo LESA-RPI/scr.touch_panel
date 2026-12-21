@@ -325,12 +325,19 @@ def test_blank_screen_leaves_website_lighting_available(remote_owner):
     assert remote_owner.calls and remote_owner.mode == "black"  # the screen stays blank
 
 
+def test_a_website_setting_waits_while_someone_uses_a_panel_dialog(remote_owner):
+    remote_owner.dialog_open = lambda: True
+    assert "dialog" in snapshot(remote_owner)["can"]["setting"]
+    assert not snapshot(remote_owner)["can"]["on"]
+    with pytest.raises(RuntimeError, match="dialog"):
+        execute(remote_owner, envelope("setting", {"key": "theme", "value": "dark"}))
+
+
 def test_every_website_command_is_in_the_shared_table():
     """One-to-one: the website can only send what the panel's command table defines."""
     import re
     from panel_remote import COMMANDS
     js = "".join(p.read_text(encoding="utf-8") for p in (Path(__file__).resolve().parents[1] / "browser" / "js").glob("*.js"))
-    sent = set(re.findall(r'data-cmd="([a-z_]+)"', js)) | set(re.findall(r"send\('([a-z_]+)'", js))
-    sent |= set(re.findall(r"pref\('([a-z_]+)'", js))
-    assert sent and sent <= set(COMMANDS), sent - set(COMMANDS)
+    sent = set(re.findall(r"\b(?:button|slider|blocked|why)\('([a-z_]+)'", js)) | {"preset", "setting"}
+    assert sent == set(COMMANDS), sent ^ set(COMMANDS)
     assert all(entry.run for entry in COMMANDS.values())

@@ -50,7 +50,7 @@ from panel_common import (
     PAGE_REFERENCES,
     TIPS,
     boot_identity,
-    confirmation_age,
+    ago,
     confirmed_power,
     confirmed_scene,
     light_problem,
@@ -125,15 +125,15 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
     health_worker = health_pending = None
     health_at, health_cache = -10, {}
     # Widgets of the page on screen; they travel with the page when it is kept (PAGE_REFERENCES).
-    page_title = blank_hint = guide_footer_navigation = footer_status = connection_badge = None
-    diagnostics_rows = twin_canvas = feedback_message = light_feedback_card = home_blind_row = None
+    root = page_title = blank_hint = guide_footer_navigation = footer_status = connection_badge = None
+    diagnostics_rows = idle_lights = twin_canvas = feedback_message = light_feedback_card = home_blind_row = None
     legacy_button = recovery_label = blind_status_label = system_blind_status_label = None
     advanced_shell = advanced_sidebar = advanced_detail = advanced_detail_key = None
     recovery_button = restart_button = services_button = power_cycle_button = None
     weather_symbol = weather_symbol_size = weather_symbol_key = weather_symbol_item = weather_notice = None
     daylight_label = daylight_canvas = daylight_drawn = None
     advanced_sidebar_buttons = weather_metric_cells = weather_metric_values = ()
-    programme_buttons = light_buttons = home_power_buttons = blind_buttons = power_buttons = ()
+    programme_buttons = light_buttons = scene_marks = home_power_buttons = blind_buttons = power_buttons = ()
     navigation_buttons = rail_buttons = ()
 
     def __init__(self, args):
@@ -350,15 +350,14 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
 
     def refresh_confirmation_age(self):
         if self.feedback_message is not None:
-            age = confirmation_age(monotonic(), self.confirmed_at)
-            suffix = " · " + age if age else ""
+            suffix = "" if self.confirmed_at is None else " · " + ago(monotonic() - self.confirmed_at)
             recovery = self.recovery_snapshot() if self.args.live_lights else {"status": "normal"}
             set_changed(
                 self.feedback_message,
                 recovery["title"] if recovery["status"] not in ("normal", "writing") else self.light_message.replace(" input / level ", " · level "),
             )
             recent = self.confirmed_light.replace(" input / level ", " · level ")
-            if age:
+            if suffix:
                 recent = "Last confirmed: " + {
                     "on": "Lights on · ", "off": "Lights off · "
                 }.get(self.confirmed_power, "") + recent + suffix
@@ -1428,6 +1427,10 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
         if self.connection_badge is not None:
             self.update_connection_badges()
         ready = not self.lights_blocker()
+        lights = self.lights_now()
+        update(self.idle_lights, text=lights)
+        for card in self.scene_marks:
+            update(card, text="Current" if lights and card._scene == self.confirmed_scene else "")
         for button in self.light_buttons:
             needs_gradient = getattr(button, "_gradient", False)
             update(button, state=enabled(ready and (not needs_gradient or self.light_capabilities.get("gradient"))))
@@ -1652,7 +1655,7 @@ class Panel(PanelViews, PanelScreensaver, PanelGuidance, PanelRecovery, PanelTwi
             return
         if "error" in h:
             self.health_details.config(
-                text="Resource reading unavailable: " + h["error"]
+                text="Reading unavailable"
             )
             return
         self.health_details.config(

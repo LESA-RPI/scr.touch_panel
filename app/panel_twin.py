@@ -1,12 +1,13 @@
-"""Room tour: a live 3D picture of the room on one Tk canvas.
+"""Room tour: a live 3D picture of the room, described once and drawn by both front ends.
 
-A light schematic: the long side runs left to right, depth recedes up and to the right.
-Lights show their confirmed colour. Each sensor stop shades a plane at seated head height by
-how many sensors of that kind see it, so coverage and overlap read at a glance. Positions are a Project-X
-snapshot (room_twin.json); fields of view are nominal datasheet angles.
+scene() lists the room's shapes in metres, back to front; the panel paints them on a Tk canvas and
+the website as SVG. Lights show their confirmed colour. Sensor stops shade the floor by how many
+sensors see someone sitting there; touching a spot shows which ones. Positions are a Project-X snapshot
+(room_twin.json); fields of view are nominal datasheet angles.
 """
 
 import functools
+import itertools
 import json
 import math
 from pathlib import Path
@@ -20,10 +21,21 @@ H = TWIN["room"]["height"]
 PLANE = 1.1   # seated head height (m): where the sensors need to see people
 STEP = 0.2    # cell of the coverage map (m)
 SHADES = (0, 0.16, 0.42, 0.80)  # how strongly 0, 1, 2 and 3+ sensors shade a cell (panel and website)
+LINES = ("post", "leg", "door", "tile")
+CIRCLE = [math.tau * n / 24 for n in range(24)]
+PROJECTION = (0.5, 0.42, 0.72)  # depth goes up and to the right: x per y, up per y, up per z
+# The sensors that watch people: touching a spot shows which of them see it.
+WATCHERS = {"combo": "combo sensors", "irma": "IRMA sensors", "kinects": "Kinect cameras"}
+SEEN = "Someone sitting here is seen by %d of %d %s. Touch the floor to try another spot."
+SPOT = (3.3, 1.7)  # a seat at the table, shown until someone touches another
 # Half-width of each ceiling sensor's view at the plane (m), from its field of view.
 REACH = {"combo": ((H - PLANE) * math.tan(math.radians(24.3)),) * 2,   # 65° diagonal, square 8 × 8
          "irma": ((H - PLANE) * math.tan(math.radians(26)), (H - PLANE) * math.tan(math.radians(20)))}  # 52° × 40°
 KINECT_HALF = (math.radians(37.5), math.radians(32.5))  # depth view, about 75° × 65°
+
+
+COUNTS = [(layer, len(TWIN[layer]), name) for layer, name in (
+    ("combo", "combo"), ("irma", "IRMA"), ("colour", "colour"), ("kinects", "Kinect"), ("air", "air"))]
 
 
 def kinect_rays(kinect):
@@ -56,47 +68,115 @@ def sees(kinect, x, y, z):
     return ok
 
 
-def kinect_footprint(kinect):
-    """Where a Kinect's four view edges meet the head-height plane, kept inside the room."""
-    (x, y, z), L, W = kinect["at"], TWIN["room"]["length"], TWIN["room"]["width"]
-    corners = []
-    for rx, ry, rz in kinect_rays(kinect):
-        reach = (z - PLANE) / -rz if rz < 0 else 6
-        corners.append((min(L, max(0, x + rx * reach)), min(W, max(0, y + ry * reach)), PLANE))
-    return corners
-
-
-def web_twin():
-    """The same room, coverage and Kinect views for the website's tour."""
-    return {key: TWIN[key] for key in ("room", "fixtures", "tiles", "furniture", "air", "vents", "combo", "irma", "colour")} | {
-        "plane": PLANE, "step": STEP, "shades": SHADES, "colours": LAYER_COLOURS,
-        "kinects": [{"at": k["at"], "corners": [[round(c, 3) for c in corner] for corner in kinect_footprint(k)]}
-                    for k in TWIN["kinects"]],
-        # One string per row of the plane, one digit per cell: sensors seeing it (0-3, 3 meaning 3+).
-        "coverage": {focus: ["".join(str(min(3, coverage(focus).get((i, j), 0))) for i in range(int(TWIN["room"]["length"] / STEP)))
-                             for j in range(int(TWIN["room"]["width"] / STEP))]
-                     for focus in ("combo", "irma", "kinects")},
-    }
-
-
 @functools.lru_cache(maxsize=None)
 def coverage(focus):
-    """How many sensors of the stop's kind see each cell of the head-height plane."""
+    """Which of the stop's sensors would see a seated head above each cell of the floor."""
+    if focus not in WATCHERS:
+        return {}
     L, W = TWIN["room"]["length"], TWIN["room"]["width"]
     cells = {}
     for i in range(int(L / STEP)):
         for j in range(int(W / STEP)):
             x, y = (i + .5) * STEP, (j + .5) * STEP
-            if focus in ("combo", "irma"):
-                rx, ry = REACH[focus]
-                n = sum(1 for sx, sy in TWIN[focus] if abs(x - sx) <= rx and abs(y - sy) <= ry)
-            elif focus == "kinects":
-                n = sum(sees(k, x, y, PLANE) for k in TWIN["kinects"])
+            if focus == "kinects":
+                found = [n for n, k in enumerate(TWIN["kinects"]) if sees(k, x, y, PLANE)]
             else:
-                return {}
-            if n:
-                cells[i, j] = n
+                rx, ry = REACH[focus]
+                found = [n for n, (sx, sy) in enumerate(TWIN[focus]) if abs(x - sx) <= rx and abs(y - sy) <= ry]
+            if found:
+                cells[i, j] = found
     return cells
+
+
+def rect(x0, y0, x1, y1, z):
+    return [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]
+
+
+@functools.lru_cache(maxsize=None)
+def scene(focus):
+    """The room for one tour stop: (role, points in metres), painted in this order.
+    Seen from the front right and above, so the floor and the far and left walls come first, then
+    what stands in the room, the ceiling, the open right side, and last the sensor marks.
+    Roles in LINES are open lines, "pool" and "glow" are soft patches of light on the floor,
+    one-point roles are marks, the rest are filled shapes."""
+    room, tiles = TWIN["room"], TWIN["tiles"]
+    L, W = room["length"], room["width"]
+    shapes = [("floor", rect(0, 0, L, W, 0))]
+    if focus in (None, "lights"):
+        shapes.append(("pool", [(x, y, 0) for x, y in TWIN["fixtures"]]))
+    if focus == "colour":
+        shapes.append(("glow", [(x, y, 0) for x, y in TWIN["colour"]]))
+    cells = coverage(focus)
+    for j in range(int(W / STEP)):  # neighbouring cells seen by as many sensors are one shape
+        for n, run in itertools.groupby(range(int(L / STEP)), lambda i: min(3, len(cells.get((i, j), ())))):
+            run = list(run)
+            if n:
+                shapes.append(("seen%d" % n, rect(run[0] * STEP, j * STEP, (run[-1] + 1) * STEP, (j + 1) * STEP, 0)))
+    shapes += [("wall", [(0, W, 0), (L, W, 0), (L, W, H), (0, W, H)]),
+               ("wall", [(0, 0, 0), (0, W, 0), (0, W, H), (0, 0, H)])]
+    right = []
+    for item in TWIN["furniture"]:
+        (x0, x1), (y0, y1), (z0, z1) = item["box"]
+        if x1 - x0 >= .2:
+            shapes.append((item["kind"], [(x0, W, z0), (x1, W, z0), (x1, W, z1), (x0, W, z1)]))
+        elif x0 < 1:
+            shapes.append((item["kind"], [(0, y0, z0), (0, y1, z0), (0, y1, z1), (0, y0, z1)]))
+        else:
+            right.append(("opening", [(L, y0, z0), (L, y1, z0), (L, y1, z1), (L, y0, z1)]))
+    (x0, x1), (y0, y1), top = room["table"]["x"], room["table"]["y"], room["table"]["top"]
+    shapes += [("leg", [(x, y, 0), (x, y, top)]) for y in (y1 - .1, y0 + .1) for x in (x0 + .15, x1 - .15)]
+    shapes.append(("outline" if cells or focus == "colour" else "table", rect(x0, y0, x1, y1, top)))
+    shapes.append(("door", [(room["door"][0], 0, 0), (room["door"][1], 0, 0)]))
+    gx, gy, gw, gd = tiles["x"], tiles["y"], tiles["width"], tiles["depth"]
+    gx1, gy1 = gx + tiles["columns"] * gw, gy + tiles["rows"] * gd
+    shapes += [("tile", [(gx + i * gw, gy, H), (gx + i * gw, gy1, H)]) for i in range(tiles["columns"] + 1)]
+    shapes += [("tile", [(gx, gy + j * gd, H), (gx1, gy + j * gd, H)]) for j in range(tiles["rows"] + 1)]
+    hw, hd = gw / 2 - .02, gd / 2 - .02
+    shapes += [("light", rect(x - hw, y - hd, x + hw, y + hd, H)) for x, y in TWIN["fixtures"]]
+    if focus == "air":
+        shapes += [("vent", rect(x - .25, y - .25, x + .25, y + .25, H)) for x, y in TWIN["vents"]]
+    shapes += [("ceiling", rect(0, 0, L, W, H)), ("post", [(L, 0, 0), (L, 0, H)]), ("post", [(L, W, 0), (L, W, H)])]
+    shapes += right
+    for layer in LAYER_COLOURS if focus is None else (focus,):
+        if layer in ("kinects", "air"):
+            places = [k["at"] for k in TWIN["kinects"]] if layer == "kinects" else TWIN["air"]
+            shapes += [("device-" + layer, [tuple(at)]) for at in sorted(places, key=lambda at: -at[1])]
+        elif layer in TWIN:
+            shapes += [("sensor-" + layer, [(x, y, H)]) for x, y in TWIN[layer]]
+    return shapes
+
+
+def labels():
+    room = TWIN["room"]
+    (x0, x1), (y0, y1) = room["table"]["x"], room["table"]["y"]
+    return [("Meeting table", ((x0 + x1) / 2, (y0 + y1) / 2, room["table"]["top"])),
+            ("Door", (sum(room["door"]) / 2, 0, -.3)),
+            ("Whiteboard", (0, room["width"] / 2, 1.6)), ("Windows", (room["length"], 2.9, 1.7))]
+
+
+def watchers(focus, spot):
+    """Where the stop's sensors that see this spot are, and the sentence saying how many."""
+    found = coverage(focus).get(tuple(int(v / STEP) for v in spot), ())
+    places = [(*at, H) if focus != "kinects" else tuple(at["at"]) for at in TWIN[focus]]
+    return [places[n] for n in found], SEEN % (len(found), len(places), WATCHERS[focus])
+
+
+def web_twin():
+    """The same scenes for the website, and which sensors see each spot (one character per sensor)."""
+    columns, rows = int(TWIN["room"]["length"] / STEP), int(TWIN["room"]["width"] / STEP)
+    short = lambda points: [[round(v, 3) for v in point] for point in points]
+    return {
+        "scenes": {str(focus or "overview"): [[role, short(points)] for role, points in scene(focus)]
+                   for focus in (None, "lights") + tuple(LAYER_COLOURS)},
+        "labels": [[words, *short([at])] for words, at in labels()], "projection": PROJECTION,
+        "lines": LINES, "colours": LAYER_COLOURS, "counts": COUNTS, "shades": SHADES,
+        "room": [TWIN["room"]["length"], TWIN["room"]["width"], H], "plane": PLANE, "step": STEP,
+        "spot": SPOT, "seen": SEEN, "watchers": WATCHERS,
+        "places": {focus: short([(*at, H) if focus != "kinects" else at["at"] for at in TWIN[focus]])
+                   for focus in WATCHERS},
+        "sees": {focus: [["".join(chr(48 + n) for n in coverage(focus).get((i, j), ())) for i in range(columns)]
+                         for j in range(rows)] for focus in WATCHERS},
+    }
 
 
 def rgb(colour):
@@ -124,6 +204,8 @@ def kelvin(cct, level):
 
 
 class PanelTwin:
+    twin_spot = SPOT
+
     def twin_colours(self):
         """One colour per light from what the room last confirmed: None when off, [] when not yet read.
         Fixture readings are averaged: which reading belongs to which ceiling position is not recorded."""
@@ -143,13 +225,16 @@ class PanelTwin:
             return [kelvin(intent[1]["cct"], intent[1]["intensity"])] * count
         return []
 
+    def lights_now(self):
+        """The confirmed lights in a few words, or "" when nothing current is known."""
+        if self.confirmed_power not in ("on", "off") or self.light_state not in ("ready", "applying"):
+            return ""
+        scene = self.confirmed_scene if self.confirmed_power == "on" else None
+        return "Lights " + self.confirmed_power + (" · " + scene if scene else "")
+
     def twin_live(self):
         """What the room is doing now, or "" when nothing current is known. Old readings are never "live"."""
-        parts = []
-        power = self.confirmed_power
-        if power in ("on", "off") and self.light_state in ("ready", "applying"):
-            scene = self.confirmed_scene
-            parts.append("Lights " + power + (" · " + scene if power == "on" and scene else ""))
+        parts = [self.lights_now()] if self.lights_now() else []
         status = self.room_actions.status if self.room_actions.reachable else None
         if status and isinstance(status.get("lights_answering"), int):
             parts.append("%d of 10 lights answering" % status["lights_answering"])
@@ -158,146 +243,131 @@ class PanelTwin:
             parts.append("Room power %d W" % watts)
         return "  ·  ".join(parts)
 
-    def twin_view(self, parent, focus, height=380):
-        """Draw the room; `focus` is the stop's layer (None or "lights": just the room and lights)."""
+    def twin_styles(self, focus):
+        """How each role of scene() looks in the current theme."""
+        floor, wall = blend(self.bg, self.ink, 0.06), blend(self.bg, self.ink, 0.03)
+        colour = LAYER_COLOURS.get(focus, self.accent)
+        styles = {
+            "floor": dict(fill=floor, outline=self.border), "wall": dict(fill=wall, outline=self.border),
+            "ceiling": dict(fill="", outline=self.border, dash=(2, 4)), "post": dict(fill=self.border, dash=(2, 4)),
+            "whiteboard": dict(fill=blend(wall, self.ink, 0.30), outline=self.border),
+            "window": dict(fill=blend(wall, "#7fb2e0", 0.22), outline=blend(wall, "#7fb2e0", 0.6)),
+            "opening": dict(fill="", outline=blend(self.bg, "#7fb2e0", 0.8), width=2),
+            "table": dict(fill=blend(self.bg, self.ink, 0.28), outline=blend(self.bg, self.ink, 0.35)),
+            "outline": dict(fill="", outline=self.ink, width=2), "leg": dict(fill=blend(self.bg, self.ink, 0.35), width=2),
+            "door": dict(fill=self.ink, width=4), "tile": dict(fill=blend(wall, self.ink, 0.10)),
+            "vent": dict(fill=blend(self.bg, self.ink, 0.35), outline=self.ink),
+        }
+        styles.update(("seen%d" % n, dict(fill=blend(floor, colour, SHADES[n]), outline="")) for n in (1, 2, 3))
+        return styles, floor
+
+    def twin_view(self, parent, focus, height):
+        """Draw the room; `focus` is the stop's layer (None: everything; "lights": just the lights)."""
         canvas = tk.Canvas(parent, height=height, bg=self.bg, highlightthickness=0, bd=0)
         canvas.pack(fill="x")
-        room = TWIN["room"]
-        L, W = room["length"], room["width"]
-        DX, DY, DZ = 0.5, 0.42, 0.72  # oblique projection: depth goes up-right
-        cells = coverage(focus)  # cached: the Pi computes each map once
+        (L, W), (DX, DY, DZ) = (TWIN["room"]["length"], TWIN["room"]["width"]), PROJECTION
+        frame = {}  # scale and origin of the last drawing
+
+        def p(x, y, z):
+            s, ox, oy = frame["at"]
+            return ox + s * (x + y * DX), oy - s * (y * DY + z * DZ)
+
+        def words(x, y, text, anchor="e", colour=None, size=13):
+            return canvas.create_text(x, y, text=text, anchor=anchor, fill=colour or self.ink,
+                                      font=(self.font_family, size))
+
+        def soft(spots, radius, floor):
+            """Round patches of light that melt into each other: every wide ring first, then the bright middles."""
+            for size, t in ((1, 0.08), (.8, 0.15), (.6, 0.24), (.42, 0.35), (.22, 0.48)):
+                for (x, y, z), colour in spots:
+                    r = size * radius  # a circle on the floor, as flat as the floor is drawn
+                    ring = [p(min(max(x + r * math.cos(a), 0), L), min(max(y + r * math.sin(a), 0), W), z)
+                            for a in CIRCLE]  # light stops at the walls
+                    canvas.create_polygon([c for q in ring for c in q], outline="", fill=blend(floor, colour, t))
 
         def draw(event=None):
             width = canvas.winfo_width()
             if width < 200:
                 return
             canvas.delete("all")
-            s = min((width - 24) / (L + W * DX), (height - 64) / (W * DY + H * DZ))
-            ox = (width - (L + W * DX) * s) / 2
-            oy = height - 26
-
-            def p(x, y, z=0.0):
-                return ox + s * (x + y * DX), oy - s * (y * DY + z * DZ)
-
-            def poly(points, **style):
-                return canvas.create_polygon([c for q in points for c in p(*q)], **style)
-
-            def text(x, y, z, words, colour=None, size=11, **style):
-                canvas.create_text(*p(x, y, z), text=words, fill=colour or self.muted,
-                                   font=(self.font_family, size), **style)
-
-            edge = self.border
-            floor = blend(self.bg, self.ink, 0.06)
-            wall = blend(self.bg, self.ink, 0.03)
-            live = self.twin_live()
-            if live:
-                canvas.create_oval(14, 10, 24, 20, fill=self.good, outline="")
-                canvas.create_text(32, 15, text="Live  " + live, anchor="w", fill=self.ink,
-                                   font=(self.font_family, 13))
-            # Shell: floor, far and whiteboard walls, ceiling outline.
-            poly([(0, 0), (L, 0), (L, W), (0, W)], fill=floor, outline=edge)
-            poly([(0, W, 0), (L, W, 0), (L, W, H), (0, W, H)], fill=wall, outline=edge)
-            poly([(0, 0, 0), (0, W, 0), (0, W, H), (0, 0, H)], fill=wall, outline=edge)
-            poly([(0, 0, H), (L, 0, H), (L, W, H), (0, W, H)], fill="", outline=edge, dash=(2, 4))
-            for x, y in ((L, 0), (L, W)):
-                canvas.create_line(*p(x, y), *p(x, y, H), fill=edge, dash=(2, 4))
-            for item in TWIN["furniture"]:
-                (x0, x1), (y0, y1), (z0, z1) = item["box"]
-                whiteboard = item["kind"] == "whiteboard"
-                fill = blend(wall, self.ink, 0.30) if whiteboard else ""  # windows: a light frame only
-                if x1 - x0 < .2:
-                    x = 0 if x0 < 1 else L
-                    poly([(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)], fill=fill,
-                         outline=edge if whiteboard else "#7fb2e0")
+            s = min((width - 24) / (L + W * DX), (height - 84) / (W * DY + H * DZ))
+            frame["at"] = s, (width - (L + W * DX) * s) / 2, height - 48
+            styles, floor = self.twin_styles(focus)
+            colours = self.twin_colours() or [None] * len(TWIN["fixtures"])
+            lights, dim = iter(colours), focus not in (None, "lights")
+            for role, points in scene(focus):
+                flat = [c for point in points for c in p(*point)]
+                kind, _, layer = role.partition("-")
+                if role == "light":
+                    fill = next(lights) or blend(self.bg, self.ink, 0.15)
+                    canvas.create_polygon(flat, fill=blend(self.bg, fill, 0.35) if dim else fill, outline=self.border)
+                elif role == "pool":
+                    soft([(at, light) for at, light in zip(points, colours) if light], 1.3, floor)
+                elif role == "glow":
+                    soft([(at, LAYER_COLOURS["colour"]) for at in points], .75, floor)
+                elif kind in ("sensor", "device"):
+                    r = 8 if kind == "device" else 4 if focus else 3
+                    (canvas.create_rectangle if kind == "device" else canvas.create_oval)(
+                        flat[0] - r, flat[1] - r * .8, flat[0] + r, flat[1] + r * .8,
+                        fill=LAYER_COLOURS[layer], outline=self.ink if kind == "device" else "")
+                elif role in LINES:
+                    canvas.create_line(flat, **styles[role])
                 else:
-                    poly([(x0, W, z0), (x1, W, z0), (x1, W, z1), (x0, W, z1)], fill=fill,
-                         outline=edge if whiteboard else "#7fb2e0")
-            # Coverage: floor shaded by how many sensors see it (overlap gets stronger).
-            colour = LAYER_COLOURS.get(focus)
-            shades = {n: blend(floor, colour, SHADES[n]) for n in (1, 2, 3)} if colour else {}
-            for (i, j), n in cells.items():
-                x, y = i * STEP, j * STEP
-                poly([(x, y, PLANE), (x + STEP, y, PLANE), (x + STEP, y + STEP, PLANE), (x, y + STEP, PLANE)],
-                     outline="", fill=shades[min(n, 3)])
+                    canvas.create_polygon(flat, **styles[role])
+            for text, at in labels():
+                words(*p(*at), text, "center")
+            live = self.twin_live()
+            canvas.create_oval(4, 9, 16, 21, fill=self.good if live else self.muted, outline="")
+            words(24, 15, "Live  " + live if live else "Waiting for a current reading", "w")
+            legend()
+            show_spot()
 
-            # Colour sensors see a soft, narrow patch of light: shown as glows, not hard edges.
-            if focus == "colour":
-                for x, y in TWIN["colour"]:
-                    for r, t in ((0.62, 0.10), (0.5, 0.18), (0.38, 0.30), (0.26, 0.45), (0.14, 0.65)):
-                        canvas.create_oval(*p(x - r, y - r), *p(x + r, y + r), outline="",
-                                           fill=blend(floor, colour, t))
-            # The meeting table: a light top on legs; an outline over coverage so the map reads through.
-            t = room["table"]
-            (x0, x1), (y0, y1), top = t["x"], t["y"], t["top"]
-            legs = blend(self.bg, self.ink, 0.35)
-            for x, y in ((x0 + .15, y0 + .1), (x1 - .15, y0 + .1), (x1 - .15, y1 - .1)):
-                canvas.create_line(*p(x, y), *p(x, y, top), fill=legs, width=2)
-            tabletop = blend(self.bg, self.ink, 0.22 if cells else 0.28)
-            seen = bool(cells) or focus == "colour"
-            poly([(x0, y0, top), (x1, y0, top), (x1, y1, top), (x0, y1, top)],
-                 fill="" if seen else tabletop, outline=self.ink if seen else legs, width=2 if seen else 1)
-            text((x0 + x1) / 2, (y0 + y1) / 2, top, "Meeting table", self.ink, 12)
-            d0, d1 = room["door"]
-            canvas.create_line(*p(d0, 0), *p(d1, 0), fill=self.ink, width=3)
-            text((d0 + d1) / 2, 0, 0, "Door", self.ink, 12, anchor="n")
-            # Ceiling tiles, and each light filling one tile in its confirmed colour.
-            g = TWIN["tiles"]
-            gx, gy, gw, gd = g["x"], g["y"], g["width"], g["depth"]
-            grid = blend(wall, self.ink, 0.10)
-            for i in range(g["columns"] + 1):
-                canvas.create_line(*p(gx + i * gw, gy, H), *p(gx + i * gw, gy + g["rows"] * gd, H), fill=grid)
-            for j in range(g["rows"] + 1):
-                canvas.create_line(*p(gx, gy + j * gd, H), *p(gx + g["columns"] * gw, gy + j * gd, H), fill=grid)
-            hw, hd = gw / 2 - .02, gd / 2 - .02
-            dim = focus not in (None, "lights")
-            for (x, y), light in zip(TWIN["fixtures"], self.twin_colours() or [None] * len(TWIN["fixtures"])):
-                fill = light or blend(self.bg, self.ink, 0.15)
-                poly([(x - hw, y - hd, H), (x + hw, y - hd, H), (x + hw, y + hd, H), (x - hw, y + hd, H)],
-                     fill=blend(self.bg, fill, 0.35) if dim else fill, outline=edge)
-            # The stop's own sensors, where they really are.
-            for layer in (focus,) if focus in ("combo", "irma", "colour") else ():
-                for x, y in TWIN[layer]:
-                    cx, cy = p(x, y, H)
-                    canvas.create_oval(cx - 3, cy - 2, cx + 3, cy + 2, fill=colour, outline="")
-            if focus == "kinects":
-                # Each camera's view: four edges down to the head-height plane, and its outline there.
-                for k in TWIN["kinects"]:
-                    x, y, z = k["at"]
-                    corners = kinect_footprint(k)
-                    for corner in corners:
-                        canvas.create_line(*p(x, y, z), *p(*corner), fill=blend(self.bg, colour, 0.3))
-                    poly(corners, fill="", outline=colour, width=2)
-                    cx, cy = p(x, y, z)
-                    canvas.create_rectangle(cx - 8, cy - 5, cx + 8, cy + 5, fill=colour, outline=self.ink)
-            if focus == "air":
-                for x, y in TWIN["vents"]:  # ceiling air vents
-                    poly([(x - .25, y - .25, H), (x + .25, y - .25, H), (x + .25, y + .25, H), (x - .25, y + .25, H)],
-                         fill=blend(self.bg, self.ink, 0.35), outline=self.ink)
-                for x, y, z in TWIN["air"]:
-                    cx, cy = p(x, y, z)
-                    canvas.create_rectangle(cx - 8, cy - 8, cx + 8, cy + 8, fill=colour, outline=self.ink)
-                x = width - 16
-                canvas.create_text(x, 15, text="Wall monitor: CO₂, temperature, humidity    ▢ Ceiling air vent",
-                                   anchor="e", fill=self.ink, font=(self.font_family, 12))
-            if cells:  # legend: what the shading means
-                x = width - 16
-                for n, label in ((3, "3+"), (2, "2"), (1, "1")):
-                    canvas.create_text(x, 15, text=label, anchor="e", fill=self.ink, font=(self.font_family, 12))
-                    x -= 22
-                    canvas.create_rectangle(x - 14, 8, x, 22, fill=shades[n], outline="")
-                    x -= 22
-                canvas.create_text(x, 15, text="At head height, seen by", anchor="e", fill=self.muted,
-                                   font=(self.font_family, 12))
+        def legend():
+            """What the colours mean, right to left along the top."""
+            x, floor = canvas.winfo_width() - 4, self.twin_styles(focus)[1]
+            if focus in WATCHERS:
+                entries = [(blend(floor, LAYER_COLOURS[focus], SHADES[n]), text)
+                           for n, text in ((1, "1"), (2, "2"), (3, "3 or more sensors"))]
+            elif focus == "air":
+                entries = [(LAYER_COLOURS["air"], "Air monitor"), (blend(self.bg, self.ink, 0.35), "Fresh-air vent")]
+            elif focus is None:
+                entries = [(LAYER_COLOURS[layer], "%d %s" % (count, name)) for layer, count, name in COUNTS]
+            else:
+                entries = []
+            for colour, text in reversed(entries):
+                x = canvas.bbox(words(x, 15, text))[0] - 6
+                canvas.create_rectangle(x - 14, 8, x, 22, fill=colour, outline="")
+                x -= 30
 
-            # Labels last, so nothing covers them.
-            text(0, W / 2, -0.25, "Whiteboard", self.ink)
-            text(L, W / 2, -0.25, "Windows", self.ink)
-            if focus is None:
-                canvas.create_text(width - 16, 15, anchor="e", fill=self.muted, font=(self.font_family, 12),
-                                   text="10 lights · 40 combo · 18 IRMA · %d colour · 4 Kinect · 6 air"
-                                   % len(TWIN["colour"]))
+        def show_spot():
+            canvas.delete("spot")
+            if focus not in WATCHERS:
+                return
+            seen_from, sentence = watchers(focus, self.twin_spot)
+            at, foot = p(*self.twin_spot, PLANE), p(*self.twin_spot, 0)
+            canvas.create_oval(foot[0] - 14, foot[1] - 5, foot[0] + 14, foot[1] + 5, outline=self.ink, width=2, tags="spot")
+            canvas.create_line(*foot, *at, fill=self.ink, width=4, tags="spot")
+            for place in seen_from:
+                x, y = p(*place)
+                canvas.create_line(x, y, *at, fill=self.ink, width=2, tags="spot")
+                canvas.create_oval(x - 7, y - 6, x + 7, y + 6, fill=LAYER_COLOURS[focus], outline=self.ink, width=2,
+                                   tags="spot")
+            canvas.create_oval(at[0] - 9, at[1] - 9, at[0] + 9, at[1] + 9, fill=self.ink, outline=self.bg, width=2,
+                               tags="spot")
+            canvas.itemconfig(words(canvas.winfo_width() - 4, height - 14, sentence, size=14), tags="spot")
+
+        def touched(event):
+            if focus in WATCHERS and frame:
+                s, ox, oy = frame["at"]
+                y = (oy - event.y) / s / DY
+                x = (event.x - ox) / s - y * DX
+                if -.5 < x < L + .5 and -.5 < y < W + .5:
+                    self.twin_spot = min(max(x, 0), L - STEP), min(max(y, 0), W - STEP)
+                    show_spot()
 
         canvas.bind("<Configure>", draw)
+        canvas.bind("<Button-1>", touched)
+        canvas.bind("<B1-Motion>", touched)
         canvas._draw, canvas._colours = draw, None
         self.twin_canvas = canvas
         return canvas

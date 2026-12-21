@@ -225,8 +225,8 @@ def compare(old, new):
             pair.paste(b, (a.width + 20, 0))
             pair.save(os.path.join(new, "changed", name))
             changed.append(name[:-4])
-    lines = ["### Panel pictures", "%d pages drawn, %d changed since the last good run." % (len(names), len(changed))]
-    for title, items in (("Changed (before | after in the panel-pictures download)", changed),
+    lines = ["### %s" % new, "%d pages drawn, %d changed since the last good run." % (len(names), len(changed))]
+    for title, items in (("Changed (before and after are in the %s download)" % new, changed),
                          ("New", [n[:-4] for n in names if n not in before]),
                          ("Gone", sorted(n[:-4] for n in before - set(names) if n.endswith(".png")))):
         if items:

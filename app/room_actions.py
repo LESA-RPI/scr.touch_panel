@@ -124,12 +124,14 @@ class RoomActions:
         free = memory.get("available_mb")
         low = isinstance(free, int) and (free < 1500 or memory.get("swap_used_mb", 0) > 2000)
         lights = status.get("lights_answering")
+        stopped = [name for name, key in (("Light service", "light_service"), ("Sun/Circ and TV display", "status_service"))
+                   if not status.get(key)]
+        days = status.get("services_age_days")
+        since = "" if not isinstance(days, int) else " · restarted " + (
+            "today" if days == 0 else "yesterday" if days == 1 else "%d days ago" % days)
         rows = [
             ("Ceiling lights", "%s of 10 answering" % lights, lights == 10),
-            ("Light service", "Running" if status.get("light_service") else "Stopped",
-             bool(status.get("light_service"))),
-            ("Sun/Circ and TV display", "Running" if status.get("status_service") else "Offline",
-             bool(status.get("status_service"))),
+            ("Room software", ", ".join(stopped) + " stopped" if stopped else "Running" + since, not stopped),
             ("Room computer memory",
              "%.1f GB free" % (free / 1024.0) + (" · press Restart room services" if low else "")
              if isinstance(free, int) else "Unknown", not low),

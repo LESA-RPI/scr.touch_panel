@@ -232,11 +232,18 @@ class PanelViews:
         return row
 
     def scene_cards(self):
+        self.scene_marks = []
         self.label(self.body, "Choose a room lighting scene.", 16, True).pack(anchor="w", pady=(2, 8))
         scenes = SCENES + (GRADIENT,)
         cards = self.card_grid(self.body, len(scenes), below=10)
         for card, scene in zip(cards, scenes):
-            self.label(card, scene["label"], 20).pack(anchor="w", padx=16, pady=(4, 0))
+            name = tk.Frame(card, bg=card.cget("bg"))
+            name.pack(fill="x", padx=16, pady=(4, 0))
+            self.label(name, scene["label"], 20).pack(side="left")
+            mark = self.label(name, size=14)
+            mark.pack(side="right")
+            mark._scene = scene["id"]
+            self.scene_marks.append(mark)
             self.text(card, scene["detail"], 14, True, padx=16, pady=(0, 6))
             button = self.button(card, "Apply scene", lambda name=scene["id"]: self.preset(name))
             button.config(font=(self.font_family, 15), pady=5)
