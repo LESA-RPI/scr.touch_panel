@@ -38,7 +38,10 @@
 3. Versions live in `~/scr-panel/releases`, the running one is `~/scr-panel/current`, and the last five are kept.
    The website runs from the same place: `~/scr-browser-status/current` is a link to `~/scr-panel/current`.
    To go back to an older version, check it out and deploy it again.
-4. Afterwards look at the panel and website once, and update the private `.local/README.md`.
+4. In an empty room, `python tests/room.py HOST --lights` presses every light control on the real panel and turns
+   the lights off again. `python tests/room.py HOST "Tour > Combo" "Lights > Scenes"` brings back pictures in `room-pictures/`.
+5. If `room/room_action.py` changed, copy it to the room computer too (see Room actions), keeping the old file.
+6. Look at the website once, and update the private `.local/README.md`.
 
 Use an owned XDG entry for desktop login. The launcher rejects duplicates.
 

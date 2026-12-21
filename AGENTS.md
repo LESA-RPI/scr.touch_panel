@@ -27,7 +27,8 @@ remove more than they add.
 - **Git:** work on a branch with a draft PR; the researcher approves merges to
   main. No force-push or history rewrites.
 - **Checks:** `python check.py` (CI runs the same on every push, with pictures of each page).
-  Try changes in the pretend room, `python app/fake_room.py`, never on the real one. For UI changes,
+  Try changes in the pretend room, `python app/fake_room.py`, first. `python tests/room.py` then checks the real
+  panel, only when the room is empty and the researcher agreed. For UI changes,
   look at the panel at 1280×800 and the website on phone and desktop, light and dark.
 - **Writing:** PRs and commits lead with what changes for room users. Keep
   evidence short and below. No credentials, host details or participant information.
