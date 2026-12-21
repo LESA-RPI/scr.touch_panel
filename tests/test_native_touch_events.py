@@ -1,9 +1,10 @@
 """Real Tk press/release paths never contact room equipment."""
 
+import subprocess
 import pytest
 
 from panel_guides import DEMO
-from helpers import button, panel, shared_worker
+from helpers import button, shared_worker
 
 
 def touch(view, button):
@@ -161,7 +162,7 @@ def test_real_check_reports_helper_start_failure_without_sticking_checking(view,
     view.light_state = "disconnected"
     view.open_advanced("system")
     view.root.update()
-    monkeypatch.setattr(panel.subprocess, "Popen", unavailable)
+    monkeypatch.setattr(subprocess, "Popen", unavailable)
     touch(view, view.recovery_button)
     assert view.worker is None and view.light_state == "failed"
     assert "unavailable" in view.light_message.lower()

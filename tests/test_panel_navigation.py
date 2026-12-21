@@ -1,12 +1,14 @@
 """Exercise real Tk navigation with every external process and device call blocked."""
 
+from helpers import set_clock
+import select
+from touch_slider import TouchSlider
 from io import StringIO
 import json
 from types import SimpleNamespace
 
 import pytest
 from helpers import panel, REAL_POLL_WORKER, REAL_START_WEATHER, shared_worker
-
 
 
 def test_blind_permissions_appear_when_helper_connects_on_open_settings(view):
@@ -37,47 +39,49 @@ def test_weather_refresh_runs_off_home_at_the_existing_interval(view, monkeypatc
     assert view.mode == "health"
     view.args.weather_latitude, view.args.weather_longitude, view.args.timezone = 42, -73, "America/New_York"
     view.start_weather = REAL_START_WEATHER.__get__(view)
-    launched = []
-    monkeypatch.setattr(panel, "monotonic", lambda: 1000)
-    monkeypatch.setattr(panel.subprocess, "Popen", lambda args, **kwargs: launched.append(args))
+    asked = []
+    set_clock(monkeypatch, lambda: 1000)
+    view.forecast.start = lambda *place: asked.append(place)
     view.tick()
     view.tick()
-    assert len(launched) == 1 and launched[0][2].endswith("weather.py")
+    assert asked == [(42, -73, "America/New_York")]
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
-def test_home_and_tools_survive_legacy_idle_and_blank_display(view, theme):
+def test_home_and_tools_come_back_after_legacy_idle_and_blank_display(view, theme):
     view.choose("theme", theme)
     view.root.update()
-    home = view.body
     header = view.banner
-    for unused in range(5):
+
+    def whole():
+        view.root.update()
+        assert view.body.winfo_ismapped() and view.settings_button.winfo_ismapped()
+        assert view.banner is header and view.banner.winfo_y() == 12
+        assert view.banner.winfo_y() + view.banner.winfo_height() < view.body.winfo_y()
+        assert view.footer.winfo_y() >= view.body.winfo_y() + view.body.winfo_height()
+        assert [child for child in view.main.winfo_children() if child not in (header, view.footer)] == [view.body]
+
+    for unused in range(3):
         view.show("original")
         view.root.update()
         assert view.root.state() == "withdrawn"
-        assert view.dock.winfo_height() == 144
-        view.open_home()
-        view.root.update()
-        assert view.body is home  # Returning from Legacy must not reload Home.
-        assert view.body.winfo_ismapped()
-        assert view.banner is header and view.banner.winfo_y() == 12
-        assert view.banner.winfo_y() + view.banner.winfo_height() < view.body.winfo_y()
+        assert view.dock.winfo_height() == 144 and view.legacy_home.winfo_ismapped()
+        view.legacy_home.invoke()
+        whole()
+        assert view.mode == "room"
         view.open_advanced("lighting")
-        view.root.update()
-        tools, detail = view.body, view.advanced_detail
         view.show("black")
         view.root.update()
-        assert not tools.winfo_ismapped()
+        assert not view.rail.winfo_ismapped() and view.body.winfo_width() == view.main.winfo_width()
         view.return_from_blank()
-        view.root.update()
-        assert view.body is tools and tools.winfo_ismapped()
-        assert view.advanced_detail is detail and detail.winfo_ismapped()
+        whole()
+        assert view.advanced_page == "lighting"
         view.show("visitor")
         view.root.update()
+        assert not view.rail.winfo_ismapped()
         view.return_from_idle()
-        view.root.update()
-        assert view.body is home and home.winfo_ismapped()
-        assert view.settings_button.winfo_ismapped()
+        whole()
+        assert view.mode == "room"
 
 
 def test_pending_legacy_handoff_is_visible_and_cannot_dispatch_more_commands(view):
@@ -140,10 +144,6 @@ def test_connection_check_waits_for_real_touch_release_and_rechecks_readiness(
     view.worker = None
 
 
-
-
-
-
 def test_unchanged_controls_and_recovery_do_not_schedule_geometry_work(view, monkeypatch):
     view.open_advanced("system")
     view.root.update()
@@ -164,15 +164,12 @@ def test_unchanged_controls_and_recovery_do_not_schedule_geometry_work(view, mon
     assert not changes
 
 
-
-
 @pytest.mark.parametrize("theme", ["light", "dark"])
-def test_home_highlight_tracks_trusted_confirmation_across_cached_navigation(view, theme):
+def test_home_highlight_tracks_trusted_confirmation_across_navigation(view, theme):
     worker = shared_worker(view)
     view.choose("theme", theme)
     view.open_home()
     view.root.update()
-    home = view.body
     for confirmed in ("on", "off"):
         view.confirmed_power = confirmed
         view.update_light_buttons()
@@ -191,7 +188,6 @@ def test_home_highlight_tracks_trusted_confirmation_across_cached_navigation(vie
     view.open_advanced("lighting")
     view.open_home()
     view.root.update()
-    assert view.body is home
     assert [button.cget("bg") for button, _, _ in view.home_power_buttons] == [view.control, view.accent]
     view.recovery.mark_uncertain("A prior lighting result is unconfirmed")
     view.light_state = "failed"
@@ -231,11 +227,6 @@ def test_warm_white_preset_only_applies_explicitly_and_keeps_lighting_guards(vie
     assert not requests and apply.cget("state") == "normal"
     apply.invoke()
     assert requests == [("cct", {"cct": 3500, "intensity": 1000})]
-    white = view.advanced_detail
-    view.open_home()
-    view.open_advanced("white")
-    view.root.update()
-    assert view.advanced_detail is white
     view.recovery.mark_uncertain("A previous test result was not confirmed")
     view.light_state = "failed"
     view.lighting_feedback("Lighting result unconfirmed. Check before trying again.")
@@ -253,19 +244,16 @@ def test_warm_white_preset_only_applies_explicitly_and_keeps_lighting_guards(vie
 @pytest.mark.parametrize("theme,tab", [
     ("light", "white"), ("dark", "scenes"), ("light", "programmes"), ("dark", "channels"),
 ])
-def test_retained_lighting_tabs_keep_uncertain_recovery_and_controls_inside_the_view(view, theme, tab):
+def test_lighting_tabs_keep_uncertain_recovery_and_controls_inside_the_view(view, theme, tab):
     view.choose("theme", theme)
     worker = shared_worker(view)
     view.open_advanced("lighting")
     view.choose_lighting_tab(tab)
     view.root.update()
     assert view.lighting_tab == tab  # "scenes" is also an older Channels navigation alias.
-    retained = view.advanced_detail
     view.open_home()
     view.open_advanced("lighting")
-    view.choose_lighting_tab(tab)
     view.root.update()
-    assert view.advanced_detail is retained
     view.recovery.mark_uncertain("A previous test result was not confirmed")
     view.light_state = "failed"
     view.lighting_feedback("Lighting result unconfirmed. Check before trying again.")
@@ -282,7 +270,7 @@ def test_retained_lighting_tabs_keep_uncertain_recovery_and_controls_inside_the_
             assert ancestor.winfo_rootx() <= left and ancestor.winfo_rooty() <= top
             assert right <= ancestor.winfo_rootx() + ancestor.winfo_width()
             assert bottom <= ancestor.winfo_rooty() + ancestor.winfo_height()
-            if ancestor is view.advanced_detail:
+            if ancestor is view.body:
                 break
             ancestor = ancestor.master
     assert not worker.stdin.getvalue()  # Navigation and readback never dispatch a device action.
@@ -294,14 +282,10 @@ def test_lights_page_and_home_keep_one_acquired_owner_without_hardware_work(view
     confirmed = (view.confirmed_light, view.confirmed_at, view.confirmed_power, view.confirmed_scene)
     requests = []
     view.request = lambda action, arguments=None: requests.append((action, arguments))
-    home = view.body
-    lights = None
-    for unused in range(8):
+    for unused in range(4):
         view.open_advanced("lighting")
         view.root.update()
         assert view.advanced_page == "lighting" and view.body.winfo_ismapped()
-        lights = lights or view.body
-        assert view.body is lights
         assert not view.dock.winfo_ismapped()
         assert view.worker is worker and view.worker.pid == 7301
         assert view.worker_ready and view.light_state == "ready"
@@ -309,7 +293,7 @@ def test_lights_page_and_home_keep_one_acquired_owner_without_hardware_work(view
         assert (view.confirmed_light, view.confirmed_at, view.confirmed_power, view.confirmed_scene) == confirmed
         view.home_button.invoke()
         view.root.update()
-        assert view.mode == "room" and view.body is home
+        assert view.mode == "room"
         assert view.worker is worker and view.release_target is None
     assert requests == []  # No acquire, release, setter or programme action.
 
@@ -341,7 +325,7 @@ def test_sent_command_completes_once_after_switching_lights_page_and_home(view, 
     view.open_home()
     view.root.update()
     assert view.pending is pending and view.worker is worker and view.mode == "room"
-    monkeypatch.setattr(panel.select, "select", lambda *args: ([], [], []))
+    monkeypatch.setattr(select, "select", lambda *args: ([], [], []))
     reply = json.dumps({"version": 1, "request_id": "shared:23", "state": "completed",
                         "fixtures": 10, "words": [1000] * 8}) + "\n"
     view.worker_buffer = reply
@@ -373,14 +357,11 @@ def test_lights_page_retains_uncertainty_and_disables_actuators_without_reconnec
 
 
 @pytest.mark.parametrize("tab, action", [("white", "cct"), ("channels", "channels")])
-def test_cached_lights_page_sliders_rebind_after_navigation(view, tab, action):
+def test_lights_page_sliders_work_after_navigation(view, tab, action):
     shared_worker(view)
     view.lighting_tab = tab
     view.open_advanced("lighting")
     view.root.update()
-    lights = view.body
-    sliders = [control for control in view.light_buttons if isinstance(control, panel.TouchSlider)]
-    assert sliders
     calls = []
     view.cct_apply = lambda: calls.append("cct")
     view.channels_apply = lambda: calls.append("channels")
@@ -388,7 +369,8 @@ def test_cached_lights_page_sliders_rebind_after_navigation(view, tab, action):
         view.open_home()
         view.open_advanced("lighting")
         view.root.update()
-        assert view.body is lights
+        sliders = [control for control in view.light_buttons if isinstance(control, TouchSlider)]
+        assert sliders
         for slider in sliders:
             assert slider.cget("state") == "normal"
             slider.on_start()

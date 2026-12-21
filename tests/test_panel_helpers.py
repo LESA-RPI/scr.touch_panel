@@ -8,6 +8,7 @@ import pytest
 
 from test_scr_touch_panel import journal_panel
 from helpers import bare_panel
+from panel_common import Job
 
 
 def test_resource_failure_removes_current_power_claim_until_a_new_reading():
@@ -90,3 +91,16 @@ def test_persistent_close_shortcuts_use_the_guarded_original_legacy_path(reason)
     view.show = calls.append
     view.close(reason)
     assert calls == ["original"] and view.closing is None
+
+
+def test_a_background_job_reports_its_result_or_its_problem_once():
+    def slow(value):
+        if value is None:
+            raise TimeoutError("no network")
+        return value
+
+    job = Job(slow)
+    for argument, answer in ((3, (3, None)), (None, (None, "no network"))):
+        job.start(argument)
+        job.thread.join(2)
+        assert job.take() == answer and job.take() is None

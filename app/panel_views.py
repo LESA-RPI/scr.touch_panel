@@ -17,7 +17,6 @@ from panel_common import GAP, ADVANCED_PAGES, SETTINGS_PAGES, CHANNELS, CHANNEL_
 class PanelViews:
     def room_view(self):
         """Home: lights first, room state in words, clock and weather beside."""
-        self.blind_buttons = []
         row = tk.Frame(self.body, bg=self.bg)
         row.pack(fill="both", expand=True, pady=(14, 8))
         row.columnconfigure(0, weight=58, uniform="home")
@@ -72,93 +71,29 @@ class PanelViews:
             self.status_text.set("Lighting ownership needs to return before these controls can be used.")
 
     def advanced_view(self):
-        shell = self.body
-        self.advanced_shell = shell
-        self.advanced_sidebar_buttons = []
-        self.advanced_detail = None
-        self.advanced_detail_key = None
-        sidebar = self.advanced_sidebar = self.fixed(shell, 240)
-        sidebar.grid_propagate(False)
-        sidebar.columnconfigure(0, weight=1)
-        for index, (label, page) in enumerate(SETTINGS_PAGES):
-            # rebuild_advanced_detail styles the current page and the others.
-            button = self.button(sidebar, label, lambda page=page: self.open_advanced(page))
-            button.config(anchor="w", padx=14, pady=14, compound="left")
-            button.grid(row=index, column=0, sticky="ew", pady=(0, 8))
-            self.advanced_sidebar_buttons.append((button, page))
-        self.rebuild_advanced_detail()
-
-    def rebuild_advanced_detail(self):
-        """Keep the sidebar mapped while replacing only the selected tool."""
-        shell = self.body
-        previous = self.advanced_detail
-        old_key = self.advanced_detail_key
-        page = self.advanced_page
-        sidebar = self.advanced_sidebar
-        if page == "lighting":
-            sidebar.pack_forget()
-        elif not sidebar.winfo_manager():
-            if previous is not None and previous.winfo_manager():
-                sidebar.pack(side="left", fill="y", padx=(0, 28), pady=(10, 0), before=previous)
+        """Lights fills the page; every settings page has the list of pages beside it."""
+        page, whole = self.advanced_page, self.body
+        if page != "lighting":
+            sidebar = self.fixed(whole, 240, side="left", fill="y", padx=(0, 28), pady=(10, 0))
+            for label, name in SETTINGS_PAGES:
+                button = self.button(sidebar, label, lambda name=name: self.open_advanced(name), name == page)
+                button.config(anchor="w", padx=14, pady=14, compound="left", image=self.icon(
+                    "date" if name == "clock" else name, self.selected_ink if name == page else self.ink, 24))
+                button.pack(fill="x", pady=(0, 8))
+        self.body = tk.Frame(whole, bg=self.bg)
+        self.body.pack(side="left", fill="both", expand=True, pady=(10, 0))
+        try:
+            if page == "lighting":
+                self.lighting_contents()
+            elif page == "system":
+                self.system_contents()
+            elif page == "about":
+                self.about_contents(self.body)
             else:
-                sidebar.pack(side="left", fill="y", padx=(0, 28), pady=(10, 0))
-        for button, destination in self.advanced_sidebar_buttons:
-            selected = page == destination
-            if getattr(button, "_tool_current", None) != selected:
-                button._tool_current = selected
-                fg, bg = (self.selected_ink, self.accent) if selected else (self.ink, self.control)
-                button.config(
-                    font=(self.font_family, 17, "bold" if selected else "normal"),
-                    bg=bg,
-                    fg=fg,
-                    highlightbackground=bg,
-                    activebackground=self.pressed_colour(),
-                    activeforeground=fg,
-                    image=self.icon(
-                        "date" if destination == "clock" else destination,
-                        fg,
-                        24,
-                    ),
-                )
-        # Every page is built once and kept; a preference change rebuilds it, so the
-        # selectors never show an old value (the website can change them too).
-        key = (self.lighting_tab if page == "lighting"
-               else None if self.support_open  # help topics rebuild
-               else (page, self.blinds_connected) + tuple(self.settings.values()))
-        if key is not None and key == old_key:
-            self.refresh_page()
-            return
-        self.remember_detail()
-        cached = self.detail_cache.pop(key, None)
-        if cached:
-            detail, references = cached
-            self.__dict__.update(references)
-            self.refresh_page()
-        else:
-            self.clear_page_references()
-            detail = tk.Frame(shell, bg=self.bg)
-            self.body = detail
-            try:
-                if page == "lighting":
-                    self.lighting_contents()
-                elif page == "system":
-                    self.system_contents()
-                elif page == "about":
-                    self.about_contents(detail)
-                else:
-                    self.settings_contents(detail, page)
-                    self.note(detail).config(textvariable=self.preference_text)
-            finally:
-                self.body = shell
-        if previous is not None:
-            previous.pack_forget()
-        self.root.focus_set()
-        detail.pack(side="left", fill="both", expand=True, pady=(10, 0))
-        self.advanced_detail, self.advanced_detail_key = detail, key
-        if previous is not None and old_key is None:
-            previous.destroy()
-        for stale in [k for k in self.detail_cache if isinstance(k, tuple) and k[0] == page]:
-            self.detail_cache.pop(stale)[0].destroy()
+                self.settings_contents(self.body, page)
+                self.note(self.body).config(textvariable=self.preference_text)
+        finally:
+            self.body = whole
 
     def open_advanced(self, page=None):
         page = page or self.last_advanced_page
@@ -203,7 +138,7 @@ class PanelViews:
             return
         self.cancel_intent()
         self.lighting_tab = tab
-        self.rebuild_advanced_detail()
+        self.render()
 
     def lighting_contents(self):
         """The page header already says Lights: tabs first, then the tab, with the readback at the bottom."""
@@ -232,7 +167,6 @@ class PanelViews:
         return row
 
     def scene_cards(self):
-        self.scene_marks = []
         self.label(self.body, "Choose a room lighting scene.", 16, True).pack(anchor="w", pady=(2, 8))
         scenes = SCENES + (GRADIENT,)
         cards = self.card_grid(self.body, len(scenes), below=10)
@@ -253,7 +187,6 @@ class PanelViews:
         return cards[0].master
 
     def programme_cards(self):
-        self.programme_buttons = []
         cards = self.card_grid(self.body, len(PROGRAMMES), columns=len(PROGRAMMES))  # one row
         cards[0].master.pack_configure(pady=(4, 8))
         for card, programme in zip(cards, PROGRAMMES):

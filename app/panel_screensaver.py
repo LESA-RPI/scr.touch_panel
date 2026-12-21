@@ -5,7 +5,7 @@ import panel_icons
 import tkinter as tk
 from time import monotonic
 import weather as weather_data
-from panel_common import set_changed, update
+from panel_common import clock_time, set_changed, update
 
 
 class PanelScreensaver:
@@ -125,6 +125,29 @@ class PanelScreensaver:
         self.daylight_canvas.bind("<Configure>", lambda event: self.update_daylight())
         self.update_weather(force=True)
 
+    def start_weather(self):
+        if self.args.weather_latitude is not None and monotonic() - self.weather_checked >= 900:
+            self.weather_checked = monotonic()
+            self.forecast.start(self.args.weather_latitude, self.args.weather_longitude, self.args.timezone)
+
+    def poll_weather(self):
+        answer = self.forecast.take()
+        if answer is None:
+            return
+        try:
+            if answer[1]:
+                raise ValueError(answer[1])
+            self.weather_reading = weather_data.validate(answer[0])
+        except (ValueError, KeyError, TypeError):
+            self.weather_refresh_failed = True
+            set_changed(self.weather_text, "Last available weather (refresh failed):\n" + self.weather_last_text
+                        if self.weather_last_text else "Weather unavailable. Room controls still work.")
+            return
+        self.weather_last_text = "Open-Meteo · model " + self.weather_reading["model_time"].replace("T", " ")
+        self.weather_good, self.weather_refresh_failed = monotonic(), False
+        self.weather_text.set(self.weather_last_text)
+        self.update_weather(force=True)
+
     def weather_is_earlier(self):
         data = self.weather_reading
         if not data:
@@ -241,6 +264,7 @@ class PanelScreensaver:
         canvas.delete("all")
         if day is None or canvas.winfo_width() < 2:
             return
+        sunrise, sunset = weather_data.local_time(data["sunrise"]), weather_data.local_time(data["sunset"])
         left, right, y = 8, max(24, canvas.winfo_width() - 8), 22
         position = left + (right - left) * day["fraction"]
         canvas.create_line(
@@ -262,7 +286,7 @@ class PanelScreensaver:
         canvas.create_text(
             left,
             46,
-            text="Sunrise " + day["sunrise"],
+            text="Sunrise " + clock_time(sunrise, self.settings["clock_format"]),
             anchor="w",
             font=(self.font_family, 15),
             fill=self.muted,
@@ -270,7 +294,7 @@ class PanelScreensaver:
         canvas.create_text(
             right,
             46,
-            text="Sunset " + day["sunset"],
+            text="Sunset " + clock_time(sunset, self.settings["clock_format"]),
             anchor="e",
             font=(self.font_family, 15),
             fill=self.muted,

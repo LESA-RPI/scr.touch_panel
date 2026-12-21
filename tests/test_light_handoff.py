@@ -1,5 +1,9 @@
 """Switching room interfaces must preserve drive settings and uncertain results."""
 
+from helpers import set_clock
+import select
+import subprocess
+import os
 from io import BytesIO
 import json
 from types import SimpleNamespace
@@ -140,7 +144,7 @@ def controller(monkeypatch):
     state.worker = SimpleNamespace(
         stdin=BytesIO(), stdout=SimpleNamespace(fileno=lambda: 99), poll=lambda: None, returncode=None
     )
-    monkeypatch.setattr(panel.select, "select", lambda *args: ([], [], []))
+    monkeypatch.setattr(select, "select", lambda *args: ([], [], []))
     return state
 
 
@@ -186,7 +190,7 @@ def test_stalled_helper_startup_is_cancelled_before_any_light_command(
     controller.worker_started = 0
     terminated = []
     controller.worker.terminate = lambda: terminated.append(True)
-    monkeypatch.setattr(panel, "monotonic", lambda: 31)
+    set_clock(monkeypatch, lambda: 31)
     controller.poll_worker()
     assert terminated == [True] and controller.light_state == "failed"
     assert not controller.light_changes_requested
@@ -206,8 +210,8 @@ def test_invalid_adapter_utf8_latches_failure_and_keeps_poller_running(
     controller, monkeypatch
 ):
     readable = [[controller.worker.stdout], [], []]
-    monkeypatch.setattr(panel.select, "select", lambda *args: readable)
-    monkeypatch.setattr(panel.os, "read", lambda *args: b"\xff\n")
+    monkeypatch.setattr(select, "select", lambda *args: readable)
+    monkeypatch.setattr(os, "read", lambda *args: b"\xff\n")
     controller.poll_worker()
     assert controller.light_state == "failed"
     assert controller.worker.stdin.closed
@@ -248,7 +252,7 @@ def test_reply_must_match_the_pending_action(controller, action, reply):
 
 
 def test_response_deadline_disables_controls_without_retry(controller, monkeypatch):
-    monkeypatch.setattr(panel, "monotonic", lambda: 100.0)
+    set_clock(monkeypatch, lambda: 100.0)
     controller.pending["sent_monotonic_s"] = 64.0
     controller.light_changes_requested = True
     worker = controller.worker
@@ -276,7 +280,7 @@ def test_failed_relaunch_after_confirmed_old_session_keeps_legacy_available(
     def unavailable(*args, **kwargs):
         raise OSError("helper interpreter unavailable")
 
-    monkeypatch.setattr(panel.subprocess, "Popen", unavailable)
+    monkeypatch.setattr(subprocess, "Popen", unavailable)
     controller.start_worker()
     assert controller.worker is None and controller.light_state == "failed"
     assert not controller.light_changes_requested and not controller.release_confirmed
@@ -294,7 +298,7 @@ def test_helper_starts_without_any_hardware_change(controller, monkeypatch):
         commands.append(command)
         return worker
 
-    monkeypatch.setattr(panel.subprocess, "Popen", launch)
+    monkeypatch.setattr(subprocess, "Popen", launch)
     controller.start_worker()
     assert "--receipt" in commands[0] and "--parent-pid" in commands[0]
     assert controller.light_state == "connecting"

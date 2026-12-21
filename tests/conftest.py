@@ -1,5 +1,6 @@
 """Fixtures every test file can use; app/ and browser/ are importable everywhere."""
 
+import subprocess
 from io import StringIO
 from pathlib import Path
 import sys
@@ -34,7 +35,7 @@ def view(monkeypatch):
     monkeypatch.setattr(panel, "load_preferences",
                         lambda path: (dict(defaults, theme="light", clock_format="24", idle_timeout=300), None))
     monkeypatch.setattr(panel.tk, "Tk", invisible_root)
-    monkeypatch.setattr(panel.subprocess, "Popen", blocked)
+    monkeypatch.setattr(subprocess, "Popen", blocked)
     monkeypatch.setattr(panel.Panel, "start_weather", lambda self: None)
     monkeypatch.setattr(panel.Panel, "refresh_resources", lambda self: None)
     monkeypatch.setattr(panel.Panel, "poll_worker", lambda self: None)

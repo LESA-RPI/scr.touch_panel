@@ -1,8 +1,9 @@
 """Room health is the room computer's own report; checking it never controls the room."""
 
+from helpers import set_clock
 import pytest
 
-from helpers import bare_panel, fake_room_actions, panel
+from helpers import bare_panel, fake_room_actions
 import panel_remote
 from panel_control import command
 
@@ -11,7 +12,7 @@ CHECK = dict(id="diagnostic-check-0001", revision="current", action="refresh_sta
 
 @pytest.fixture
 def owner(monkeypatch):
-    monkeypatch.setattr(panel, "monotonic", lambda: 100.0)
+    set_clock(monkeypatch, lambda: 100.0)
     started = []
     owner = bare_panel(started=started, activity=lambda *args: None, emit=lambda *args, **kw: None, room_actions=fake_room_actions(
         reachable=True, status_observation=(80, "2026-10-30T12:00:00+00:00"),

@@ -5,6 +5,7 @@ from room_controls import BLIND_ACTIONS
 import os
 from scr_touch_panel_lights import setter_words
 import subprocess
+import threading
 
 FONT = "Cantarell"
 # The panel's whole design system: four text styles, one spacing step, one touch height.
@@ -32,38 +33,6 @@ SETTINGS_PAGES = [
     ("About", "about"),
 ]
 ADVANCED_PAGES = [("Lights", "lighting")] + SETTINGS_PAGES
-# Only presentation references travel with retained pages. Controller state, intent
-# generations and preferences always belong to the live Panel, never a cached page.
-PAGE_REFERENCES = (
-    "programme_buttons",
-    "light_buttons",
-    "idle_lights",
-    "scene_marks",
-    "home_power_buttons",
-    "blind_buttons",
-    "power_buttons",
-    "blind_status_label",
-    "system_blind_status_label",
-    "light_feedback_card",
-    "recovery_label",
-    "recovery_button",
-    "restart_button",
-    "services_button",
-    "power_cycle_button",
-    "legacy_button",
-    "home_blind_row",
-    "weather_symbol",
-    "weather_symbol_size",
-    "weather_symbol_key",
-    "weather_symbol_item",
-    "weather_metric_cells",
-    "weather_metric_values",
-    "weather_notice",
-    "daylight_label",
-    "daylight_canvas",
-    "daylight_drawn",
-    "weather_rendered_minute",
-)
 TIPS = {
     "Lights on": "Applies the everyday Fid scene to all lights. Warm white is under Lights → White light.",
     "Lights off": "Sends zero drive to all light channels. The panel screen stays on.",
@@ -90,6 +59,28 @@ def update(widget, **options):
         changed = {key: value for key, value in options.items() if str(widget.cget(key)) != str(value)}
         if changed:
             widget.config(**changed)
+
+
+class Job:
+    """A slow reading (the forecast, this Pi's sensors) taken off the screen's thread, one at a time."""
+    def __init__(self, work):
+        self.work, self.thread, self.answer = work, None, None
+
+    def start(self, *arguments):
+        if self.thread is None or not self.thread.is_alive():
+            self.thread = threading.Thread(target=self._run, args=arguments, daemon=True)
+            self.thread.start()
+
+    def _run(self, *arguments):
+        try:
+            self.answer = self.work(*arguments), None
+        except Exception as error:
+            self.answer = None, str(error) or type(error).__name__
+
+    def take(self):
+        """(result, error) once after each run, otherwise None."""
+        answer, self.answer = self.answer, None
+        return answer
 
 
 def enabled(yes):
@@ -185,6 +176,11 @@ def light_selection(action, arguments):
         if values == preset:
             return name + " scene"
     return "Custom eight-channel mix"
+
+
+def clock_time(when, style):
+    """A time of day in the chosen 12 or 24 hour style."""
+    return when.strftime("%H:%M") if style == "24" else when.strftime("%I:%M %p").lstrip("0")
 
 
 def ago(seconds):

@@ -1,5 +1,8 @@
 """Room guide and read-only system/help presentation."""
 
+from design_tokens import THEMES
+from panel_common import alive
+from time import monotonic
 from panel_guides import DEMO, GUIDE_SECTIONS
 from panel_guides import SUPPORT
 from command_reference import command_tokens
@@ -50,7 +53,6 @@ class PanelGuidance:
 
     def support_topic_contents(self):
         """One help topic at a time, with an obvious way back to System."""
-        self.power_buttons = []
         self.button(self.body, "‹  Back to System", self.close_support).pack(anchor="w", pady=(0, 10))
         title, kind, text, commands = SUPPORT[self.support_page]
         self.label(self.body, title, 22).pack(anchor="w", pady=(0, 6))
@@ -281,18 +283,96 @@ class PanelGuidance:
         self.support_step = 0
         self.support_commands_visible = False
         self.support_open = True
-        self.rebuild_advanced_detail()
+        self.render()
 
     def close_support(self):
         self.support_open = self.support_commands_visible = False
         self.support_step = 0
-        self.rebuild_advanced_detail()
+        self.render()
 
     def toggle_support_commands(self):
         self.support_commands_visible = not self.support_commands_visible
-        self.rebuild_advanced_detail()
+        self.render()
 
     def change_support_step(self, delta):
         steps = reference(SUPPORT[self.support_page][0])["steps"]
         self.support_step = max(0, min(len(steps) - 1, self.support_step + delta))
-        self.rebuild_advanced_detail()
+        self.render()
+
+    def open_lighting_help(self):
+        if self.handoff_busy():
+            return
+        changed = (self.support_open
+                   or self.support_commands_visible or self.support_page != 0 or self.support_step != 0)
+        self.support_page = 0
+        self.support_step = 0
+        self.support_commands_visible = self.support_open = False
+        if self.mode == "health" and self.advanced_page == "system" and changed:
+            self.render()
+        else:
+            self.open_advanced("system")
+
+    def refresh_resources(self):
+        answer = self.resources.take()
+        if answer:
+            self.health_cache = answer[0] or {"error": answer[1]}
+        if monotonic() - self.health_at >= 5:
+            self.health_at = monotonic()
+            self.resources.start()
+
+    def update_health(self):
+        if self.mode != "health":
+            return
+        self.refresh_resources()
+        if self.support_open:
+            return
+        if alive(self.diagnostics_rows):
+            self.update_room_diagnostics()
+        h = self.health_cache
+        key = (tuple(sorted(h.items())), self.theme)
+        if key == self.health_rendered:
+            return
+        self.health_rendered = key
+        if not h or "error" in h:
+            self.power_label.config(
+                text="", fg=self.muted,
+            )
+        if not h:
+            self.health_details.config(text="Checking panel resources…")
+            return
+        if "error" in h:
+            self.health_details.config(
+                text="Reading unavailable"
+            )
+            return
+        self.health_details.config(
+            text="%d MB memory free · %.0f GB disk free · %.0f °C"
+            % (h["ram_available"], h["disk_available"], h["temperature"])
+        )
+        # Only a problem is worth a word here.
+        self.power_label.config(
+            text="Low power supply" if h.get("power_warning") else "",
+            fg=THEMES[self.theme]["warning"],
+        )
+
+    def room_diagnostics(self):
+        """Room health as both front ends show it: the room computer's own report."""
+        actions = self.room_actions
+        checking = actions.running == "status"
+        observed, observed_at = actions.status_observation or (None, None)
+        state = ("unconfigured" if not actions.configured
+                 else "available" if actions.reachable is not False else "unavailable")
+        return {
+            "state": state,
+            "services": actions.rows(),
+            "observed_at": observed_at,
+            "age_s": None if observed is None else max(0, monotonic() - observed),
+            "checking": checking,
+            "can_check": bool(actions.configured and actions.running is None
+                              and not self.closed and not self.closing and not self.power_busy()),
+            "detail": {"unconfigured": "Room health checks are not set up on this panel.",
+                       "unavailable": "The room computer did not answer."}.get(state, ""),
+        }
+
+    def refresh_status(self):
+        return self.room_diagnostics()["can_check"] and self.room_actions.start("status")

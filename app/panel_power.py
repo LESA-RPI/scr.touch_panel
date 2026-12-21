@@ -1,5 +1,7 @@
 """Fixed, noninteractive Pi power actions; no shell, new grants or Tk calls."""
 
+from panel_common import alive, enabled, set_changed, update
+from time import monotonic
 import subprocess
 import threading
 
@@ -127,3 +129,124 @@ class PowerActions:
                 )
 
         self._start(execute_once)
+
+
+
+class PanelPower:
+    def power_busy(self):
+        return bool(self.power and self.power.busy)
+
+    def power_snapshot(self):
+        power = self.power
+        clear = (self.mode != "original" and self.light_state == "ready" and self.worker is not None
+                 and not self.ownership_blocked()
+                 and not (self.light_busy() or self.intent_timer or self.slider_drag))
+        message = power.message
+        if power.phase == "ready" and not clear:
+            message = "Wait for confirmed lighting before restarting or shutting down."
+        elif power.phase == "failed":
+            message += " Power controls stay off until the panel restarts."
+            if self.light_state == "disconnected" and self.worker is None:
+                message += " Open Legacy, then Home, to reconnect lighting."
+        return {
+            "available": power.phase == "ready" and clear,
+            "actions": {name: name in power.commands for name in ("reboot", "shutdown")},
+            "phase": power.phase,
+            "message": message,
+        }
+
+    def confirm_power(self, operation):
+        state = self.power_snapshot()
+        if not state["available"] or not state["actions"].get(operation):
+            self.status_text.set(state["message"])
+            return
+        if alive(self.power_dialog):
+            return
+        restart = operation == "reboot"
+
+        def confirm(close, say):
+            try:
+                self.request_power(operation, confirmed=True)
+            except (ValueError, RuntimeError) as error:
+                say(str(error))
+                return
+            dialog._buttons[0].config(state="disabled")
+            self.main_action_ready(dialog._buttons[1], False)
+            say("Restarting this screen…" if restart else "Shutting down this screen…")
+
+        dialog = self.confirmation_dialog(
+            "Restart panel?" if restart else "Shut down panel?",
+            ("This screen and the room website restart, about 1 minute. The lights stay as they are."
+             if restart else "This screen and the room website turn off until the panel is "
+             "unplugged and plugged back in. The lights stay as they are."),
+            "Restart panel" if restart else "Shut down panel", confirm,
+            check="Nobody is recording or running an experiment")
+        self.power_dialog = dialog
+        self.power_dialog_close = dialog._buttons[0]
+
+    def request_power(self, operation, confirmed=False):
+        state = self.power_snapshot()
+        if confirmed is not True or operation not in ("reboot", "shutdown"):
+            raise ValueError("Explicit power confirmation is required.")
+        if not state["available"] or not state["actions"][operation]:
+            raise RuntimeError(state["message"])
+        if self.idle_active:
+            self.return_from_idle()
+        self.power.prepare(operation)
+        self.power_deadline = monotonic() + 45
+        self.power_cleanup_confirmed = self.power_checkpoint_saved = False
+        self.power_sequence = None
+        self.release_target = "power"
+        self.emit("power_selected", operation=operation)
+        if not self.request("release"):
+            self.release_target = None
+            self.power.fail("Lighting cleanup could not start. Power action cancelled.")
+        self.poll_power()
+
+    def poll_power(self):
+        power = self.power
+        if power is None:
+            return
+        if (
+            power.busy
+            and power.phase != "executing"
+            and monotonic() >= self.power_deadline
+        ):
+            power.fail(
+                "Cleanup did not finish. Power action cancelled; check the panel."
+            )
+        if power.phase == "saving":
+            preferences = self.preferences
+            recovery = self.recovery
+            if self.journal.error or (preferences and preferences.error) or recovery.error:
+                power.fail("Local state could not be saved. Power action cancelled.")
+            elif self.power_checkpoint_saved and not recovery.pending and (
+                preferences is None or preferences.settled.is_set()
+            ):
+                power.execute()
+        state = self.power_snapshot()
+        if power.busy or power.phase == "failed":
+            set_changed(self.status_text, state["message"])
+        elif self.mode == "health" and self.advanced_page == "system":
+            # Footer speaks only when power actions are unavailable, and says why.
+            set_changed(self.status_text, "" if state["available"] else state["message"])
+        for button, operation in self.power_buttons:
+            update(button, state=enabled(state["available"] and state["actions"][operation]))
+        update(self.power_dialog_close, state=enabled(not power.busy))
+
+    def power_after_release(self, returncode):
+        if self.power.phase != "restoring":
+            return
+        if not self.power_cleanup_confirmed or returncode != 0:
+            self.power.fail("Lighting cleanup is unconfirmed. Power action cancelled.")
+            return
+        self.power.phase = "saving"
+        self.power.message = "Saving local state before " + (
+            "restart…" if self.power.operation == "reboot" else "shutdown…"
+        )
+        try:
+            self.power_sequence = self.emit(
+                "power_requested", operation=self.power.operation
+            )
+        except (IOError, OSError):
+            self.power.fail("Power request could not be saved. Power action cancelled.")

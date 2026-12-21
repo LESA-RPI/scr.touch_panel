@@ -1,5 +1,7 @@
 """Exercise visitor recovery and trusted handoff without processes or hardware."""
 
+import select
+import subprocess
 from io import BytesIO
 import json
 import os
@@ -35,7 +37,7 @@ def recoverable(tmp_path, monkeypatch):
     view.update_light_buttons = view.update_recovery_view = view.activity = lambda *unused: None
     view.poll_journal = view.poll_power = view.poll_weather = lambda: None
     view.power_busy = lambda: False
-    monkeypatch.setattr(panel.subprocess, "Popen", lambda *args, **kwargs: pytest.fail("No external process is allowed"))
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: pytest.fail("No external process is allowed"))
     view.args.classic_dir = str(tmp_path)
     view.args.classic_python = "classic-python"
     view.legacy_paths = lambda: (tmp_path / "original.pid", tmp_path / "original.log")
@@ -67,7 +69,7 @@ def test_blind_interlock_survives_lighting_read_and_helper_replacement(recoverab
     view = recoverable
     worker = live_helper(view)
     view.settings["blinds_enabled"] = view.blinds_connected = True
-    monkeypatch.setattr(panel.select, "select", lambda *unused: ([], [], []))
+    monkeypatch.setattr(select, "select", lambda *unused: ([], [], []))
 
     def reply(state, **fields):
         view.worker_buffer = json.dumps(dict(fields, version=1, state=state,
@@ -124,7 +126,7 @@ def test_blind_command_waits_for_its_checkpoint_before_dispatch(recoverable, mon
         persist(value)
 
     monkeypatch.setattr(guard, "_persist", stalled)
-    monkeypatch.setattr(panel.select, "select", lambda *unused: ([], [], []))
+    monkeypatch.setattr(select, "select", lambda *unused: ([], [], []))
     try:
         assert view.blind_command("close")
         assert entered.wait(1)
@@ -158,7 +160,7 @@ def test_uncertain_check_retires_acquired_helper_before_fresh_return(recoverable
     worker = live_helper(view)
     starts = []
     monkeypatch.setattr(view, "start_worker", lambda **kw: starts.append(kw))
-    monkeypatch.setattr(panel.select, "select", lambda *unused: ([], [], []))
+    monkeypatch.setattr(select, "select", lambda *unused: ([], [], []))
     view.check_connection()
     assert view.pending["action"] == "release" and not starts
     view.worker_buffer = json.dumps({"version": 1, "request_id": view.pending["request_id"],
@@ -237,7 +239,7 @@ def test_programme_check_keeps_its_explanation_and_ownership(recoverable, monkey
 
 def test_everyday_command_never_waits_for_or_depends_on_storage(recoverable, monkeypatch):
     worker = live_helper(recoverable)
-    monkeypatch.setattr(panel.select, "select", lambda *unused: ([], [], []))
+    monkeypatch.setattr(select, "select", lambda *unused: ([], [], []))
 
     def fail_replace(*unused):
         raise OSError("storage unavailable")
@@ -281,7 +283,7 @@ def test_unconfirmed_command_restarts_helper_for_a_fresh_read(recoverable, monke
     starts = []
     monkeypatch.setattr(recoverable, "start_worker", lambda **kwargs: starts.append(kwargs))
     assert recoverable.request("channels", {"values": [0] * 8})
-    monkeypatch.setattr(panel.select, "select", lambda *unused: ([], [], []))
+    monkeypatch.setattr(select, "select", lambda *unused: ([], [], []))
     if state == "failed_result":
         recoverable.worker_buffer = json.dumps({"version": 1, "request_id": recoverable.pending["request_id"],
             "state": "failed", "detail": "Lighting service deadline expired; outcome may be unknown",
@@ -303,7 +305,7 @@ def test_helper_exit_without_a_lost_command_does_not_restart_in_a_loop(recoverab
     worker = live_helper(recoverable)
     starts = []
     monkeypatch.setattr(recoverable, "start_worker", lambda **kwargs: starts.append(kwargs))
-    monkeypatch.setattr(panel.select, "select", lambda *unused: ([], [], []))
+    monkeypatch.setattr(select, "select", lambda *unused: ([], [], []))
     worker.returncode = 1
     worker.poll = lambda: 1
     REAL_POLL_WORKER(recoverable)
@@ -336,7 +338,7 @@ class LegacyChild:
 def test_legacy_waits_for_preserving_release_and_successful_helper_exit(recoverable, monkeypatch, preserved, exit_code):
     view = recoverable
     worker, starts = live_helper(view), []
-    monkeypatch.setattr(panel.select, "select", lambda *unused: ([], [], []))
+    monkeypatch.setattr(select, "select", lambda *unused: ([], [], []))
     monkeypatch.setattr(view, "start_legacy", lambda: starts.append("child") or True)
     view.show("original")
     assert view.pending["action"] == "release" and not starts
@@ -362,7 +364,7 @@ def test_open_starts_exactly_one_child_after_checkpoint(recoverable, monkeypatch
         kwargs["stdout"].write(b"new log output\n")
         return child
 
-    monkeypatch.setattr(panel.subprocess, "Popen", popen)
+    monkeypatch.setattr(subprocess, "Popen", popen)
     view.legacy_paths()[1].write_bytes(b"old log\n")
     view.show("original")
     view.show("original")
@@ -371,7 +373,7 @@ def test_open_starts_exactly_one_child_after_checkpoint(recoverable, monkeypatch
     assert argv == ["classic-python", "-u", "-B", str(Path(panel.__file__).with_name("run_original.py")),
                     "--classic-dir", view.args.classic_dir]
     assert options["cwd"] == view.args.classic_dir
-    assert options["start_new_session"] and options["stderr"] == panel.subprocess.STDOUT
+    assert options["start_new_session"] and options["stderr"] == subprocess.STDOUT
     assert view.legacy_paths()[1].read_bytes() == b"old log\nnew log output\n"
     assert view.legacy_paths()[0].read_text().strip() == str(child.pid)
 
@@ -472,8 +474,8 @@ def test_return_mode_survives_actual_helper_initialization_until_matching_respon
     recoverable.args.expected_master = "http://example.invalid:11311"
     worker = SimpleNamespace(stdin=BytesIO(), stdout=SimpleNamespace(fileno=lambda: 99),
                              poll=lambda: None, returncode=None)
-    monkeypatch.setattr(panel.subprocess, "Popen", lambda *args, **kwargs: worker)
-    monkeypatch.setattr(panel.select, "select", lambda *unused: ([], [], []))
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: worker)
+    monkeypatch.setattr(select, "select", lambda *unused: ([], [], []))
     recoverable.last_heartbeat = panel.monotonic()
     recoverable.start_worker(legacy_return=True)
     assert recoverable.legacy_returning
@@ -566,7 +568,7 @@ def test_offline_status_keeps_the_helper_and_explains_sun_and_circ(recoverable, 
     starts = []
     monkeypatch.setattr(recoverable, "start_worker", lambda **kwargs: starts.append(kwargs))
     assert recoverable.request("programme", {"name": "Sun"})
-    monkeypatch.setattr(panel.select, "select", lambda *unused: ([], [], []))
+    monkeypatch.setattr(select, "select", lambda *unused: ([], [], []))
     recoverable.worker_buffer = json.dumps({"version": 1, "request_id": recoverable.pending["request_id"],
         "state": "failed", "detail": "The room service for Sun and Circ is offline. Lights unchanged.",
         "outcome_unknown": False, "stable": False, "status_offline": True}) + "\n"
@@ -783,7 +785,7 @@ def test_ancillary_poll_failure_keeps_lighting_request_and_other_polls(recoverab
 
     for name in names:
         monkeypatch.setattr(view, name, lambda name=name: poll(name))
-    monkeypatch.setattr(panel.select, "select", lambda *unused: ([], [], []))
+    monkeypatch.setattr(select, "select", lambda *unused: ([], [], []))
     REAL_POLL_WORKER(view)
     assert called == names
     assert view.pending is pending and view.light_state == "ready" and not worker.stdin.closed

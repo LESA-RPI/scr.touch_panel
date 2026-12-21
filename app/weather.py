@@ -1,11 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Optional Open-Meteo model weather. Called as a bounded background helper."""
+"""Optional Open-Meteo model weather. Fetched off the screen's thread."""
 
-import argparse
 import datetime
 import json
 import math
-import logging
 
 from urllib.request import urlopen
 from urllib.parse import urlencode
@@ -162,9 +160,6 @@ def daylight(value, now):
     return {
         "fraction": fraction,
         "label": label,
-        "now": now.strftime("%H:%M"),
-        "sunrise": rise.strftime("%H:%M"),
-        "sunset": setting.strftime("%H:%M"),
     }
 
 
@@ -188,25 +183,3 @@ def fetch(latitude, longitude, timezone):
     if len(body) > 32768:
         raise ValueError("Weather response too large")
     return summary(json.loads(body.decode("utf-8")))
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("latitude", type=float)
-    parser.add_argument("longitude", type=float)
-    parser.add_argument("timezone")
-    args = parser.parse_args(argv)
-    try:
-        result = fetch(args.latitude, args.longitude, args.timezone)
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        # An optional forecast may be unavailable; reserve tracebacks for defects.
-        logging.warning("Weather unavailable: %s", error)
-        result = {"error": "Weather unavailable; the room controls still work."}
-    except Exception:
-        logging.exception("Weather refresh failed")
-        result = {"error": "Weather unavailable; the room controls still work."}
-    print(json.dumps(result))
-
-
-if __name__ == "__main__":
-    main()

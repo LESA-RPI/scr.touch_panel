@@ -1,15 +1,24 @@
 """What several test files share: a panel without a screen, the room fakes and widget finders."""
 
 from io import BytesIO
+import sys
 from types import SimpleNamespace
 
 import scr_touch_panel as panel
 from lighting_recovery import LightingRecovery
+from panel_common import Job
 from panel_power import PowerActions
 from room_actions import RoomActions
 
 REAL_POLL_WORKER = panel.Panel.poll_worker
 REAL_START_WEATHER = panel.Panel.start_weather
+
+
+def set_clock(monkeypatch, clock):
+    """The same pretend time in every part of the panel."""
+    for name, module in list(sys.modules.items()):
+        if name.startswith(("panel_", "scr_touch_panel")) and hasattr(module, "monotonic"):
+            monkeypatch.setattr(module, "monotonic", clock)
 
 
 class Value:
@@ -29,6 +38,7 @@ def bare_panel(**values):
     state = panel.Panel.__new__(panel.Panel)
     state.args, state.run_id, state.boot_id = panel.arguments([]), "test", "test"
     state.settings, state.preference_error = panel.load_preferences(None)
+    state.resources, state.forecast = Job(dict), Job(dict)
     state.recovery, state.power = LightingRecovery(), PowerActions()
     state.room_actions = RoomActions(None, "")
     state.cct, state.intensity = Value(3500), Value(1000)
