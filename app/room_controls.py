@@ -48,25 +48,29 @@ def scene_level(values):
                  if any(mix) and level and scaled(mix, level) == list(values)), None)
 
 
+def light_level(light):
+    """How bright this (action, arguments) light is, in percent of full; None when it has no single level."""
+    action, arguments = light or (None, None)
+    if action == "cct":
+        return arguments["intensity"] * 100 / WHITE_LIGHT[1]["high"]
+    return max(arguments["values"]) if action == "channels" else None
+
+
 def nudged(light, step, mix=None):
     """One step dimmer (-1) or brighter (+1) than `light`, an (action, arguments) pair.
     Returns (new light, colour mix) or the reason there is none. The mix is kept between
     steps, so dimming down and back up ends at the same colour."""
-    action, arguments = light or (None, None)
-    if action == "cct":
-        full = WHITE_LIGHT[1]["high"]
-        now = arguments["intensity"] * 100 / full
-    elif action == "channels":
-        now = max(arguments["values"])
-    else:
+    now = light_level(light)
+    if now is None:
         return "This light has no single level to change."
     if not now:
         return "Turn the lights on first."
     level = min(100, now // DIM_STEP * DIM_STEP + DIM_STEP) if step > 0 else max(DIM_STEP, -(-now // DIM_STEP) * DIM_STEP - DIM_STEP)
     if (level - now) * step <= 0:
         return "The lights are already at their %s." % ("brightest" if step > 0 else "dimmest")
+    action, arguments = light
     if action == "cct":
-        return ("cct", dict(arguments, intensity=round(level * full / 100))), None
+        return ("cct", dict(arguments, intensity=round(level * WHITE_LIGHT[1]["high"] / 100))), None
     values = arguments["values"]
     if not mix or scaled(mix, now) != list(values):
         scene = scene_level(values)

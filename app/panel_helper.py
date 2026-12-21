@@ -20,7 +20,7 @@ class PanelHelper:
         if self.legacy_active() or self.worker is not None:
             return
         if self.ownership_blocked() and not (legacy_return or check_restart):
-            self.lighting_feedback(self.recovery_snapshot().get("detail", "Lighting needs staff attention."))
+            self.lighting_feedback(self.recovery_snapshot().get("detail", "The lights need a check."))
             return
         self.legacy_returning = legacy_return
         path = os.path.join(
@@ -62,9 +62,9 @@ class PanelHelper:
             self.light_state = "failed"
             if legacy_return:
                 self.legacy_returning = False
-                self.recovery.mark_uncertain("The lighting helper could not start. Press Check connection to try again.")
-            self.status_text.set("Lighting helper could not start. Open Settings → System.")
-            self.lighting_feedback("Lighting unavailable; helper could not start.")
+                self.recovery.mark_uncertain("The light controls could not start. Press Check connection to try again.")
+            self.status_text.set("The light controls could not start. Open Settings → System.")
+            self.lighting_feedback("The lights cannot be controlled right now.")
             return
         self.light_state = "connecting"
         self.set_confirmed("Not checked")
@@ -123,8 +123,9 @@ class PanelHelper:
         try:
             self.write_helper(item)
         except (IOError, OSError) as error:
-            self.fail_worker("Light adapter disconnected: " + str(error),
-                             "The controller response was lost. Check the previous operation.")
+            self.emit("light_controls_lost", detail=str(error))
+            self.fail_worker("The light controls stopped answering.",
+                             "The room did not answer the last change.")
             return False
         return True
 
@@ -190,12 +191,12 @@ class PanelHelper:
         recovery = self.recovery
         if self.release_target == "legacy_save" and recovery.pending and monotonic() - self.legacy_save_started > 10:
             self.release_target = None
-            recovery.mark_uncertain("Legacy handoff could not be saved in time. Ask at the CSCMS Suite (CII 7015).")
-            self.fail_worker("Lighting handoff save did not finish. Legacy has not started. Press Check connection to try again.")
+            recovery.mark_uncertain("Legacy could not be opened in time. Ask at the CSCMS Suite (CII 7015).")
+            self.fail_worker("Legacy did not open. Press Check connection to try again.")
         if self.release_target == "legacy_save" and not recovery.pending:
             self.release_target = None
             if recovery.error:
-                self.fail_worker("Lighting handoff could not be saved. Ask at the CSCMS Suite (CII 7015).")
+                self.fail_worker("Legacy could not be opened. Ask at the CSCMS Suite (CII 7015).")
             else:
                 self.show("legacy")
 
@@ -205,7 +206,7 @@ class PanelHelper:
         unsent = self.unsent_request
         if unsent is not None:
             if recovery.error or monotonic() - self.unsent_request_at > 10:
-                self.fail_worker("Lighting save did not finish. No command was sent.")
+                self.fail_worker("That change was not sent, so the lights did not change.")
             elif not recovery.pending:
                 self.unsent_request = None
                 self.send_request(unsent)
@@ -219,10 +220,10 @@ class PanelHelper:
         ):
             # No acquire or setter has been sent before initialization.
             worker.terminate()
-            self.fail_worker("Lighting helper startup timed out. Original fallback remains available.")
-            self.lighting_feedback("Lighting unavailable; helper startup timed out.")
+            self.fail_worker("The light controls took too long to start. Legacy still works.")
+            self.lighting_feedback("The lights cannot be controlled right now.")
         if self.pending and monotonic() - self.pending.get("sent_monotonic_s", monotonic()) > 35:
-            self.fail_worker("Lighting response timed out. Result unconfirmed; no retry.")
+            self.fail_worker("The lights did not confirm in time. Nothing was sent twice.")
         if worker.stdin.closed:
             self.helper_stopping_at = self.helper_stopping_at or monotonic()
             if monotonic() - self.helper_stopping_at > 45:
@@ -261,7 +262,7 @@ class PanelHelper:
             try:
                 response = json.loads(line)
             except (ValueError, RecursionError):
-                self.fail_worker("Invalid lighting reply.")
+                self.fail_worker("The light controls gave an answer the panel does not understand.")
                 return
             if not isinstance(response, dict) or (
                 "detail" in response and not isinstance(response["detail"], str)
@@ -278,7 +279,7 @@ class PanelHelper:
             ) or (
                 "blinds_connected" in response and type(response["blinds_connected"]) is not bool
             ):
-                self.fail_worker("Invalid lighting reply.")
+                self.fail_worker("The light controls gave an answer the panel does not understand.")
                 return
             if (
                 response.get("version") == 1
@@ -304,7 +305,7 @@ class PanelHelper:
             expected = HELPER_ACTIONS.get(self.pending["action"])
             if (expected is None or response.get("version") != 1
                     or response.get("state") not in (expected, "failed")):
-                self.fail_worker("Invalid lighting reply.")
+                self.fail_worker("The light controls gave an answer the panel does not understand.")
                 continue
             self.handle_result(response)
 
@@ -341,7 +342,7 @@ class PanelHelper:
             self.set_confirmed(light_selection(action, completed_request["arguments"]), response)
             detail = "Light settings confirmed."
         elif state == "completed" and action == "programme":
-            self.set_confirmed("Programme request accepted; live state unavailable")
+            self.set_confirmed("Programme started")
         elif state == "ready" or (state == "checked" and response.get("stable") is True):
             if state == "ready":
                 detail = "Lighting ready."
@@ -364,13 +365,13 @@ class PanelHelper:
                     self.power_cleanup_confirmed = True
                 else:
                     self.power.fail(
-                        "Lighting cleanup is unconfirmed. Power action cancelled."
+                        "The lights did not confirm, so the panel stays on."
                     )
             if not self.release_confirmed:
                 self.light_state = "failed"
                 self.release_target = None
                 self.status_text.set(
-                    "Lighting release unconfirmed. Stay here; inspect the receipt before further control."
+                    "The lights did not confirm. Press Check connection before changing them."
                 )
         elif self.release_target and state != "failed":
             self.request("release")
@@ -393,9 +394,9 @@ class PanelHelper:
 
     def worker_exited(self, worker):
         """The helper ended. Returns True when that finished closing the panel."""
-        lost = "The lighting helper stopped before ownership or a command was confirmed."
+        lost = "The light controls stopped before the lights confirmed."
         if self.pending or self.light_state != "disconnected":
-            self.fail_worker("Lighting helper stopped. Press Check connection to try again.", lost)
+            self.fail_worker("The light controls stopped. Press Check connection to try again.", lost)
             if self.reconnect_after_exit:
                 self.status_text.set(RECONNECTING)
         else:
@@ -417,7 +418,7 @@ class PanelHelper:
                 self.show("legacy")
             else:
                 self.status_text.set(
-                    "Lighting release unconfirmed. Check the receipt before switching controllers."
+                    "The lights did not confirm, so Legacy stayed closed. Press Check connection."
                 )
         elif target == "power":
             self.power_after_release(worker.returncode)
@@ -436,7 +437,7 @@ class PanelHelper:
             else:
                 self.update_light_buttons()
 
-    def fail_worker(self, message, lost="Lighting confirmation was lost. Check the previous controller."):
+    def fail_worker(self, message, lost="The lights did not confirm the last change."):
         """The one way a helper failure ends: nothing pending, nothing resent, helper told to stop.
 
         State changes come first, so a later display error cannot leave a command pending."""
@@ -455,5 +456,5 @@ class PanelHelper:
                 pass
         self.cancel_intent()
         self.status_text.set(message)
-        self.lighting_feedback(RECONNECTING if self.reconnect_after_exit else "Lighting unavailable. Press Check connection to try again.")
+        self.lighting_feedback(RECONNECTING if self.reconnect_after_exit else "The lights cannot be controlled. Press Check connection to try again.")
         self.update_light_buttons()

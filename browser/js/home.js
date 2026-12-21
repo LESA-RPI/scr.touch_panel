@@ -43,15 +43,17 @@ export function home() {
     <div class="stack">
       <h2>Lights</h2>
       <div class="pair">${button('on', 'Lights on', { cls: 'big', kind: 'lighting' })}${button('off', 'Lights off', { cls: 'big', kind: 'off' })}</div>
-      <div class="pair">${button('dimmer', 'Dimmer')}${button('brighter', 'Brighter')}</div>
+      <div class="pair level">${button('dimmer', 'Dimmer')}<output aria-label="Light level">${esc(L().level || '–')}</output>${button('brighter', 'Brighter')}</div>
       ${readback()}
       ${L().undo ? button('undo', 'Undo') : ''}
       ${links([link('#lights/white', 'More lighting controls', 'White light, scenes, programmes and channels')])}
+      ${s.fault ? `<p class="warn-text">${esc(s.fault)}</p>` : ''}
       ${blinds()}
     </div>
     <aside class="stack">
       <div class="clock"><div class="time">${roomTime(s, { hour: 'numeric', minute: '2-digit', hour12: s.preferences?.clock_format !== '24' })}</div>
-        <div class="date">${roomTime(s, { weekday: 'long', month: 'long', day: 'numeric' })}</div></div>
+        <div class="date">${roomTime(s, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
+        ${s.climate ? `<div>${esc(s.climate)}</div>` : ''}</div>
       ${weather()}
     </aside>
     <div class="status-row">

@@ -236,6 +236,18 @@ class Pdu(object):
         return False
 
 
+def climate():
+    """The HVAC readings the TV display last asked for, from the ROS log; the HVAC itself is not asked,
+    because its one connection is shared. Readings older than ten minutes do not count."""
+    code, output = run("tail -c 20000 ~/.ros/log/latest/rosout.log", 5)
+    found = {}
+    for when, name, value in re.findall(r"^(\d+)\.\d+ .*HVAC message is (t[1-5]|rh|co2) reading is ([\d.]+)", output, re.M):
+        if time.time() - int(when) < 600:
+            found[name] = float(value)
+    return {"temperatures_c": [found[name] for name in ("t1", "t2", "t3", "t4", "t5") if name in found],
+            "humidity": found.get("rh"), "co2_ppm": found.get("co2")}
+
+
 def status():
     up = answering()
     result = {
@@ -249,6 +261,7 @@ def status():
         "services_age_days": services_age_days(),
         "uptime_days": int(float(open("/proc/uptime").read().split()[0]) // 86400),
         "can_restart_computer": can_restart_computer(),
+        "climate": climate(),
     }
     try:
         pdu = Pdu()

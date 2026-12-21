@@ -119,7 +119,8 @@ exec so tmux never inherits it), refuse overlap and active Sun/Circ, and keep a 
 `restart-lights` verifies the outlet first and cycles power only for a missing light; `power-cycle-lights`
 always cycles it; `restart-services` restarts the room PC's light, blinds, sensor and Status software.
 The panel runs `restart-services` itself once a week at 04:00 after two idle hours, once a night at most,
-unless Weekly restart is Paused in Settings → Power.
+unless Weekly restart is Paused in Settings → Power. It also runs it when the room PC came up the same day with
+no room software (a power cut), at most every 30 minutes. The TV display and Sun/Circ need someone signed in there.
 `restart-computer` stays off until an administrator of the room PC sets up both: a sudoers entry allowing
 only `/sbin/reboot` without a password, and automatic desktop sign-in (Sun/Circ and the TV display draw there).
 Power readings are kept for a week in `power-history.json` beside the panel's saved settings.

@@ -3,7 +3,7 @@
 import pytest
 
 from helpers import button, shared_worker
-from room_controls import nudged
+from room_controls import nudged, scaled
 from scr_touch_panel_lights import PRESETS
 
 FID = ("channels", {"values": list(PRESETS["Fid"])})
@@ -54,3 +54,14 @@ def test_home_buttons_step_from_the_confirmed_light(view):
     view.update_light_buttons()
     assert dimmer.cget("state") == "disabled"
     view.worker = None
+
+
+@pytest.mark.parametrize("light, power, text", [
+    (("channels", {"values": scaled(PRESETS["Fid"], 60)}), "on", "60%"),
+    (("cct", {"cct": 4500, "intensity": 950}), "on", "50%"),
+    (("channels", {"values": [0] * 8}), "off", "Off"),
+    (("gradient", {}), "on", "–"),
+    (("channels", {"values": [60] * 8}), None, "–")])  # not confirmed: no number to trust
+def test_home_shows_the_confirmed_level(view, light, power, text):
+    view.room_intent, view.confirmed_power, view.light_state = light, power, "ready"
+    assert view.level_text() == text

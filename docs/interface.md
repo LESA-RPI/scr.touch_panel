@@ -39,7 +39,7 @@ state before continuing. The browser never automatically resends a command.
 | `can` | One entry per controller command: `""` when it may be sent now, otherwise the reason not. `execute()` reads the same rules, so a button and the panel cannot disagree. |
 | `busy` | A touch, a pending or queued change, or a handoff is under way. |
 | `place` | Forecast area label. |
-| `lights` | `capabilities` (`gradient`, `programmes` when advertised), `programme`, `state`, guarded `power` and `scene` (null when the lights cannot be changed now), and input `cct`, `intensity`, `channels`. Historical readback uses `confirmed_power`, `fixture_words`, `recent`, `confirmed_age_s`. Feedback uses `message`, `problem`. |
+| `lights` | `capabilities` (`gradient`, `programmes` when advertised), `programme`, `level` (as Home shows it), `state`, guarded `power` and `scene` (null when the lights cannot be changed now), and input `cct`, `intensity`, `channels`. Historical readback uses `confirmed_power`, `fixture_words`, `recent`, `confirmed_age_s`. Feedback uses `message`, `problem`. |
 | `twin` | The tour's live picture as the panel draws it: `lights` (one colour per light from confirmed readings, null when off, empty until read) and `live` (status line). |
 | `preferences` | Every key of the `SETTINGS` table in `app/preferences.py` with its saved value, plus `resolved_theme`. The export's `settings` list gives each one's page, title, choices, note and when it is shown. |
 | `blinds` | Readiness with `enabled` (saved permission, allowed by default), `connected`, `available`, `detail`, `reason`. |
@@ -48,6 +48,7 @@ state before continuing. The browser never automatically resends a command.
 | `weather.daily_current` | Boolean on cached weather. Daily details are current only for today's recent, successfully refreshed reading. |
 | `health`, `room_diagnostics` | Pi cache (`ram_available`, `ram_total`, `load`, `disk_available`, `disk_used`, `temperature`, `uptime`, `power`, `power_warning`, `error` as available) and the room computer's report: `state` (`available`, `unavailable`, `unconfigured`), `services`, `observed_at`, `age_s`, `checking`, `can_check`, `detail`. Rows have `name`, `state` (`listed` or `missing`) and optional `text`. After a failed check the only row says the room computer is not reachable; `age_s` stays that of the last good check. |
 | `room_power` | The Power page: `now` and `computer` (text), `age_s`, `outlets` (`name`, `on`), and `charts` (`title`, `points` in watts with null where nothing was read, `hours_each`, `top`, `labels`, `summary`). |
+| `climate`, `fault` | Two lines of Home, or empty: the air in the room, and what has been down for over 15 minutes and since when. |
 | `power` | Pi OS power availability, with `available`, `actions` (`reboot`, `shutdown` booleans), `phase`, `message`. |
 | `network_name` | Configured visitor Wi-Fi display name. The optional private key stays on the physical panel. |
 | `available`, `receipts` | Added by the socket bridge. Treat unavailable state as stale. |
@@ -138,7 +139,7 @@ if SSH exits or times out without a result (30 s for status, 330 s for the light
 
 | Verb and result | Payload and semantics |
 |---|---|
-| `status` → `status` | `lights_answering`, `lights_missing`, `light_service`, `ros_master`, `status_service`, `programme_running`, `memory` (`available_mb`, `total_mb`, `swap_used_mb`, `tmux_mb`, `status_mb`), `power` (`watts`, `outlets` with `Lights`, `TOF sensors`, `HVAC` booleans, or null power), `uptime_days`, `can_restart_computer`. Read-only. |
+| `status` → `status` | `lights_answering`, `lights_missing`, `light_service`, `ros_master`, `status_service`, `programme_running`, `memory` (`available_mb`, `total_mb`, `swap_used_mb`, `tmux_mb`, `status_mb`), `power` (`watts`, `outlets` with `Lights`, `TOF sensors`, `HVAC` booleans, or null power), `uptime_days`, `can_restart_computer`, `climate` (`temperatures_c`, `humidity`, `co2_ppm`: what the HVAC service last logged, at most ten minutes old). Read-only. |
 | `restart-lights` → `done` / `partial` | `lights_answering`, `power_cycled`, `detail`. Verify outlet first, stop with SIGINT, cycle only the Lights outlet if a fixture is off network, and start in the existing tmux pane. `done` requires ten answering lights and equal passes. |
 | `power-cycle-lights` → like `restart-lights` | Always cycles the Lights outlet. |
 | `restart-services` → `done` / `partial` / `refused` / `failed` | `detail`; `done` adds `memory`. Refuses while other room software or terminals are in use. Same lock, cooldown and Sun/Circ rules. |

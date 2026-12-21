@@ -130,7 +130,7 @@ def test_connection_check_waits_for_real_touch_release_and_rechecks_readiness(
     button.event_generate("<ButtonPress-1>", x=10, y=10)
     view.root.update()
     assert view.press_active and not view.recovery_snapshot()["can_check"]
-    with pytest.raises(RuntimeError, match="Wait for the current controller"):
+    with pytest.raises(RuntimeError, match="Wait for the current action"):
         view.check_connection()
     view.update_recovery_view()  # A periodic refresh must not hide a held button.
     assert button.winfo_ismapped() and button.cget("state") == "normal"

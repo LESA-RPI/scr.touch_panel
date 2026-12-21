@@ -338,3 +338,12 @@ def test_the_room_computer_restarts_only_when_it_can_come_back_alone(room_script
 def test_the_panel_asks_only_for_verbs_the_room_script_has(room_script):
     from room_actions import VERBS
     assert set(VERBS) == set(room_script.VERBS)
+
+
+def test_climate_comes_from_the_log_and_old_readings_do_not_count(room_script):
+    line = "%d.5 INFO [SCR_HVAC_server.py:125(send_message) [topics: /rosout] HVAC message is %s"
+    now = int(time.time())
+    room_script.run = lambda command, timeout=20: (0, "\n\n".join([
+        line % (now - 900, "rh reading is 40.0 RH"), line % (now - 70, "t1 reading is 20.0 degree C"),
+        line % (now - 9, "t1 reading is 23.5 degree C"), line % (now - 5, "co2 reading is 400.0 PPM")]))
+    assert room_script.climate() == {"temperatures_c": [23.5], "humidity": None, "co2_ppm": 400.0}

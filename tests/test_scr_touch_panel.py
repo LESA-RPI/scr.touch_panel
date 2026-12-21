@@ -219,7 +219,7 @@ def test_latest_touch_intent_is_copied_serialized_and_cancelled_before_release(
     assert sent[-1] == ("cct", {"cct": 5000, "intensity": 1050})
     state.confirmed_light = "Fid scene"
     state.apply("cct", cct=4500, intensity=1000)
-    assert "Selected: 4500 K input / level 1000" in state.light_message
+    assert "Selected: 4500 K white · 53%" in state.light_message
     # A new selection does not overwrite the previous successful readback.
     assert state.confirmed_light == "Fid scene"
     assert (
@@ -284,7 +284,7 @@ def test_button_intents_dispatch_without_slider_delay_but_stay_serialized():
     assert len(sent) == 1 and state.queued_intent is None
     state.apply("channels", immediate=True, values=[0] * 8)
     assert len(sent) == 1 and state.queued_intent[0] == "channels"
-    assert "waiting for current request" in state.light_message
+    assert "next, after the current change" in state.light_message
     state.pending, state.light_state = None, "ready"
     state.dispatch_intent()
     assert sent[-1] == ("channels", {"values": [0] * 8})
@@ -425,11 +425,11 @@ def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch
     assert state.confirmed_light == "Fid scene" and state.pending
     state.worker_buffer = json.dumps(dict(reply, request_id="one")) + "\n"
     state.poll_worker()
-    assert state.confirmed_light == "3500 K input / level 1000"
+    assert state.confirmed_light == "3500 K white · 53%"
     assert state.confirmed_intent == ("cct", {"cct": 3500, "intensity": 1000})
     assert (
         state.pending is None
-        and "3500 K · level 1000" in feedback["feedback_detail"]
+        and "3500 K white · 53%" in feedback["feedback_detail"]
     )
     assert status[-1] == ""
     confirmed_at = state.confirmed_at
@@ -450,7 +450,7 @@ def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch
     state.poll_worker()
     assert (
         state.light_state == "failed"
-        and state.confirmed_light == "3500 K input / level 1000"
+        and state.confirmed_light == "3500 K white · 53%"
     )
     assert state.confirmed_at == confirmed_at and "1 min ago" in feedback["feedback_detail"]
     assert raw[-1]["detail"] == failure["detail"]
@@ -606,11 +606,11 @@ def test_untimed_feedback_does_not_claim_confirmed_lighting(recent, expected):
 
 
 @pytest.mark.parametrize("queued,pending,light_state,blocked,message,expected", [
-    (True, None, "ready", False, "Selected: 4500 K input / level 1000 / waiting to send", "Unsent selection cancelled."),
-    (True, {"request_id": "inflight"}, "applying", False, "Selected: 4500 K input / level 1000 / waiting to send", None),
+    (True, None, "ready", False, "Selected: 4500 K white · 53%", "That change was not sent."),
+    (True, {"request_id": "inflight"}, "applying", False, "Selected: 4500 K white · 53%", None),
     (True, None, "failed", False, "Result unconfirmed. Controls disabled.", None),
-    (True, None, "ready", True, "Selected: 4500 K input / level 1000 / waiting to send", None),
-    (False, None, "ready", False, "Selected: 4500 K input / level 1000 / waiting to send", None),
+    (True, None, "ready", True, "Selected: 4500 K white · 53%", None),
+    (False, None, "ready", False, "Selected: 4500 K white · 53%", None),
     (True, None, "ready", False, "Waiting for controller confirmation.", None),
 ])
 def test_navigation_cancels_only_unsent_selection_wording(
@@ -637,7 +637,7 @@ def test_navigation_cancels_only_unsent_selection_wording(
     assert state.view_generation == 1 and rebuilt == ["scenes"]
     assert cancelled == ([7] if queued else [])
     assert state.light_message == (expected or message)
-    assert feedback["feedback_message"] == (expected or message).replace(" input / level ", " · level ")
+    assert feedback["feedback_message"] == (expected or message)
     assert feedback["feedback_detail"] == "Last confirmed: Lights on · Fid · 1 min ago"
 
 
@@ -789,9 +789,9 @@ def test_scene_confirmation_uses_exact_words(monkeypatch):
     ):
         state.confirmed_scene = confirmed_scene(reply)
         assert state.confirmed_scene is None
-        state.confirmed_light = "Custom eight-channel mix"
+        state.confirmed_light = "Own colour mix"
         state.refresh_confirmation_age()
-        assert "Custom eight-channel mix" in feedback["feedback_detail"]
+        assert "Own colour mix" in feedback["feedback_detail"]
 
 
 def test_blank_screen_returns_to_its_page_but_idle_opens_home():

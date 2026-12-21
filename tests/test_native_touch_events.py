@@ -165,7 +165,7 @@ def test_real_check_reports_helper_start_failure_without_sticking_checking(view,
     monkeypatch.setattr(subprocess, "Popen", unavailable)
     touch(view, view.recovery_button)
     assert view.worker is None and view.light_state == "failed"
-    assert "unavailable" in view.light_message.lower()
+    assert "cannot be controlled" in view.light_message.lower()
     assert view.recovery_button.cget("text") == "Check connection"
     touch(view, view.home_button)
     assert view.page == "home" and view.body.winfo_ismapped()

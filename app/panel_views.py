@@ -25,9 +25,16 @@ class PanelViews:
         left, right = tk.Frame(row, bg=self.bg), tk.Frame(row, bg=self.bg)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 36))
         right.grid(row=0, column=1, sticky="nsew")
-        self.label(left, "Lights", 25).pack(anchor="w", pady=(0, 12))
+        header = tk.Frame(left, bg=self.bg)
+        header.pack(fill="x", pady=(0, 6))
+        self.label(header, "Lights", 25).pack(side="left")
+        more = self.button(header, "More light settings  ›", lambda: self.open_page("lights"))
+        more.config(font=(self.font_family, 17), bg=self.bg, highlightbackground=self.bg,
+                    activebackground=self.pressed_colour(), padx=0)
+        more.pack(side="right")
+        self.light_buttons.append(more)
         power = self.row_buttons(left, [("Lights on", self.lights_on, False),
-                                        ("Lights off", lambda: self.preset("Off"), False)], height=150, gap=16)
+                                        ("Lights off", lambda: self.preset("Off"), False)], height=130, gap=16)
         power[0].master.pack_configure(pady=0)
         for button, kind in zip(power, ("on", "off")):
             button.config(font=(self.font_family, 24), compound="top", pady=18,
@@ -35,15 +42,12 @@ class PanelViews:
             self.light_buttons.append(button)
             self.home_power_buttons.append((button, kind, button.cget("text")))
         levels = self.row_buttons(left, [("Dimmer", lambda: self.nudge_level(-1), False),
-                                         ("Brighter", lambda: self.nudge_level(1), False)], gap=16)
+                                         ("Brighter", lambda: self.nudge_level(1), False)], gap=104)
+        self.level_label = self.label(levels[0].master, self.level_text(), 22)
+        self.level_label.grid(row=0, column=1)
         levels[0].master.pack_configure(pady=(16, 0))
         self.level_buttons = list(zip(levels, (-1, 1)))
         self.feedback_card(left, padding=14)
-        more = self.button(left, "More light settings  ›", lambda: self.open_page("lights"))
-        more.config(font=(self.font_family, 17), anchor="w", bg=self.bg, highlightbackground=self.bg,
-                    activebackground=self.pressed_colour(), padx=0, pady=10)
-        more.pack(anchor="w", pady=(8, 0))
-        self.light_buttons.append(more)
         if self.settings["home_blinds"]:
             blinds = tk.Frame(left, bg=self.bg)
             blinds.pack(fill="x", side="bottom")
@@ -60,6 +64,9 @@ class PanelViews:
             self.home_blind_row.pack_forget()
             for button in self.blind_buttons:
                 button.config(font=(self.font_family, 18))
+        # Last, so it only gets space that is free: nothing else moves for it.
+        self.fault_label = self.text(left, self.fault_text(), 16, pady=(12, 0))
+        self.fault_label.config(fg=self.warning)
         side = self.card(right)
         side.pack(fill="both", expand=True)
         inner = tk.Frame(side, bg=self.surface)
@@ -68,11 +75,12 @@ class PanelViews:
         clock = self.label(inner, size=64)
         clock.config(textvariable=self.visitor_time)
         clock.pack(anchor="w", pady=(4, 0))
-        self.text(inner, size=21, pady=(0, 14)).config(textvariable=self.visitor_date)
+        self.text(inner, size=21).config(textvariable=self.visitor_date)
+        self.climate_label = self.text(inner, self.climate_text(), "small", pady=(4, 12))
         self.weather_contents(inner)
         self.update_light_buttons()
         if self.ownership_blocked():
-            self.status_text.set("Lighting ownership needs to return before these controls can be used.")
+            self.status_text.set("The lights need a check before these buttons work.")
 
     def settings_view(self):
         """Every settings page has the list of pages beside it."""
@@ -217,7 +225,7 @@ class PanelViews:
         self.light_buttons.append(scale)
 
     def channels_view(self):
-        self.label(self.body, "Eight room-wide channel percentages · changes apply automatically.", 16, True
+        self.label(self.body, "Eight colours, each from 0 to 100% · changes apply by themselves.", 16, True
                    ).pack(anchor="w", pady=(4, 8))
         editor = tk.Frame(self.body, bg=self.bg)
         editor.pack(fill="both", expand=True, pady=14)

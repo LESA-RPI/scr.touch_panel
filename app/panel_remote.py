@@ -20,7 +20,7 @@ def blockers(panel):
         "idle": busy,
         "lights": lights,
         "gradient": lights or ("" if panel.light_capabilities.get("gradient")
-                               else "Gradient is unavailable from this controller."),
+                               else "Gradient is not available right now."),
         "undo": lights or ("" if panel.undo_available() else "Nothing to undo."),
         "dimmer": busy or panel.level_blocker(-1),
         "brighter": busy or panel.level_blocker(1),
@@ -61,6 +61,7 @@ def snapshot(panel):
         "lights": {
             "capabilities": panel.light_capabilities,
             "undo": panel.undo_available(),
+            "level": panel.level_text(),
             "programme": panel.programme,
             "state": panel.light_state,
             "power": panel.confirmed_power if lighting else None,
@@ -70,9 +71,9 @@ def snapshot(panel):
             "cct": panel.cct.get(),
             "intensity": panel.intensity.get(),
             "channels": [v.get() for v in panel.channel_values],
-            "message": panel.light_message.replace(" input / level ", " · level "),
+            "message": panel.light_message,
             "problem": panel.light_problem,
-            "recent": panel.confirmed_light.replace(" input / level ", " · level "),
+            "recent": panel.confirmed_light,
             "confirmed_age_s": (
                 None
                 if panel.confirmed_at is None
@@ -90,6 +91,8 @@ def snapshot(panel):
         "health": panel.health_cache,
         "room_diagnostics": panel.room_diagnostics(),
         "room_power": panel.room_power(),
+        "climate": panel.climate_text(),
+        "fault": panel.fault_text(),
         "blinds": panel.blind_state(),
     }
 
@@ -183,5 +186,5 @@ def execute(panel, request):
         "ok": True,
         "code": 202,
         "detail": "Checking room health." if action == "refresh_status"
-        else "Accepted by the panel. Lighting changes still need controller confirmation.",
+        else "Sent. Waiting for the room to confirm.",
     }

@@ -65,7 +65,8 @@ STATUS = {"result": "status", "lights_answering": 10, "lights_missing": 0, "ligh
           "ros_master": True, "status_service": True, "programme_running": False, "uptime_days": 3,
           "memory": {"available_mb": 6000, "total_mb": 7900, "swap_used_mb": 0, "tmux_mb": 900, "status_mb": 800},
           "power": {"watts": 160, "outlets": {"Lights": True, "TOF sensors": True, "HVAC": True}},
-          "services_age_days": 3, "can_restart_computer": True}
+          "services_age_days": 3, "can_restart_computer": True,
+          "climate": {"temperatures_c": [15.4, 23.6, 24.3, 23.4, 15.4], "humidity": 34.0, "co2_ppm": 620.0}}
 
 
 def room_computer(command, **kwargs):

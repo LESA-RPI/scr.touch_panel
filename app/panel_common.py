@@ -1,7 +1,7 @@
 """Shared panel values and pure presentation helpers; no controller instance."""
 
 from scr_touch_panel_lights import PRESETS
-from room_controls import BLIND_ACTIONS, scene_level
+from room_controls import BLIND_ACTIONS, light_level, scene_level
 import os
 from scr_touch_panel_lights import setter_words
 import subprocess
@@ -36,8 +36,8 @@ SETTINGS_PAGES = [
 SETTINGS = [name for _, name in SETTINGS_PAGES]
 TIPS = {
     "Lights on": "Applies the everyday Fid scene to all lights. Warm white is under Lights → White light.",
-    "Lights off": "Sends zero drive to all light channels. The panel screen stays on.",
-    "System": "Panel resources and advertised room services. Presence does not prove sensor health.",
+    "Lights off": "Turns every ceiling light off. This screen stays on.",
+    "System": "How the panel and the room are doing, and what to press when something is stuck.",
     "Legacy": "Opens the original room app, keeping current lighting. Its Home button returns here.",
     "Blank screen": "Shows black pixels. Hold still for 2 seconds to return; the backlight remains on.",
     "Settings": "Appearance, date/time and screen options. Appearance choices can be saved on this device.",
@@ -163,7 +163,7 @@ WRITES = LIGHT_WRITES + ("blind",)  # change the room: blocked by the restart in
 
 
 def light_selection(action, arguments):
-    """Describe requested controller inputs; never imply optical measurement."""
+    """The chosen light in a few words: a setting, never a measurement."""
     if action == "gradient":
         return "Gradient scene"
     if action == "programme":
@@ -171,13 +171,13 @@ def light_selection(action, arguments):
     if action == "blind":
         return dict(BLIND_ACTIONS)[arguments["name"]]
     if action == "cct":
-        return "%d K input / level %d" % (arguments["cct"], arguments["intensity"])
+        return "%d K white · %d%%" % (arguments["cct"], round(light_level((action, arguments))))
     if not any(arguments["values"]):
         return "Off scene"
     scene = scene_level(arguments["values"])
     if scene:
         return scene[0] + (" scene" if scene[1] == 100 else " · %d%%" % scene[1])
-    return "Custom eight-channel mix"
+    return "Own colour mix"
 
 
 def clock_time(when, style):

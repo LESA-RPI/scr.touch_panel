@@ -18,6 +18,8 @@ from scr_touch_panel_lights import PRESETS
 BLINDS_UNCONFIRMED = "Blinds may not have finished moving. Check them, then press Check connection."
 # Room services leak memory; restart them weekly in the quiet hour when nobody is using the panel.
 STUCK = "Still stuck? Open Legacy, the original app, or ask at the CSCMS Suite (CII 7015)."
+RESTART_HINT = " If that does not help, use Restart lights in Settings → System."
+SERVICES_RETRY_S = 1800  # after a power cut the room software is started again at most this often
 AUTO_RESTART_DAYS, AUTO_RESTART_HOUR, AUTO_RESTART_IDLE_S = 7, 4, 2 * 3600
 # How the room is, in a word: (label, icon, tone). The panel's badge and the website's chip show this.
 CHECKING, CHECK_NEEDED = ("Checking", "clock", "busy"), ("Check needed", "link-off", "warning")
@@ -44,6 +46,7 @@ FIXES = [
 
 
 class PanelRecovery:
+    services_retry_at = 0
     restart_verb = "restart-lights"  # the room action of the current or last restart
 
     def init_recovery(self):
@@ -131,7 +134,7 @@ class PanelRecovery:
             return self.recovery_snapshot()["detail"]
         if (self.light_state == "failed" and self.light_changes_requested
                 and recovery.state["status"] == "normal"):
-            return "Light result unconfirmed. Check the receipt before switching controllers."
+            return "The lights did not confirm the last change. Press Check connection first."
         return None
 
     def recovery_snapshot(self, ignore_touch=False):
@@ -140,15 +143,15 @@ class PanelRecovery:
         if self.page == "legacy":
             result.update(status="legacy", title="Legacy is open", detail="The original room app controls the lights. Return Home to use Beta.", can_check=False, write_blocked=True)
         elif self.recovery.pending and not self.recovery.error:
-            result.update(status="writing", title="Saving lighting recovery", detail="Controls return after the recovery record is saved.", can_check=False, write_blocked=True)
+            result.update(status="writing", title="Getting ready", detail="The buttons come back in a moment.", can_check=False, write_blocked=True)
         elif self.legacy_returning:
-            result.update(status="returning", title="Returning lighting control", detail="Stopping Sun/Circ and checking current settings. Light levels are kept.", can_check=False, write_blocked=True)
+            result.update(status="returning", title="Coming back from Legacy", detail="Stopping Sun/Circ and checking current settings. Light levels are kept.", can_check=False, write_blocked=True)
         elif self.light_state == "connecting" and not self.ownership_blocked():
-            result.update(status="checking", title="Checking lighting connection", detail="Reading current settings. The lights will stay as they are.", can_check=False)
+            result.update(status="checking", title="Checking the lights", detail="Reading the lights. Light levels stay as they are.", can_check=False)
         elif result["status"] == "normal" and self.light_state not in ("ready", "applying"):
-            result.update(status="offline", title="Lighting connection unavailable", detail="Check the connection without changing the lights.")
+            result.update(status="offline", title="The lights are not connected", detail="Press Check connection to read them again. Light levels stay as they are.")
         if self.pending and self.pending.get("action") == "check":
-            result.update(status="checking", title="Checking lighting", detail="Reading settings safely.", can_check=False)
+            result.update(status="checking", title="Checking the lights", detail="Reading the lights. Light levels stay as they are.", can_check=False)
         actions = self.room_actions
         if self.restart_in_progress():
             title = {"restart-services": "Restarting room services",
@@ -157,7 +160,7 @@ class PanelRecovery:
             result.update(status="restarting", title=title,
                           detail=(actions.progress if actions.running in RESTARTS else
                                   "Waiting for the room computer to come back." if self.computer_back_by else
-                                  "Saving the lighting recovery checkpoint.") or "Working on the room computer.",
+                                  "Getting ready.") or "Working on the room computer.",
                           can_check=False, write_blocked=True)
         problem = self.light_problem
         if problem and result["status"] in ("uncertain", "offline"):
@@ -165,7 +168,7 @@ class PanelRecovery:
             result["detail"] = problem + " " + result["detail"]
         if (result["status"] in ("uncertain", "offline") and not recovery.restart_pending and actions is not None
                 and actions.configured and self.args.live_lights):
-            result["detail"] += " If that does not help, use Restart lights in Settings → System."
+            result["detail"] += RESTART_HINT
         result["can_check"] = bool(result["can_check"] and self.args.live_lights and not self.light_busy()
                                   and (ignore_touch or not self.press_active) and self.page != "legacy"
                                   and not self.legacy_active())
@@ -209,7 +212,7 @@ class PanelRecovery:
             self.recovery_button, self.restart_button = [
                 self.button(row, text, action) for (text, _), action in zip(FIXES[:2], actions)]
             # Buttons above the explanation: changing text never moves a touch target.
-            self.recovery_label = self.text(card)
+            self.recovery_label = self.text(card, size="small")
         self.recovery_label._card = card
         self.update_recovery_view()
 
@@ -233,7 +236,7 @@ class PanelRecovery:
         elif status == "returning":
             text = "Reading current settings before everyday controls return."
         else:
-            text = detail
+            text = detail.replace(RESTART_HINT, "")  # the button is right here
         problem = self.light_problem
         if problem and status in ("normal", "writing") and problem not in text:
             text = problem
@@ -339,7 +342,7 @@ class PanelRecovery:
             self.recovery.begin_restart()
         except RuntimeError:
             self.restore_after_restart = None
-            self.lighting_feedback("The restart checkpoint could not be saved. Ask at the CSCMS Suite (CII 7015).")
+            self.lighting_feedback("The panel could not prepare the restart. Ask at the CSCMS Suite (CII 7015).")
             self.update_light_buttons()
             return
         self.light_state = "failed"
@@ -355,7 +358,7 @@ class PanelRecovery:
         self.restart_save_started = None
         if recovery.error or recovery.pending or self.closing:
             self.restore_after_restart = None
-            self.lighting_feedback("The restart checkpoint could not be saved in time. Press Check connection or ask at the CSCMS Suite (CII 7015).")
+            self.lighting_feedback("The panel could not prepare the restart in time. Press Check connection or ask at the CSCMS Suite (CII 7015).")
         elif self.room_actions.start(self.restart_verb):
             self.emit("room_action", verb=self.restart_verb)
         else:
@@ -372,6 +375,12 @@ class PanelRecovery:
             self.start_saved_restart()
         elif self.computer_back_by is not None:
             self.services_after_computer()
+        elif self.room_software_missing() and monotonic() >= self.services_retry_at:
+            self.services_retry_at = monotonic() + SERVICES_RETRY_S
+            self.programme = None  # whatever ran before stopped with the computer
+            if not self.restart_lights_blocker():
+                self.emit("auto_restart", reason="room computer started")
+                self.confirm_restart_lights("restart-services")
         elif self.auto_restart_due():
             self.auto_restart_day = localtime().tm_yday  # one try a night, whatever the outcome
             self.emit("auto_restart", age_days=actions.status.get("services_age_days"))
@@ -386,6 +395,7 @@ class PanelRecovery:
             return
         if result["verb"] == "status":
             self.power_reading(result)
+            self.note_faults()
         else:
             self.emit("room_action_result", result=result)
             actions.status_at = actions.status_at and actions.status_at - 3600  # look again soon
@@ -416,15 +426,21 @@ class PanelRecovery:
             self.update_light_buttons()
         self.refresh_room_views()
 
-    def services_after_computer(self):
-        """The room computer starts nothing by itself: once it is back, start the room services."""
+    def room_software_missing(self):
+        """The room computer came up today (a power cut, a restart) and, as always, started nothing by itself."""
         actions = self.room_actions
         status = actions.status or {}
+        return bool(actions.reachable and actions.running is None and not self.legacy_active() and self.page != "legacy"
+                    and status.get("uptime_days") == 0 and status.get("ros_master") is False)
+
+    def services_after_computer(self):
+        """A restart asked for here: wait for the room computer, then start the room services."""
+        actions = self.room_actions
         if monotonic() > self.computer_back_by:
             self.computer_back_by = self.restore_after_restart = None
             self.lighting_feedback("The room computer did not come back. Ask at the CSCMS Suite (CII 7015).")
             self.update_light_buttons()
-        elif actions.running is None and status.get("uptime_days") == 0 and status.get("ros_master") is False:
+        elif self.room_software_missing():
             self.computer_back_by, self.restart_verb = None, "restart-services"
             actions.start("restart-services")
         elif actions.running is None and actions.clock() - actions.status_at > 40:
@@ -470,7 +486,7 @@ class PanelRecovery:
 
     def check_connection(self, ignore_touch=False, acknowledge_blinds=True):
         if not self.recovery_snapshot(ignore_touch=ignore_touch)["can_check"]:
-            raise RuntimeError("Wait for the current controller or ask at the CSCMS Suite (CII 7015).")
+            raise RuntimeError("Wait for the current action, or ask at the CSCMS Suite (CII 7015).")
         self.cancel_intent()
         action = None
         if self.recovery.error:
@@ -579,7 +595,7 @@ class PanelRecovery:
         self.legacy_stopping_at = time.monotonic()
         self.legacy_killed = False
         self.signal_legacy(signal.SIGTERM)
-        self.status_text.set("Closing Legacy before returning lighting control…")
+        self.status_text.set("Closing Legacy…")
 
     def poll_legacy(self):
         process = self.legacy_process

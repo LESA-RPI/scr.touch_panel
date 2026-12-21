@@ -1,10 +1,11 @@
 """The Power page: what the room's power strip uses, its outlets, and the room computer."""
 
+import datetime
 import json
 from time import monotonic, time
 import tkinter as tk
 
-from panel_common import GAP, Job, ago, alive, enabled, update
+from panel_common import GAP, Job, ago, alive, clock_time, enabled, update
 from preferences import write_json
 from room_actions import OUTLETS
 
@@ -20,6 +21,8 @@ OUTLET_NOTES = {
              "Heating, cooling and air readings may stop.",
              "Everything on the HVAC outlet gets power again."),
 }
+FAULTS = ("Ceiling lights", "Room software", "Room computer")  # Room health rows that Home mentions when they stay down
+FAULT_AFTER_S = 15 * 60
 READINGS_BACK = " If their readings do not come back afterwards, use Restart room services."
 
 
@@ -69,12 +72,47 @@ class PowerHistory:
 class PanelRoomPower:
     power_history = PowerHistory(None)
     power_now = computer_button = None
+    faults = {}  # Room health row: (what it says, down since)
     power_canvases, outlet_buttons, power_drawn = (), (), None
 
     def power_reading(self, status):
         watts = (status.get("power") or {}).get("watts")
         if isinstance(watts, int):
             self.power_history.add(watts)
+
+    def climate_text(self):
+        """The air in this room in a few words, or "" when it is not known. Of the five temperature sensors
+        some read far off, so the middle one counts and only when most are near it."""
+        actions, words = self.room_actions, []
+        air = (actions.status or {}).get("climate") if actions.reachable else None
+        readings = sorted((air or {}).get("temperatures_c") or [])
+        if readings:
+            middle = readings[len(readings) // 2]
+            if 5 < middle < 45 and sum(abs(value - middle) <= 2 for value in readings) >= 3:
+                fahrenheit = self.settings["temperature_unit"] == "f"
+                words.append("%d °%s" % (round(middle * 1.8 + 32 if fahrenheit else middle), "F" if fahrenheit else "C"))
+        for key, low, high, text in (("humidity", 5, 100, "%d%% humidity"), ("co2_ppm", 300, 5000, "CO₂ %d ppm")):
+            value = (air or {}).get(key)
+            if value is not None and low <= value <= high:
+                words.append(text % round(value))
+        return "Room " + " · ".join(words) if words else ""
+
+    def note_faults(self):
+        """After each look at the room: since when is something down?"""
+        down = {row["name"]: row["text"] for row in self.room_actions.rows()
+                if row["state"] == "missing" and row["name"] in FAULTS}
+        self.faults = {name: (text, self.faults.get(name, (text, time()))[1]) for name, text in down.items()}
+
+    def fault_text(self):
+        """What has been down for a while, for Home on both front ends; "" when all is well."""
+        lines = []
+        for name, (text, since) in self.faults.items():
+            if time() - since >= FAULT_AFTER_S:
+                then = datetime.datetime.fromtimestamp(since)
+                day = "" if then.date() == datetime.date.today() else then.strftime("%A ")
+                lines.append("%s: %s since %s%s." % (name, text.split(" · ")[0], day,
+                                                     clock_time(then, self.settings["clock_format"])))
+        return " ".join(lines + ["See Settings → System."]) if lines else ""
 
     def room_power(self):
         """The Power page as both front ends show it."""

@@ -125,7 +125,7 @@ class PowerActions:
                     )
             except (OSError, subprocess.TimeoutExpired):
                 self.fail(
-                    "Power result is unconfirmed. Check the Pi before trying again."
+                    "The panel did not say whether that worked. Look at it before trying again."
                 )
 
         self._start(execute_once)
@@ -238,7 +238,7 @@ class PanelPower:
         if self.power.phase != "restoring":
             return
         if not self.power_cleanup_confirmed or returncode != 0:
-            self.power.fail("Lighting cleanup is unconfirmed. Power action cancelled.")
+            self.power.fail("The lights did not confirm, so the panel stays on.")
             return
         self.power.phase = "saving"
         self.power.message = "Saving local state before " + (

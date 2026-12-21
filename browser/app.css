@@ -80,6 +80,8 @@ nav a[aria-current=page],nav a[aria-current=page]:hover{background:var(--accent)
 .home{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px;align-items:start}
 .home section{margin-top:14px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pair.level{grid-template-columns:1fr 72px 1fr;align-items:center;text-align:center}
+.pair.level output{font-size:22px}
 .blinds{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .blinds .btn{padding:0 8px}
 .time{font-size:var(--display);line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}

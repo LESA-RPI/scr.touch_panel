@@ -1,11 +1,13 @@
 """The Power page: a week of readings, two outlets, and restarting the room computer."""
 
+import datetime
 import json
 from types import SimpleNamespace
 
 from helpers import button, fake_room_actions, shared_worker
 from panel_room_power import KEEP, STEP_S, PowerHistory
 import panel_recovery
+import pytest
 
 STATUS = {"result": "status", "power": {"watts": 160, "outlets": {"Lights": True, "TOF sensors": False, "HVAC": True}},
           "uptime_days": 56, "can_restart_computer": True}
@@ -134,3 +136,58 @@ def test_both_front_ends_show_the_same_power_page(view):
     assert shown["now"] == "160 W now" and shown["computer"] == "On for 56 days"
     assert shown["outlets"][2] == {"name": "TOF sensors", "on": False}
     assert [chart["title"] for chart in shown["charts"]] == ["Last 24 hours", "Last 7 days"]
+
+
+@pytest.mark.parametrize("air, unit, text", [
+    ({"temperatures_c": [16.29, 23.6, 24.3, 23.4, 15.4], "humidity": 2.35, "co2_ppm": 400.0}, "f",
+     "Room 74 °F · CO₂ 400 ppm"),
+    ({"temperatures_c": [23.6, 24.3, 23.4], "humidity": 41.0, "co2_ppm": None}, "c", "Room 24 °C · 41% humidity"),
+    ({"temperatures_c": [15.4, 19.0, 24.3], "humidity": 0.0, "co2_ppm": 0.0}, "f", ""),
+    (None, "f", "")])
+def test_climate_shows_only_what_can_be_believed(remote_owner, air, unit, text):
+    remote_owner.settings["temperature_unit"] = unit
+    remote_owner.room_actions = SimpleNamespace(reachable=True, status={"climate": air})
+    assert remote_owner.climate_text() == text
+
+
+def test_after_a_power_cut_the_room_software_is_started_once(remote_owner, monkeypatch):
+    now, asked = [1000.0], []
+    monkeypatch.setattr(panel_recovery, "monotonic", lambda: now[0])
+    owner = remote_owner
+    owner.programme, owner.legacy_active, owner.refresh_room_views = "Sun", lambda: False, lambda: None
+    owner.restart_lights_blocker = lambda: None
+    owner.confirm_restart_lights = asked.append
+    owner.room_actions = actions = SimpleNamespace(
+        configured=True, running=None, reachable=True, progress="", due=lambda: False, poll=lambda: None,
+        status={"uptime_days": 0, "ros_master": True})
+    owner.poll_room_actions()
+    actions.status = {"uptime_days": 3, "ros_master": False}  # stopped by hand on a running computer: leave it
+    owner.poll_room_actions()
+    assert asked == []
+    actions.status = {"uptime_days": 0, "ros_master": False}
+    owner.poll_room_actions()
+    owner.poll_room_actions()
+    assert asked == ["restart-services"] and owner.programme is None
+    now[0] += panel_recovery.SERVICES_RETRY_S
+    owner.poll_room_actions()
+    assert asked == ["restart-services"] * 2
+
+
+def test_home_says_what_stays_down_and_since_when(remote_owner, monkeypatch):
+    import panel_room_power
+    now = [datetime.datetime(2026, 12, 21, 14, 15).timestamp()]
+    monkeypatch.setattr(panel_room_power, "time", lambda: now[0])
+    rows = [{"name": "Ceiling lights", "state": "missing", "text": "9 of 10 answering"},
+            {"name": "Power strip", "state": "missing", "text": "Off: HVAC"}]
+    owner = remote_owner
+    owner.settings["clock_format"] = "12"
+    owner.room_actions = SimpleNamespace(rows=lambda: rows)
+    owner.note_faults()
+    assert owner.fault_text() == ""  # one missed answer is not news
+    now[0] += 900
+    owner.note_faults()
+    assert "Ceiling lights: 9 of 10 answering since " in owner.fault_text() and "2:15 PM" in owner.fault_text()
+    assert "HVAC" not in owner.fault_text()  # switched off by someone, not broken
+    rows[0]["state"] = "listed"
+    owner.note_faults()
+    assert owner.fault_text() == ""

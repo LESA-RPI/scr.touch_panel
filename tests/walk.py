@@ -122,6 +122,7 @@ class Pictures(Walk):
         yield from [("dark-" + name, show) for name, show in everyday]
         self.light_problem = light_problem({"silent": [[0, 0], [0, 2]]})
         self.recovery.state["status"] = "uncertain"
+        self.faults = {"Ceiling lights": ("8 of 10 answering", 0), "Room software": ("Sun/Circ and TV display stopped", 0)}
         yield from [("problem-home", self.open_home), ("problem-lights", lights("white")),
                     ("problem-system", settings("system"))]
 

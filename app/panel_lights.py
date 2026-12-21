@@ -7,7 +7,7 @@ from panel_common import (
     update,
 )
 from panel_recovery import BLINDS_UNCONFIRMED
-from room_controls import BLIND_ACTIONS, PREVIOUS_ON, UNAVAILABLE_LIGHTING, blind_readiness, nudged
+from room_controls import BLIND_ACTIONS, PREVIOUS_ON, UNAVAILABLE_LIGHTING, blind_readiness, light_level, nudged
 from scr_touch_panel_lights import PRESETS
 from time import monotonic
 
@@ -49,13 +49,13 @@ class PanelLights:
                 self.lighting_feedback(
                     "Selected: "
                     + light_selection(action, arguments)
-                    + " / waiting for current request"
+                    + " · next, after the current change"
                 )
             self.dispatch_intent()
             return
         self.intent_timer = self.root.after(250, self.dispatch_intent)
         self.lighting_feedback(
-            "Selected: " + light_selection(action, arguments) + " / waiting to send"
+            "Selected: " + light_selection(action, arguments)
         )
 
     def cancel_intent(self):
@@ -67,9 +67,9 @@ class PanelLights:
         if (
             cancelled and not self.pending and self.light_state == "ready"
             and not self.ownership_blocked()
-            and self.light_message.endswith(" / waiting to send")
+            and self.light_message.startswith("Selected: ")
         ):
-            self.lighting_feedback("Unsent selection cancelled.")
+            self.lighting_feedback("That change was not sent.")
 
     def dispatch_intent(self):
         self.intent_timer = None
@@ -86,16 +86,14 @@ class PanelLights:
         action, arguments = intent[:2]
         self.light_state = "applying"
         self.lighting_feedback(
-            "Sending: "
-            + light_selection(action, arguments)
-            + " / awaiting confirmation"
+            "Sending: " + light_selection(action, arguments)
         )
-        self.status_text.set("Updating lights. Waiting for confirmation…")
+        self.status_text.set("Waiting for the lights to confirm…")
         if not self.request(action, arguments):
             self.light_state = "failed"
             self.cancel_intent()
             self.lighting_feedback(
-                "Lighting adapter unavailable. Open Settings → System."
+                "The lights cannot be reached. Open Settings → System."
             )
         self.update_light_buttons()
 
@@ -142,6 +140,11 @@ class PanelLights:
         (action, arguments), self.level_mix = change
         self.apply(action, immediate=True, **arguments)
 
+    def level_text(self):
+        """The confirmed light level, shown between Dimmer and Brighter on both front ends."""
+        level = light_level(self.room_intent) if self.lights_now() else None
+        return "–" if level is None else "%d%%" % round(level) if level else "Off"
+
     def bind_slider(self, scale, action):
         scale.on_start = lambda: self.slider_pressed(scale, action)
         scale.on_end = lambda: self.slider_released(None)
@@ -152,9 +155,9 @@ class PanelLights:
             self.slider_drag = (scale, action, self.view_generation)
             if self.settings["hints"]:
                 self.status_text.set(
-                    "Warm to cool white: kelvin and controller light-level input."
+                    "Low kelvin is warm light, high kelvin is cool light."
                     if action == "cct"
-                    else "Eight channel percentages. Changes send automatically."
+                    else "Each slider is one colour. Changes apply by themselves."
                 )
 
     def slider_changed(self, scale, action):
@@ -247,7 +250,7 @@ class PanelLights:
         if not self.request("blind", {"name": name}):
             return False
         self.light_state = "applying"
-        self.lighting_feedback("Blind movement requested. Waiting for controller response.")
+        self.lighting_feedback("Moving the blinds…")
         self.update_light_buttons()
         return True
 
@@ -271,7 +274,7 @@ class PanelLights:
         if not self.request("programme", {"name": name}):
             return False
         self.light_state = "applying"
-        self.lighting_feedback("Programme request sent. Waiting for the room computer to start it.")
+        self.lighting_feedback("Asked the room computer to start it…")
         self.update_light_buttons()
         return True
 
@@ -288,6 +291,7 @@ class PanelLights:
         for button in self.light_buttons:
             needs_gradient = getattr(button, "_gradient", False)
             update(button, state=enabled(ready and (not needs_gradient or self.light_capabilities.get("gradient"))))
+        update(self.level_label, text=self.level_text())
         for button, step in self.level_buttons:
             update(button, state=enabled(not self.level_blocker(step)))
         self.update_power_highlights()
@@ -356,13 +360,15 @@ class PanelLights:
         )
         card.pack(fill="x", pady=(padding, 0))
         self.light_feedback_card = card
+        top = tk.Frame(card, bg=card.cget("bg"))
+        top.pack(fill="x")
         # Undo sits in a fixed slot on the right, so it appearing never moves anything.
-        slot = self.fixed(card, 150, TOUCH, side="right", anchor="n")
+        slot = self.fixed(top, 150, TOUCH, side="right", anchor="n")
         card._undo = self.button(slot, "Undo", self.undo_light_change)
         card._undo.config(image=self.icon("return", self.ink, 20), compound="left")
-        message = self.text(card)
+        message = self.text(top)
         message.config(textvariable=self.feedback_message, font=(FONT, 19, "bold"))
-        detail = self.text(card, size=16, muted=True, pady=(2, 0))
+        detail = self.text(top, size=16, muted=True, pady=(2, 0))
         detail.config(textvariable=self.feedback_detail)
         card._message, card._detail = message, detail
         self.recovery_contents(card)
@@ -379,9 +385,9 @@ class PanelLights:
             recovery = self.recovery_snapshot() if self.args.live_lights else {"status": "normal"}
             set_changed(
                 self.feedback_message,
-                recovery["title"] if recovery["status"] not in ("normal", "writing") else self.light_message.replace(" input / level ", " · level "),
+                recovery["title"] if recovery["status"] not in ("normal", "writing") else self.light_message,
             )
-            recent = self.confirmed_light.replace(" input / level ", " · level ")
+            recent = self.confirmed_light
             if suffix:
                 power = {"on": "Lights on", "off": "Lights off"}.get(self.confirmed_power)
                 said = [power] if power == "Lights off" else [power, recent.replace(" scene", "")]

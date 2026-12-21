@@ -95,7 +95,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     # Widgets of the page on screen. update() and alive() ignore those of a page that is gone.
     root = page_title = legacy_home = guide_footer_navigation = footer_status = connection_badge = None
     diagnostics_rows = idle_lights = twin_canvas = feedback_message = light_feedback_card = home_blind_row = None
-    legacy_button = recovery_label = blind_status_label = system_blind_status_label = None
+    climate_label = fault_label = level_label = legacy_button = recovery_label = blind_status_label = system_blind_status_label = None
     recovery_button = restart_button = services_button = power_cycle_button = None
     weather_symbol = weather_symbol_size = weather_symbol_key = weather_symbol_item = weather_notice = None
     daylight_label = daylight_canvas = daylight_drawn = None
@@ -209,7 +209,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
                 self.control_bridge = Bridge(args.control_socket)
             except (OSError, ValueError) as error:
                 self.status_text.set(
-                    "Browser controls unavailable. The touch panel still works."
+                    "The website cannot reach this panel. The touch panel still works."
                 )
                 self.emit("browser_bridge_unavailable", detail=str(error))
             else:
@@ -282,7 +282,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         except (IOError, OSError) as error:
             if event == "power_requested":
                 raise
-            self.status_text.set("Panel journal unavailable: " + str(error))
+            self.status_text.set("The panel cannot write its log: " + str(error))
         return self.sequence
 
     def activity(self, pressed=None):
@@ -470,7 +470,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.cancel_intent()
         if page == "legacy" and self.worker:
             self.release_target = "legacy"
-            self.status_text.set("Finishing lighting control before opening Legacy…")
+            self.status_text.set("Opening Legacy…")
             if self.light_state not in ("ready", "applying", "connecting"):
                 if not self.worker.stdin.closed:
                     self.worker.stdin.close()
@@ -484,7 +484,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             if recovery.pending:
                 self.release_target = "legacy_save"
                 self.legacy_save_started = monotonic()
-                self.status_text.set("Saving lighting handoff before opening Legacy…")
+                self.status_text.set("Opening Legacy…")
                 self.update_light_buttons()
                 return
             if not self.start_legacy():
@@ -613,7 +613,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             journal.output_error if not self.args.journal else None
         )
         if error:
-            self.status_text.set("Panel journal unavailable: " + error)
+            self.status_text.set("The panel cannot write its log: " + error)
 
     def begin_hold(self, event):
         self.cancel_hold()
@@ -653,6 +653,10 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.update_navigation_buttons()
         self.refresh_confirmation_age()
         self.twin_refresh()
+        if self.page == "home":
+            update(self.climate_label, text=self.climate_text())
+            # One problem at a time: the lighting one, with its buttons, comes first.
+            update(self.fault_label, text="" if self.recovery_label._card.winfo_manager() else self.fault_text())
         self.update_idle()
         self.start_weather()
         self.update_weather()
@@ -676,7 +680,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.cancel_intent()
         if self.worker and self.light_state in ("ready", "applying", "connecting"):
             self.release_target = "close"
-            self.status_text.set("Closing panel. Keeping current light settings...")
+            self.status_text.set("Closing the panel. The lights stay as they are.")
             if not self.pending:
                 self.request("release")
         elif self.worker:

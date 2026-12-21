@@ -39,7 +39,7 @@ class Room:
                           "disk_available": 20.0, "uptime": 3.0},
             power_history=PowerHistory(None),
             room_actions=fake_room_actions(status_observation=(time.monotonic(), "now"), reachable=True, status={
-                "uptime_days": 12, "power": {"watts": 160, "outlets": {"Lights": True, "TOF sensors": True, "HVAC": False}}},
+                "uptime_days": 12, "climate": {"temperatures_c": [23.6, 24.3, 23.4], "co2_ppm": 620.0}, "power": {"watts": 160, "outlets": {"Lights": True, "TOF sensors": True, "HVAC": False}}},
                                            rows=lambda: [
                 {"name": "Ceiling lights", "state": "listed", "text": "10 of 10 answering"},
                 {"name": "Room computer memory", "state": "listed", "text": "5.9 GB free"}]))
@@ -48,6 +48,8 @@ class Room:
         panel.power_history.points = {now - i: [150 + i * 37 % 60 + (i // 40 % 2) * 80, 3] for i in range(500) if i % 90 > 8 or i == 4}
         panel.args.timezone, panel.args.weather_name = "America/New_York", "Troy, NY"
         panel.recovery.state["status"] = status
+        if status != "normal":
+            panel.faults = {"Ceiling lights": ("8 of 10 answering", time.time() - 3600)}
         self.apply("channels", values=PRESETS["Fid"])
         today = "2026-06-01"
         panel.weather_reading = {

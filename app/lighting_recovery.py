@@ -126,7 +126,7 @@ class LightingRecovery:
         if self.error:
             raise RuntimeError("Lighting recovery storage needs staff attention")
         if (self.state["status"] != "normal" or self.restart_pending) and not returning:
-            raise RuntimeError("Lighting ownership or an earlier command is unresolved")
+            raise RuntimeError("The lights need a check first. Press Check connection.")
         if self.request_id:
             raise RuntimeError("A lighting command is already pending")
         if blind and self.state["blinds_blocked"]:
@@ -162,7 +162,7 @@ class LightingRecovery:
     def enter_legacy(self):
         if (self.restart_pending or self.state["status"] not in ("normal", "uncertain")
                 or self.request_id):
-            raise RuntimeError("Lighting ownership must be resolved before opening Legacy")
+            raise RuntimeError("The lights need a check before opening Legacy. Press Check connection.")
         self._save(status="legacy")
 
     def begin_restart(self):
@@ -183,10 +183,10 @@ class LightingRecovery:
             status = "writing"
         elif self.request_id:
             status = "returning" if self.returning else "writing"
-        titles = {"normal": "Lighting ready", "writing": "Changing lighting",
-                  "uncertain": "Lighting needs a check", "returning": "Checking lighting connection",
+        titles = {"normal": "Lighting ready", "writing": "Changing the lights",
+                  "uncertain": "The lights need a check", "returning": "Checking the lights",
                   "legacy": "Legacy is open"}
-        details = {"normal": "Current lighting is preserved.", "writing": "Waiting for lighting to finish saving or changing.",
+        details = {"normal": "Current lighting is preserved.", "writing": "Waiting for the lights to confirm.",
                    "uncertain": "Press Check connection to read the lights again. Light levels stay as they are.",
                    "returning": "Stopping Sun/Circ and checking current settings. Light levels are kept.",
                    "legacy": "The original room app controls the lights. Return Home to use Beta."}
