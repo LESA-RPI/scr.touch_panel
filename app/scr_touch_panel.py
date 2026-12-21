@@ -70,8 +70,8 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     helper_stopping_at = reconnect_at = None
     reconnect_wait = 60
     view_generation = 0
-    room_intent = undo_intent = None  # Undo: the confirmed lighting before the last change, offered for 30 s
-    undo_until, undoing = 0, False
+    room_intent = undo_intent = None  # Undo: the confirmed lighting before the last change
+    undoing, level_mix, level_buttons = False, None, ()
     # Legacy, room restarts and panel power.
     legacy_process = legacy_previous_pid = legacy_stopping_at = None
     legacy_returning = False
@@ -545,7 +545,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             self.banner.pack(fill="x", padx=28, pady=(12, 4), before=self.body)
             self.footer.pack(side="bottom", fill="x", padx=28, pady=(0, 6), before=self.body)
         previous, self.body = self.body, tk.Frame(self.main, bg="black" if blank else self.bg)
-        self.light_buttons, self.home_power_buttons, self.blind_buttons = [], [], []
+        self.light_buttons, self.home_power_buttons, self.blind_buttons, self.level_buttons = [], [], [], []
         self.programme_buttons, self.scene_marks, self.power_buttons = [], [], []
         try:
             getattr(self, "settings_view" if self.page in SETTINGS else self.page + "_view")()

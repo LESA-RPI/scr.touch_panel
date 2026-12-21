@@ -8,6 +8,7 @@ from panel_twin import web_twin
 from preferences import SETTINGS
 from design_tokens import css
 from help_reference import reference
+from room_actions import RESTART_NAMES, RESTART_NOTES, WEBSITE_RESTARTS
 from room_controls import (
     SCENES,
     GRADIENT,
@@ -83,6 +84,8 @@ def content():
         "network_name": DEFAULT_ROOM_NETWORK_NAME,
         "channels": [{"label": name, "colour": colour} for name, colour in zip(CHANNELS, CHANNEL_COLOURS)],
         "settings": [dict(item._asdict(), key=key) for key, item in SETTINGS.items()],
+        "restarts": [{"verb": verb, "label": RESTART_NAMES[verb], "text": RESTART_NOTES[verb]}
+                     for verb in WEBSITE_RESTARTS],
         "guide": list(DEMO),
         "guide_sections": GUIDE_SECTIONS,
         "twin": web_twin(),

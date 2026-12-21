@@ -7,7 +7,7 @@ from panel_common import (
     update,
 )
 from panel_recovery import BLINDS_UNCONFIRMED
-from room_controls import BLIND_ACTIONS, PREVIOUS_ON, UNAVAILABLE_LIGHTING, blind_readiness
+from room_controls import BLIND_ACTIONS, PREVIOUS_ON, UNAVAILABLE_LIGHTING, blind_readiness, nudged
 from scr_touch_panel_lights import PRESETS
 from time import monotonic
 
@@ -121,6 +121,27 @@ class PanelLights:
         variable.set(max(low, min(high, variable.get() + step)))
         self.cct_apply()
 
+    def level_change(self, step):
+        """What Dimmer or Brighter would send now, or why it cannot; from the newest light asked for."""
+        blocker = self.lights_blocker()
+        if blocker:
+            return blocker
+        pending = self.pending or {}
+        asked = self.queued_intent or (pending.get("action"), pending.get("arguments"))
+        return nudged(asked[:2] if asked[0] in UNDOABLE and asked[1] else self.room_intent, step, self.level_mix)
+
+    def level_blocker(self, step):
+        change = self.level_change(step)
+        return change if isinstance(change, str) else ""
+
+    def nudge_level(self, step):
+        change = self.level_change(step)
+        if isinstance(change, str):
+            self.status_text.set(change)
+            return
+        (action, arguments), self.level_mix = change
+        self.apply(action, immediate=True, **arguments)
+
     def bind_slider(self, scale, action):
         scale.on_start = lambda: self.slider_pressed(scale, action)
         scale.on_end = lambda: self.slider_released(None)
@@ -174,7 +195,7 @@ class PanelLights:
         if state == "completed" and action in UNDOABLE:
             self.room_intent = (action, arguments)
             if before is not None and before != self.room_intent and not self.undoing:
-                self.undo_intent, self.undo_until = before, monotonic() + 30
+                self.undo_intent = before
             else:
                 self.undo_intent = None
             self.undoing = False
@@ -183,13 +204,14 @@ class PanelLights:
             self.room_intent = (("gradient", {}) if self.confirmed_scene == "Gradient" else
                                 ("channels", {"values": [round(w * 100 / 65535) for w in words]})
                                 if words else None)
+            if state == "ready":  # a new connection: the lights may have been used from elsewhere
+                self.undo_intent = None
         elif state in ("failed", "completed"):
             self.room_intent = self.undo_intent = None  # scenes and programmes: no single setting to put back
 
     def undo_available(self):
-        """One rule for the panel's and the website's Undo."""
-        return (self.undo_intent is not None and monotonic() < self.undo_until
-                and self.light_state == "ready" and not self.pending and not self.queued_intent)
+        """One rule for the panel's and the website's Undo: the light before the last change."""
+        return (self.undo_intent is not None and self.light_state == "ready" and not self.pending and not self.queued_intent)
 
     def undo_light_change(self):
         intent, self.undo_intent = self.undo_intent, None
@@ -266,6 +288,8 @@ class PanelLights:
         for button in self.light_buttons:
             needs_gradient = getattr(button, "_gradient", False)
             update(button, state=enabled(ready and (not needs_gradient or self.light_capabilities.get("gradient"))))
+        for button, step in self.level_buttons:
+            update(button, state=enabled(not self.level_blocker(step)))
         self.update_power_highlights()
         self.update_blind_buttons()
         for button in self.programme_buttons:

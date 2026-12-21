@@ -43,6 +43,7 @@ export function home() {
     <div class="stack">
       <h2>Lights</h2>
       <div class="pair">${button('on', 'Lights on', { cls: 'big', kind: 'lighting' })}${button('off', 'Lights off', { cls: 'big', kind: 'off' })}</div>
+      <div class="pair">${button('dimmer', 'Dimmer')}${button('brighter', 'Brighter')}</div>
       ${readback()}
       ${L().undo ? button('undo', 'Undo') : ''}
       ${links([link('#lights/white', 'More lighting controls', 'White light, scenes, programmes and channels')])}

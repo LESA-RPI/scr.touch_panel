@@ -348,3 +348,19 @@ def test_every_website_command_is_in_the_shared_table():
     sent = set(re.findall(r"\b(?:button|slider|blocked|why)\('([a-z_]+)'", js)) | {"preset", "setting"}
     assert sent == set(COMMANDS), sent ^ set(COMMANDS)
     assert all(entry.run for entry in COMMANDS.values())
+
+
+def test_the_website_restarts_lights_or_services_only_when_confirmed(remote_owner):
+    from room_actions import WEBSITE_RESTARTS
+    asked = []
+    remote_owner.restart_lights_blocker = lambda: None
+    remote_owner.confirm_restart_lights = asked.append
+    for verb in WEBSITE_RESTARTS:
+        assert execute(remote_owner, envelope("restart", {"verb": verb, "confirmed": True}))["ok"]
+    assert asked == list(WEBSITE_RESTARTS) == ["restart-lights", "restart-services"]
+    for refused in ({"verb": "power-cycle-lights", "confirmed": True}, {"verb": "restart-lights", "confirmed": False}):
+        with pytest.raises(ValueError):
+            command(envelope("restart", refused))
+    remote_owner.restart_lights_blocker = lambda: "Press Stop on Sun/Circ first."
+    with pytest.raises(RuntimeError, match="Sun/Circ"):
+        execute(remote_owner, envelope("restart", {"verb": "restart-lights", "confirmed": True}))

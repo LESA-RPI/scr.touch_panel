@@ -1,7 +1,7 @@
 """Shared panel values and pure presentation helpers; no controller instance."""
 
 from scr_touch_panel_lights import PRESETS
-from room_controls import BLIND_ACTIONS
+from room_controls import BLIND_ACTIONS, scene_level
 import os
 from scr_touch_panel_lights import setter_words
 import subprocess
@@ -171,10 +171,11 @@ def light_selection(action, arguments):
         return dict(BLIND_ACTIONS)[arguments["name"]]
     if action == "cct":
         return "%d K input / level %d" % (arguments["cct"], arguments["intensity"])
-    values = tuple(arguments["values"])
-    for name, preset in PRESETS.items():
-        if values == preset:
-            return name + " scene"
+    if not any(arguments["values"]):
+        return "Off scene"
+    scene = scene_level(arguments["values"])
+    if scene:
+        return scene[0] + (" scene" if scene[1] == 100 else " · %d%%" % scene[1])
     return "Custom eight-channel mix"
 
 

@@ -246,6 +246,9 @@ def test_restart_room_services_is_on_system_and_runs_weekly_only_when_quiet(view
     monkeypatch.setattr(panel_recovery, "localtime", lambda: quiet)
     view.last_touch = panel_recovery.monotonic() - panel_recovery.AUTO_RESTART_IDLE_S - 1
     assert view.auto_restart_due()
+    view.settings["weekly_restart"] = False  # paused in Settings
+    assert not view.auto_restart_due()
+    view.settings["weekly_restart"] = True
     view.last_touch = panel_recovery.monotonic()  # someone is using the panel
     assert not view.auto_restart_due()
     view.last_touch -= panel_recovery.AUTO_RESTART_IDLE_S + 1

@@ -3,6 +3,7 @@
 import collections
 import time
 import preferences
+from room_actions import WEBSITE_RESTARTS
 from panel_version import VERSION, BUILD_COMMIT
 from room_controls import BLIND_ACTIONS, PRESETS, PROGRAMMES, ROOM_NETWORK_NAME, WHITE_LIGHT
 
@@ -13,6 +14,7 @@ def blockers(panel):
     busy = ("The panel is busy. Wait for the current touch or command to finish."
             if panel.light_busy() or panel.press_active else "")
     lights = busy or panel.lights_blocker()
+    dialog = "Someone is using a dialog on the touch panel." if panel.dialog_open() else ""
     blinds, power = panel.blind_state(), panel.power_snapshot()
     return {
         "idle": busy,
@@ -20,10 +22,13 @@ def blockers(panel):
         "gradient": lights or ("" if panel.light_capabilities.get("gradient")
                                else "Gradient is unavailable from this controller."),
         "undo": lights or ("" if panel.undo_available() else "Nothing to undo."),
+        "dimmer": busy or panel.level_blocker(-1),
+        "brighter": busy or panel.level_blocker(1),
+        "restart": busy or dialog or panel.restart_lights_blocker() or "",
         "programme": busy or panel.programme_blocker("Sun"),
         "stop": busy or panel.programme_blocker("Stop"),
         "blinds": busy or ("" if blinds["available"] else "Blinds · " + blinds["reason"]),
-        "setting": busy or ("Someone is using a dialog on the touch panel." if panel.dialog_open() else ""),
+        "setting": busy or dialog,
         "check": "" if panel.recovery_snapshot()["can_check"] else busy or "The lights cannot be checked right now.",
         "reboot": busy or ("" if power["available"] and power["actions"]["reboot"]
                            else power["message"] or "Restarting the panel is not available."),
@@ -140,6 +145,8 @@ COMMANDS = {
                         and all(_whole(v, 0, 100) for v in a["values"]), "lights", _channels),
     "gradient": Command((), None, "gradient", lambda p, a: p.apply("gradient", immediate=True)),
     "undo": Command((), None, "undo", lambda p, a: p.undo_light_change()),
+    "dimmer": Command((), None, "dimmer", lambda p, a: p.nudge_level(-1)),
+    "brighter": Command((), None, "brighter", lambda p, a: p.nudge_level(1)),
     "programme": Command(("name",), _one_of("name", tuple(item["id"] for item in PROGRAMMES)), "programme",
                          lambda p, a: _programme(p, a["name"])),
     "stop": Command((), None, "stop", lambda p, a: _programme(p, "Stop")),
@@ -148,6 +155,8 @@ COMMANDS = {
     "power": Command(("operation", "confirmed", "acknowledged"),
                      lambda a: a["operation"] == "reboot" and a["confirmed"] is True  # shut down only at the panel
                      and a["acknowledged"] is True, "reboot", lambda p, a: p.request_power("reboot", confirmed=True)),
+    "restart": Command(("verb", "confirmed"), lambda a: a["verb"] in WEBSITE_RESTARTS and a["confirmed"] is True,
+                       "restart", lambda p, a: p.confirm_restart_lights(a["verb"])),
     "setting": Command(("key", "value"), lambda a: preferences.valid(a["key"], a["value"]), "setting",
                        lambda p, a: p.choose(a["key"], a["value"])),
 }
@@ -159,7 +168,7 @@ def execute(panel, request):
     why = blockers(panel)[entry.needs]
     if why:
         raise RuntimeError(why)
-    if entry.needs in ("lights", "gradient", "undo") and panel.page == "saver":
+    if entry.needs in ("lights", "gradient", "undo", "dimmer", "brighter") and panel.page == "saver":
         panel.return_from_idle()
     entry.run(panel, args)
     panel.emit(

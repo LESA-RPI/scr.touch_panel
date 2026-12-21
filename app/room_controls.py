@@ -33,6 +33,47 @@ PROGRAMMES = (
     {"id": "Circ", "label": "Circ",
      "detail": "Colour and light-level curve across the whole room."},
 )
+DIM_STEP = 10  # percent of full, for Dimmer and Brighter
+
+
+def scaled(mix, level):
+    """The same colour mix with its strongest channel at `level` percent."""
+    return [round(value * level / max(mix)) for value in mix]
+
+
+def scene_level(values):
+    """(scene, percent) when these channels are a room scene, whole or dimmed; otherwise None."""
+    level = max(values)
+    return next(((name, level) for name, mix in PRESETS.items()
+                 if any(mix) and level and scaled(mix, level) == list(values)), None)
+
+
+def nudged(light, step, mix=None):
+    """One step dimmer (-1) or brighter (+1) than `light`, an (action, arguments) pair.
+    Returns (new light, colour mix) or the reason there is none. The mix is kept between
+    steps, so dimming down and back up ends at the same colour."""
+    action, arguments = light or (None, None)
+    if action == "cct":
+        full = WHITE_LIGHT[1]["high"]
+        now = arguments["intensity"] * 100 / full
+    elif action == "channels":
+        now = max(arguments["values"])
+    else:
+        return "This light has no single level to change."
+    if not now:
+        return "Turn the lights on first."
+    level = min(100, now // DIM_STEP * DIM_STEP + DIM_STEP) if step > 0 else max(DIM_STEP, -(-now // DIM_STEP) * DIM_STEP - DIM_STEP)
+    if (level - now) * step <= 0:
+        return "The lights are already at their %s." % ("brightest" if step > 0 else "dimmest")
+    if action == "cct":
+        return ("cct", dict(arguments, intensity=round(level * full / 100))), None
+    values = arguments["values"]
+    if not mix or scaled(mix, now) != list(values):
+        scene = scene_level(values)
+        mix = list(PRESETS[scene[0]] if scene else values)
+    return ("channels", {"values": scaled(mix, int(level))}), mix
+
+
 UNAVAILABLE_LIGHTING = "Lighting programmes are unavailable while the room connection is not configured."
 BLIND_ACTIONS = (
     ("lift", "Lift blinds"),

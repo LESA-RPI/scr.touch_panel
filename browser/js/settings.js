@@ -34,7 +34,10 @@ function system() {
     <section class="stack"><div class="row"><h3>Room health</h3><span class="spacer"></span>${button('refresh_status', room.checking ? 'Checking…' : 'Check now', { label: 'Room health check' })}</div>
       <p class="muted small">${esc(checked)}</p>
       ${services.length ? facts(services.map(({ name, state, text }) => [name, text ?? (state === 'missing' ? 'Needs attention' : 'OK'), state === 'missing']), 'facts wide') : ''}
-      <p class="muted small">To restart the lights or the room services, use the touch panel: Settings → System.</p></section>
+      </section>
+    <section class="stack"><h3>Fix a problem</h3><div class="row wrap">${(content().restarts || []).map(({ verb, label }) =>
+      `<button class="btn" data-sheet="${verb}" ${blocked('restart') ? 'disabled' : ''}>${esc(label)}</button>`).join('')}</div>
+      <p class="muted small">${esc(blocked('restart') || 'Each asks first. Power-cycling the lights is only on the touch panel.')}</p></section>
     <section class="stack"><h3>This panel</h3>${facts([['Power supply', h.power, power], ['Processor', given(h.temperature, (v) => `${Math.round(v)} °C`)],
       ['Memory free', given(h.ram_available, (v) => `${v} of ${h.ram_total} MB`)], ['Disk free', given(h.disk_available, (v) => `${v.toFixed(1)} GB`)],
       ['Running for', given(h.uptime, (v) => `${v.toFixed(1)} days`)]], 'facts wide')}
@@ -82,6 +85,11 @@ export function sheet(name, acknowledged = false) {
       <p>The website reconnects when the panel is back.</p>
       <label class="row"><input type="checkbox" data-acknowledge ${acknowledged ? 'checked' : ''}> I have stopped any recording or experiment</label>
       ${button('power', 'Restart panel', { args: { operation: 'reboot', confirmed: true, acknowledged: true }, also: acknowledged ? '' : 'Tick the box first.' })}`;
+  }
+  const restart = (content().restarts || []).find(({ verb }) => verb === name);
+  if (restart) {
+    return `<h2>${esc(restart.label)}?</h2><p>${esc(restart.text)}</p>
+      ${button('restart', esc(restart.label), { args: { verb: name, confirmed: true }, label: restart.label, cls: 'primary' })}`;
   }
   const item = (content().settings || []).find(({ key }) => key === name);
   if (!item) return '';

@@ -1,6 +1,6 @@
-"""Undo puts back the confirmed lighting from before the last change, for 30 s."""
+"""Undo puts back the confirmed lighting from before the last change, until the next change."""
 
-from helpers import panel, shared_worker
+from helpers import panel, set_clock, shared_worker
 
 
 def test_undo_offers_the_previous_confirmed_lighting(view):
@@ -27,15 +27,18 @@ def test_undo_offers_the_previous_confirmed_lighting(view):
     assert not undo.winfo_manager() and view.light_feedback_card.winfo_rooty() == top
 
 
-def test_undo_expires(view):
+def test_undo_stays_until_the_next_change_or_a_new_connection(view, monkeypatch):
     shared_worker(view)
     view.room_intent = ("gradient", {})
     view.remember_for_undo("cct", {"cct": 4000, "intensity": 50}, {"state": "completed"})
-    view.undo_until = panel.monotonic() - 1
-    view.open_home()
-    view.root.update()
-    view.refresh_confirmation_age()
-    assert not view.light_feedback_card._undo.winfo_manager()
+    now = panel.monotonic()
+    set_clock(monkeypatch, lambda: now + 5)
+    view.worker_started = view.last_heartbeat = now + 5
+    assert view.undo_available()
+    view.remember_for_undo("check", {}, {"state": "checked", "stable": True, "words": [0] * 8})
+    assert view.undo_available()  # reading the lights is not a change
+    view.remember_for_undo("acquire", {}, {"state": "ready", "words": [0] * 8})
+    assert not view.undo_available()  # Legacy or someone else may have used them
 
 
 def test_a_programme_or_scene_ends_undo(view):

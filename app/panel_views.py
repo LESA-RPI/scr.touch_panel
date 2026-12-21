@@ -34,6 +34,10 @@ class PanelViews:
                           image=self.icon(kind, self.icon_colour, 40))
             self.light_buttons.append(button)
             self.home_power_buttons.append((button, kind, button.cget("text")))
+        levels = self.row_buttons(left, [("Dimmer", lambda: self.nudge_level(-1), False),
+                                         ("Brighter", lambda: self.nudge_level(1), False)], gap=16)
+        levels[0].master.pack_configure(pady=(16, 0))
+        self.level_buttons = list(zip(levels, (-1, 1)))
         self.feedback_card(left, padding=14)
         more = self.button(left, "More light settings  ›", lambda: self.open_page("lights"))
         more.config(font=(self.font_family, 17), anchor="w", bg=self.bg, highlightbackground=self.bg,

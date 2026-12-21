@@ -10,7 +10,7 @@ from time import localtime, monotonic
 
 from lighting_recovery import LightingRecovery
 from preferences import sync_directory
-from room_actions import RESTARTS
+from room_actions import RESTART_NAMES, RESTART_NOTES, RESTARTS
 from panel_common import GAP, WRITES, alive, enabled, update
 from scr_touch_panel_lights import PRESETS
 
@@ -19,8 +19,6 @@ BLINDS_UNCONFIRMED = "Blinds may not have finished moving. Check them, then pres
 # Room services leak memory; restart them weekly in the quiet hour when nobody is using the panel.
 STUCK = "Still stuck? Open Legacy, the original app, or ask at the CSCMS Suite (CII 7015)."
 AUTO_RESTART_DAYS, AUTO_RESTART_HOUR, AUTO_RESTART_IDLE_S = 7, 4, 2 * 3600
-RESTART_NAMES = {"restart-lights": "Restart lights", "power-cycle-lights": "Power-cycle lights",
-                 "restart-services": "Restart room services"}
 # How the room is, in a word: (label, icon, tone). The panel's badge and the website's chip show this.
 CHECKING, CHECK_NEEDED = ("Checking", "clock", "busy"), ("Check needed", "link-off", "warning")
 STATUS = {
@@ -43,11 +41,6 @@ FIXES = [
     ("Restart panel", "This screen. 1 min."),
     ("Shut down panel", "Before unplugging it."),
 ]
-RESTART_NOTES = {
-    "restart-lights": "The light software restarts and the panel checks all ten lights, about 30 seconds. The lights stay on. If a light is not answering, they are also switched off and on, and the room is dark for about a minute.",
-    "power-cycle-lights": "The ceiling lights are switched off and on at the power strip. The room is dark for about a minute, then the panel checks all ten lights. Use this when a light is still missing after Restart lights.",
-    "restart-services": "All the room computer's software restarts: lights, blinds, sensors, Sun/Circ and the TV display. The lights stay as they are; controls pause for about 2 minutes. Use this when the room feels slow or Room health asks for it.",
-}
 
 
 class PanelRecovery:
@@ -170,7 +163,7 @@ class PanelRecovery:
             result["detail"] = problem + " " + result["detail"]
         if (result["status"] in ("uncertain", "offline") and not recovery.restart_pending and actions is not None
                 and actions.configured and self.args.live_lights):
-            result["detail"] += " If that does not help, use Restart lights on the touch panel."
+            result["detail"] += " If that does not help, use Restart lights in Settings → System."
         result["can_check"] = bool(result["can_check"] and self.args.live_lights and not self.light_busy()
                                   and (ignore_touch or not self.press_active) and self.page != "legacy"
                                   and not self.legacy_active())
@@ -413,7 +406,7 @@ class PanelRecovery:
 
     def auto_restart_due(self):
         age = (self.room_actions.status or {}).get("services_age_days")
-        return (isinstance(age, int) and age >= AUTO_RESTART_DAYS and self.room_actions.reachable is True
+        return (self.settings["weekly_restart"] and isinstance(age, int) and age >= AUTO_RESTART_DAYS and self.room_actions.reachable is True
                 and localtime().tm_hour == AUTO_RESTART_HOUR
                 and self.auto_restart_day != localtime().tm_yday
                 and monotonic() - self.last_touch >= AUTO_RESTART_IDLE_S

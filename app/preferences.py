@@ -56,6 +56,9 @@ SETTINGS = {
     "blinds_enabled": Setting(True, "screen", "Blind movement", (("Allowed", True), ("Locked", False)),
                               "Locked keeps the blind buttons from moving anything.", "blinds"),
     "home_blinds": Setting(True, "screen", "Blinds on Home", (("Shown", True), ("Hidden", False)), "", None),
+    "weekly_restart": Setting(True, "power", "Weekly restart", (("Allowed", True), ("Paused", False)),
+                              "Room services restart once a week at 4 am when nobody is here. "
+                              "Pause it for long recordings.", None),
     "theme": Setting("auto", "appearance", "Theme", (
         ("Light", "light"), ("Dark", "dark"), ("Automatic", "auto")),
         "Automatic changes between light and dark at the times you choose.", None),

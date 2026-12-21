@@ -15,7 +15,7 @@ const emit = () => listeners.forEach((fn) => fn());
 
 const UNKNOWN_GIVE_UP_MS = 20000; // the panel discards queued work after 2 s
 const AWAIT_GIVE_UP_MS = 30000;
-const INSTANT = ['setting', 'home', 'power', 'refresh_status']; // done when accepted: no lights to wait for
+const INSTANT = ['setting', 'home', 'power', 'restart', 'refresh_status']; // done when accepted: no lights to wait for
 
 const get = async (url, ms) => (await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(ms) })).json();
 
