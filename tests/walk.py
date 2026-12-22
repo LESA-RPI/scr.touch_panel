@@ -19,6 +19,7 @@ import scr_touch_panel as panel  # noqa: E402
 import weather  # noqa: E402
 from panel_common import SETTINGS_PAGES, light_problem  # noqa: E402
 from panel_guides import DEMO, SUPPORT  # noqa: E402
+from panel_pages import Page  # noqa: E402
 from room_controls import LIGHTING_TABS  # noqa: E402
 
 tk = panel.tk
@@ -49,10 +50,10 @@ class Walk(panel.Panel):
     def fail(self, error):
         import traceback
         traceback.print_exception(type(error), error, error.__traceback__)
-        self.describe()
+        self.report()
         self.close("walk")
 
-    def describe(self):
+    def report(self):
         print(json.dumps({"lights": self.light_state, "power": self.confirmed_power, "page": self.page,
                           "recovery": self.recovery_snapshot().get("status"), "message": self.light_message}), flush=True)
 
@@ -116,7 +117,7 @@ class Pictures(Walk):
         yield from everyday + once
         yield from [
             ("system-back", self.close_support),
-            ("confirm", lambda: self.restart_lights_pressed("restart-lights")),
+            ("confirm", lambda: self.press(Page(self).restart("restart-lights", ""))),
             ("confirm-cancelled", self.cancel_dialogs),
         ]
         self.sample_weather()
@@ -144,8 +145,9 @@ class Pictures(Walk):
         # The same moment in every picture, so two versions can be compared.
         self.visitor_time.set("10:30 AM")
         self.visitor_date.set("Wednesday, 30 September" if name.endswith("longest") else "Monday, 01 June")
-        if self.page == "system" and not self.support_open:
-            self.diagnostics_age.config(text="Checked just now")
+        if self.room_actions.status_observation:
+            self.room_actions.status_observation = time.monotonic(), "now"
+        self.refresh_page()
         self.root.update_idletasks()
         root = self.root
         box = (root.winfo_rootx(), root.winfo_rooty(), root.winfo_rootx() + root.winfo_width(),
@@ -209,8 +211,8 @@ class Poke(Walk):
             if widget.winfo_exists():
                 widget.event_generate(event, x=x, y=y)
 
-    def describe(self):
-        super().describe()
+    def report(self):
+        super().report()
         print("Seed %d, last taps: %s" % (self.seed, self.taps[-20:]), flush=True)
 
 
