@@ -21,7 +21,8 @@ whether the room accepted a request. **Settings → Preferences** can lock or hi
 - **Ready** means lighting controls are available. If you see **Check needed**,
   press it and choose **Check connection**.
   The check keeps the current light levels. Wait for Ready before making another change.
-- **Help → Lights don't respond** lists what to try, the quickest first: Check connection, Restart lights,
+- **Help → Lights don't respond** has one button, **Fix the lights**: it reads the lights and restarts only what is needed.
+  Below it are the single steps, the quickest first: Check connection, Restart lights,
   Restart room software, Reset light power. Each restart asks first and says what happens. A grey button says why
   when pressed. **Settings → System** restarts the touch panel itself.
   Restart lights keeps the lights on unless one is off the network; then the room is dark for
