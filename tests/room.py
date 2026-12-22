@@ -53,6 +53,13 @@ CUT_OFF = r"""proc cut_off {w box} {
     if {[$w type $item] eq "text" && [$w itemcget $item -state] ne "hidden" && [$w itemcget $item -text] ne ""} {
       lassign [$w bbox $item] a b c d
       if {$a < -2 || $b < -2 || $c > [winfo width $w]+2 || $d > [winfo height $w]+2} {lappend found "outside its drawing: [$w itemcget $item -text]"}}}}
+  if {$class eq "Canvas"} {  # two texts of one drawing on top of each other
+    set texts {}
+    foreach item [$w find all] {if {[$w type $item] eq "text" && [$w itemcget $item -state] ne "hidden"} {lappend texts $item}}
+    foreach one $texts {foreach two $texts {if {$one < $two} {
+      lassign [$w bbox $one] a b c d; lassign [$w bbox $two] e f g h
+      if {$a ne "" && $e ne "" && $a < $g-2 && $e < $c-2 && $b < $h-2 && $f < $d-2} {
+        lappend found "over each other: [$w itemcget $one -text] / [$w itemcget $two -text]"}}}}}
   if {$scrolls} {set box {-99999 -99999 99999 99999}} else {
     set box [list [expr {max($x,$left)}] [expr {max($y,$top)}] [expr {min($x2,$right)}] [expr {min($y2,$bottom)}]]}
   foreach c [winfo children $w] {if {[winfo toplevel $c] eq [winfo toplevel $w]} {lappend found {*}[cut_off $c $box]}}

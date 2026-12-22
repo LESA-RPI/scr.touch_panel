@@ -258,10 +258,11 @@ class PanelTwin:
         """What the room is doing now, or "" when nothing current is known. Old readings are never "live"."""
         parts = [self.lights_now()] if self.lights_now() else []
         status = self.room_actions.status if self.room_actions.reachable else None
-        if status and isinstance(status.get("lights_answering"), int):
-            parts.append("%d of 10 lights answering" % status["lights_answering"])
+        answering = status.get("lights_answering") if status else None
         watts = (status.get("power") or {}).get("watts") if status and isinstance(status.get("power"), dict) else None
-        if isinstance(watts, (int, float)):
+        if isinstance(answering, int) and answering < 10:  # one more thing at most: the legend is on the same line
+            parts.append("%d of 10 lights answering" % answering)
+        elif isinstance(watts, (int, float)):
             parts.append("Room power %d W" % watts)
         return "  ·  ".join(parts)
 
@@ -299,10 +300,13 @@ class PanelTwin:
 
         def mark(layer, x, y, size=1.0, tags=()):
             """The sign of one kind of sensor (MARKS), in the room or in the legend."""
-            for shape, left, top, right, bottom, inside in MARKS[layer]:
-                (canvas.create_oval if shape == "oval" else canvas.create_rectangle)(
-                    x + left * size, y + top * size, x + right * size, y + bottom * size, outline="", tags=tags,
-                    fill=self.bg if inside else LAYER_COLOURS[layer])
+            pixels = round(24 * size)
+
+            def draw(on):
+                for shape, *box, inside in MARKS[layer]:
+                    (on.ellipse if shape == "oval" else on.rectangle)(
+                        [(12 + c) * pixels / 6 for c in box], fill=self.bg if inside else LAYER_COLOURS[layer])
+            canvas.create_image(x, y, image=self.drawn(("sign", layer, pixels, self.bg), pixels, draw), tags=tags)
 
         def soft(spots, radius, floor):
             """Round patches of light that melt into each other: every wide ring first, then the bright middles."""
@@ -334,7 +338,7 @@ class PanelTwin:
                 elif role == "glow":
                     soft([(at, LAYER_COLOURS["colour"]) for at in points], .75, floor)
                 elif kind in ("sensor", "device"):
-                    mark(layer, *flat, 1 if kind == "device" or focus else .7)  # all at once, the ceiling stays calm
+                    mark(layer, *flat, 1 if kind == "device" or focus else .75)  # all at once, the ceiling stays calm
                 elif role in LINES:
                     canvas.create_line(flat, **styles[role])
                 else:

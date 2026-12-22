@@ -54,8 +54,7 @@ SETTINGS = {
         ("Off", 0), ("1 minute", 60), ("5 minutes", 300), ("15 minutes", 900)),
         "Shows the time when nobody touches the screen.", None),
     "weekly_restart": Setting(True, "power", "Weekly restart", (("On", True), ("Paused", False)),
-                              "The room software restarts once a week at 4 am when nobody is here. "
-                              "Pause it for long recordings.", None),
+                              "At 4 am, when nobody is here. Pause it for long recordings.", None),
     "theme": Setting("auto", "screen", "Theme", (
         ("Light", "light"), ("Dark", "dark"), ("Automatic", "auto")),
         "Automatic: dark in the evening.", None),

@@ -56,7 +56,7 @@ Exec=/usr/bin/systemctl --user start scr-panel.service
 Terminal=false
 ```
 
-`systemctl --user status scr-panel` shows how it is, `journalctl --user -u scr-panel` what it said and when it was
+`systemctl --user status scr-panel` shows how it is, `journalctl --user-unit scr-panel` what it said and when it was
 started again, and `systemctl --user stop scr-panel` closes it until the next login or deploy.
 
 Autologin grants local desktop access. Verify the display manager, user and session. Back up the LightDM
