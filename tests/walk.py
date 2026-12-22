@@ -23,6 +23,7 @@ from panel_common import light_problem  # noqa: E402
 from panel_guides import SUPPORT  # noqa: E402
 from panel_pages import ADDRESSES, Page  # noqa: E402
 import panel_recovery  # noqa: E402
+from panel_remote import blockers  # noqa: E402
 
 tk = panel.tk
 PASSED = []  # set only by a walk that reached its end
@@ -171,6 +172,14 @@ class Poke(Walk):
         yield from self.wait_for("the panel to recover", self.ready, nudge=self.nudge)
         yield from self.switch("off")
         yield from self.switch("on")
+        # Two lights are lost; the one button brings them back.
+        os.environ["SCR_FAKE_SILENT"] = "2"
+        self.worker.kill()
+        yield from self.wait_for("the lost lights to be noticed", lambda: not self.ready())
+        yield from self.wait_for("Fix the lights to be possible", lambda: not blockers(self)["fix"])
+        self.fix_lights()
+        yield from self.wait_for("Fix the lights", lambda: self.fixing is None and self.ready())
+        assert os.environ["SCR_FAKE_SILENT"] == "0"
         # And once from the bottom: the whole computer restarts, and the panel starts the room software on it.
         yield from self.wait_for("a restart to be possible", lambda: not self.restart_lights_blocker())
         self.confirm_restart_lights("restart-computer")

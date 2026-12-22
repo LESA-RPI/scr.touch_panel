@@ -851,3 +851,37 @@ def test_a_restart_without_its_note_does_not_start_and_leaves_nothing_blocked(re
     view.light_state = "failed"
     view.reconnect_when_due()  # the lights are read again by themselves
     assert view.pending["action"] == "check"
+
+
+@pytest.mark.parametrize("software, helps_after, tried", [
+    (True, 0, []), (True, 1, ["restart-lights"]), (True, 2, ["restart-lights", "restart-services"]),
+    (True, 9, ["restart-lights", "restart-services"]), (False, 9, ["restart-services"])])
+def test_fix_the_lights_restarts_only_while_they_do_not_answer(recoverable, monkeypatch, software, helps_after, tried):
+    view, asked = recoverable, []
+    view.room_actions.status = {"ros_master": software}
+    monkeypatch.setattr(view, "check_connection", lambda **unused: None)
+    monkeypatch.setattr(view, "restart_lights_blocker", lambda: None)
+    monkeypatch.setattr(view, "confirm_restart_lights", asked.append)
+    monkeypatch.setattr(view, "restarting", lambda: None)
+    view.fix_lights()
+    for unused in range(5):
+        view.light_state = "ready" if len(asked) >= helps_after else "failed"
+        view.step_fix()
+    assert asked == tried and view.fixing is None
+    assert ("All ten" in view.messages[-1]) == (helps_after < 9)
+
+
+def test_fix_the_lights_waits_for_the_check_and_stops_at_a_refusal(recoverable, monkeypatch):
+    view, asked = recoverable, []
+    monkeypatch.setattr(view, "check_connection", lambda **unused: None)
+    monkeypatch.setattr(view, "confirm_restart_lights", asked.append)
+    view.fix_lights()
+    view.light_state = "connecting"
+    view.step_fix()
+    assert view.fixing and not asked
+    view.restart = panel_recovery.Restart("restart-lights", "running", 0, None, 0, False)
+    view.room_actions.result = {"verb": "restart-lights", "result": "refused", "detail": "Somebody is using the room."}
+    view.restart_answered(view.room_actions.result)
+    view.restart, view.light_state = None, "failed"
+    view.step_fix()
+    assert not asked and view.fixing is None and "Somebody is using the room." in view.messages[-1]

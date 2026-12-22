@@ -23,6 +23,8 @@
   --small:14px;
   --tap:48px;
   --space:20px;
+  --card-corner:14px;
+  --button-corner:10px;
 }
 [data-theme=dark]{
   --bg:#141516;

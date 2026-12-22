@@ -22,6 +22,8 @@ RESTART_NOTES = {
     "restart-services": "All the room computer's software restarts: lights, blinds, sensors, Sun/Circ and the TV display. The lights stay as they are; controls pause for about 2 minutes. Use this when the room feels slow or Room health asks for it.",
     "restart-computer": "The room computer switches off and on, then starts the room software again, about 5 minutes. The lights stay as they are; controls pause. Anything else open on that computer is closed. Use this when Restart room software did not help.",
 }
+FIX_NOTE = ("The panel reads the lights. If they do not all answer, it restarts their software, and then all the room "
+            "software if that was not enough. This can take a few minutes, and the room may be dark for one of them.")
 RESTARTS = tuple(RESTART_NAMES)
 COMPUTER_BACK_S, COMPUTER_LOOK_S = 600, 40  # a restarted room computer answers well before this; look this often
 WEBSITE_RESTARTS = ("restart-lights", "restart-services")  # the room stays lit: may be asked from a phone

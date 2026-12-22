@@ -49,6 +49,7 @@ class Restart:
 
 class PanelRecovery:
     restart = None
+    fixing = None  # the restarts "Fix the lights" has not tried yet, the gentlest first
     services_retry_at = services_tries = 0
 
     def init_recovery(self):
@@ -285,6 +286,31 @@ class PanelRecovery:
             self.lighting_feedback(problem)
             self.refresh_page()
 
+    def fix_lights(self):
+        """The steps of the help page by themselves: read the lights, then restart only while they do not answer."""
+        without = (self.room_actions.status or {}).get("ros_master") is False  # then the lights alone cannot start
+        self.room_actions.result = None  # an old answer says nothing about this one
+        self.fixing = ["restart-services"] if without else ["restart-lights", "restart-services"]
+        try:
+            self.check_connection(ignore_touch=True)
+        except RuntimeError:
+            self.fixing = None
+            raise
+
+    def step_fix(self):
+        """Once a check or restart is over: were the lights read, or is there something left to try?"""
+        if self.fixing is None or self.restart or self.restarting() or self.light_busy() or self.light_state in ("connecting", "applying"):
+            return
+        if self.light_state == "ready" and not self.light_problem and not self.ownership_blocked():
+            self.fixing = None
+            self.lighting_feedback("All ten lights answer.")
+        elif self.fixing and not self.restart_lights_blocker():
+            self.confirm_restart_lights(self.fixing.pop(0))
+        else:
+            self.fixing, last = None, self.room_actions.result or {}
+            why = last.get("detail", "") if last.get("result") != "done" else ""
+            self.lighting_feedback((why + " The lights still do not all answer. Try the steps in Help.").strip())
+
     def restart_answered(self, result):
         restart, outcome, actions = self.restart, result.get("result"), self.room_actions
         if not result.get("power_cycled"):
@@ -300,6 +326,8 @@ class PanelRecovery:
                 self.check_connection(ignore_touch=True, acknowledge_blinds=False)
             except RuntimeError:
                 self.restart = None
+            if outcome == "refused":
+                self.fixing = self.fixing and []  # somebody needs the room as it is: go no further
             if outcome == "refused" and not restart.earlier:
                 self.recovery.finish_restart_check()  # nothing was stopped, so nothing needs to be proven
         else:
@@ -328,6 +356,7 @@ class PanelRecovery:
             actions.status_at = actions.status_at and actions.status_at - 3600  # look again soon
             if result["verb"] in RESTARTS:
                 self.restart_answered(result)
+        self.step_fix()
         self.restart_by_itself()
         if result or looking or actions.progress != before:
             self.refresh_page()

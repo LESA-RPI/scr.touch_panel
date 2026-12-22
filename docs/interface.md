@@ -59,6 +59,7 @@ guides) is in `browser/room-content.json`.
 | `programme` | `name` = `Sun`, `Circ`. Requires the Status service and ready lights. |
 | `stop` | `{}`. Stops Sun/Circ, also while the lights are not ready, subject to ownership and recovery guards. |
 | `blind` | `name` = `lift`, `open`, `close`. Requires connected and allowed blinds. |
+| `fix` | `{confirmed: true}`. "Fix the lights": reads them, then restarts the light software and after that all room software, only while they do not all answer. |
 | `check_connection` | `{}`. Reads current settings or runs the recovery path below. |
 | `refresh_status` | `{}`. Asks the room computer for a new report, including during a held touch or lighting uncertainty. |
 | `undo`, `home` | `{}`. Undo needs an earlier confirmed light; it lasts until the next change or a new connection. |

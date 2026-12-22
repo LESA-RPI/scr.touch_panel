@@ -44,7 +44,8 @@ TEXT = {
     "panel": {"display": 150, "figure": 54, "title": 25, "heading": 20, "body": 17, "small": 14},
     "web": {"display": 84, "figure": 44, "title": 30, "heading": 19, "body": 16, "small": 14},
 }
-WEB = {"tap": 48, "space": 20}  # touch height, and the gap between groups
+WEB = {"tap": 48, "space": 20,  # touch height, and the gap between groups
+       "card_corner": 14, "button_corner": 10}  # round only here: on the panel every corner would be drawn by hand
 # What differs on a phone and on a large screen; app.css has the layouts at the same two widths.
 SCREENS = (("(max-width:760px)", {"title": 24, "heading": 18, "space": 16}),
            ("(min-width:1600px)", {"title": 34, "heading": 22, "body": 18, "small": 16}))

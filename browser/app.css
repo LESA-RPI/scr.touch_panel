@@ -24,6 +24,8 @@ p{max-width:70ch}
 .card:empty{display:none}
 .card>.btn{align-self:flex-start}
 .fill{flex:1}
+.card,.notice,.answer,.sheet{border-radius:var(--card-corner)}
+.btn,.seg,.seg a,.rail a,.tabbar a,.list .choice,pre{border-radius:var(--button-corner)}
 .head{display:flex;align-items:center;flex-wrap:wrap;gap:4px var(--gap);min-height:28px}
 .head h2{flex:1 1 auto}
 .head>p{text-align:right}
@@ -253,5 +255,8 @@ pre{background:var(--bg);padding:12px;white-space:pre-wrap;overflow-wrap:anywher
   .steps li{flex-wrap:wrap}
   .steps li>:first-child{flex-basis:70%}
   .steps li>:nth-child(2){margin-left:calc(1em + 16px)}
+  .steps .btn{flex:1 1 200px}
+  /* Three beside each other: the drawing above its word, as in the bar below. */
+  .actions.n3 .btn:has(.i:not(.chev)){flex-direction:column;gap:2px;padding:8px 2px}
   .twin text{font-size:42px}
 }

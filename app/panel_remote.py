@@ -16,7 +16,7 @@ def blockers(panel, touch=False):
     lights = finger or panel.lights_blocker()
     dialog = "Someone is using a dialog on the touch panel." if panel.dialog_open() and not touch else ""
     blinds, power = panel.blind_state(), panel.power_snapshot()
-    return {
+    why = {
         "idle": busy,
         "lights": lights,
         "gradient": lights or ("" if panel.light_capabilities.get("gradient")
@@ -37,6 +37,8 @@ def blockers(panel, touch=False):
         "health": ("" if panel.room_diagnostics()["can_check"]
                    else "Room health is unavailable or already being checked."),
     }
+    why["fix"] = "The panel is already on it." if panel.fixing is not None else why["restart"] or why["check"]
+    return why
 
 
 def snapshot(panel, address="home"):
@@ -112,6 +114,7 @@ Command = collections.namedtuple("Command", "args valid needs run")
 COMMANDS = {
     "refresh_status": Command((), None, "health", _health),
     "check_connection": Command((), None, "check", lambda p, a: p.check_connection(ignore_touch=True)),
+    "fix": Command(("confirmed",), lambda a: a["confirmed"] is True, "fix", lambda p, a: p.fix_lights()),
     "on": Command((), None, "lights", lambda p, a: p.lights_on()),
     "off": Command((), None, "lights", lambda p, a: p.preset("Off")),
     "preset": Command(("name",), _one_of("name", tuple(PRESETS)), "lights", lambda p, a: p.preset(a["name"])),

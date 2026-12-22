@@ -81,6 +81,7 @@ def room_computer(command, **kwargs):
     else:
         # A computer that restarted has just come up and started nothing by itself; the other restarts start it all.
         away = verb == "restart-computer"
+        os.environ["SCR_FAKE_SILENT"] = "0"  # lights that were lost are found again
         STATUS.update(dict.fromkeys(("ros_master", "light_service", "status_service"), not away),
                       **({"uptime_days": 0} if away else {}))
         lines = [{"step": "stopping", "detail": "Pretend room: stopping."},

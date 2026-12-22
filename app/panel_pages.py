@@ -36,7 +36,7 @@ from panel_remote import COMMANDS, blockers
 from panel_version import BUILD_COMMIT, VERSION
 import weather as forecast
 from preferences import SETTINGS, shown
-from room_actions import OUTLETS, RESTART_NAMES, RESTART_NOTES
+from room_actions import FIX_NOTE, OUTLETS, RESTART_NAMES, RESTART_NOTES
 from room_controls import (
     BLIND_ACTIONS, BRIGHTNESS, WARMTH, GRADIENT, PRESETS, PREVIOUS_ON, PROGRAMMES, ROOM_NETWORK_NAME,
     ROOM_NETWORK_PASSWORD, SCENES, WEBSITE_URL, WHITE_LIGHT,
@@ -156,6 +156,11 @@ class Page:
     def check(self, note=""):
         checking = self.panel and self.panel.recovery_snapshot(ignore_touch=True)["status"] == "checking"
         return self.button("Checking…" if checking else "Check connection", "check_connection", note=note)
+
+    def fix(self):
+        """The one button for somebody who just wants light."""
+        name = "Fix the lights"
+        return self.button(name if self.panel.fixing is None else "Fixing…", "fix", {"confirmed": True}, ask=(name, FIX_NOTE))
 
     def slider(self, item, do, args, field, nudge=0, colour="", shown=""):
         """Changes `field` of the whole command `args`; the light follows when it is let go.
@@ -319,7 +324,7 @@ def trouble(topic):
         now = []
         if topic.get("lights") and page.panel:
             title, words, tone = page.panel.lights_said()
-            now = [card([row(title, words, tone=tone, live=True)])]
+            now = [card([row(title, words, [page.fix()], tone, live=True)])]
         return now + [card([steps([(words, page.step(action)) for words, action in topic["steps"]])])]
     return draw
 
@@ -372,7 +377,7 @@ def system(page, topic="", step=""):
         card([choice("Staff guides", "Choose", [link(title, "settings/system/" + title) for title, *_ in SUPPORT],
                      "Commands for the people who look after the room.")])], [
         card([
-            row("Lights or blinds", "What to try, the quickest first.", [link("Show the steps", LIGHTS_HELP)]),
+            row("Lights or blinds", "What to try, the quickest first.", [link("Open Help", LIGHTS_HELP)]),
             row("This touch panel", "Restarting takes 1 minute. Shut it down before unplugging it.",
                 [page.power("reboot", ""), page.power("shutdown", "")]),
             row("Still stuck?", STUCK, [
@@ -412,8 +417,7 @@ def about(page):
         ("Source", "github.com/LESA-RPI/scr.touch_panel"), ("Icons", "Lucide · lucide.dev")])], "This app")], [card([
             text("The Smart Conference Room belongs to LESA, the Lighting Enabled Systems & Applications Center at Rensselaer."),
             text("The original contributors are in the project's Git history.", "muted"),
-            text("Questions? Ask at the CSCMS Suite (CII 7015).", "muted"),
-            buttons([page.step("tour")])], "The room")]])]
+            text("Questions? Ask at the CSCMS Suite (CII 7015).", "muted")], "The room", [page.step("tour")])]])]
 
 
 def staff_guide(title, step="", web=False):
