@@ -10,7 +10,6 @@ KINDS = {
     "sensors": "flask-conical",
     "health": "activity",
     "system": "activity",
-    "visitor": "clock",
     "clock": "clock",
     "date": "calendar-days",
     "link-ok": "circle-check",

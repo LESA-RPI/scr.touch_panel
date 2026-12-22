@@ -7,8 +7,6 @@ from panel_common import Job, ago, scheduled_theme, light_selection, confirmed_p
 from types import SimpleNamespace
 from io import BytesIO, StringIO
 import json
-import os
-import stat
 import threading
 
 import pytest
@@ -16,8 +14,6 @@ import pytest
 
 import scr_touch_panel as panel
 import scr_touch_panel_lights as adapter
-import event_journal
-import preferences
 import weather
 from helpers import bare_panel, current_scenes
 
@@ -93,29 +89,6 @@ def test_scheduled_theme_handles_midnight():
     assert scheduled_theme(20 * 60, 7 * 60, 19 * 60) == "dark"
     assert scheduled_theme(23 * 60, 19 * 60, 7 * 60) == "light"
     assert scheduled_theme(12 * 60, 19 * 60, 7 * 60) == "dark"
-
-
-def test_newest_setting_wins_without_waiting_for_storage(tmp_path, monkeypatch):
-    path = tmp_path / "appearance.json"
-    value, _ = preferences.load(None)
-    writer = preferences.Preferences(str(path))
-    entered, unblock = threading.Event(), threading.Event()
-    original = preferences.os.fsync
-
-    def slow_sync(fd):
-        entered.set()
-        assert unblock.wait(2)
-        original(fd)
-
-    monkeypatch.setattr(preferences.os, "fsync", slow_sync)
-    writer.save(value)
-    assert entered.wait(2)
-    for theme in ("light", "auto", "dark"):
-        writer.save(dict(value, theme=theme))
-    unblock.set()
-    writer.close()
-    assert writer.done.wait(2)
-    assert preferences.load(str(path)) == (dict(value, theme="dark"), None)
 
 
 def test_a_failed_forecast_keeps_the_last_one_and_never_touches_the_lights(monkeypatch):
@@ -374,7 +347,7 @@ def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch
     }
     state.recovery.begin_write("one")  # as request() does before sending
     state.release_target = state.queued_intent = state.intent_timer = None
-    state.poll_journal = state.poll_weather = (
+    state.poll_weather = (
         state.refresh_page
     ) = lambda: None
     state.emit = lambda *args, **kwargs: None
@@ -669,137 +642,6 @@ def test_blank_screen_returns_to_its_page_but_idle_opens_home():
     assert state.page == "home"
 
 
-def journal_panel(journal, path):
-    state = bare_panel()
-    state.journal, state.args = journal, SimpleNamespace(journal=path)
-    state.sequence, state.started = 0, panel.monotonic()
-    state.page, state.run_id, state.boot_id = "home", "panel-run", None
-    state.status_text = SimpleNamespace(
-        value="", set=lambda value: setattr(state.status_text, "value", value)
-    )
-    return state
-
-
-def test_journal_fsync_does_not_block_emit_and_power_waits_for_durable_ack(
-    tmp_path, monkeypatch
-):
-    entered, release = threading.Event(), threading.Event()
-
-    def blocked_fsync(unused):
-        entered.set()
-        if not release.wait(3):
-            raise OSError("Test fsync gate timed out")
-
-    monkeypatch.setattr(event_journal.os, "fsync", blocked_fsync)
-    path = tmp_path / "events.jsonl"
-    journal = event_journal.EventJournal(str(path), StringIO())
-    state = journal_panel(journal, str(path))
-    try:
-        state.emit("panel_opened")
-        state.power_checkpoint_saved = False
-        state.power_sequence = state.emit("power_requested", operation="reboot")
-        assert entered.wait(2)
-        state.emit("page_opened")  # Returns while fsync remains blocked.
-        state.poll_journal()
-        assert not state.power_checkpoint_saved
-        journal.close()  # Close requests drainage without joining the writer.
-        assert not journal.done.is_set()
-    finally:
-        release.set()
-        journal.close()
-        assert journal.done.wait(3)
-        journal.thread.join(1)
-    state.poll_journal()
-    assert state.power_checkpoint_saved
-    assert journal.error is None and not journal.thread.is_alive()
-    records = [json.loads(line) for line in path.read_text().splitlines()]
-    assert [item["sequence"] for item in records] == [1, 2, 3]
-    assert [item["event"] for item in records] == [
-        "panel_opened",
-        "power_requested",
-        "page_opened",
-    ]
-
-
-def test_journal_backlog_is_bounded_and_accepted_records_drain_in_order():
-    entered, release = threading.Event(), threading.Event()
-
-    class BlockedOutput(StringIO):
-        def write(self, value):
-            entered.set()
-            if not release.wait(3):
-                raise OSError("Test output gate timed out")
-            return super().write(value)
-
-    output = BlockedOutput()
-    journal = event_journal.EventJournal(None, output, capacity=2)
-    try:
-        journal.append("first\n", 1)
-        assert entered.wait(2)
-        journal.append("second\n", 2)
-        journal.append("third\n", 3)
-        with pytest.raises(IOError, match="queue is full"):
-            journal.append("rejected\n", 4)
-        assert journal.pending.qsize() == 2
-        with pytest.raises(IOError):
-            journal.append("also rejected\n", 5)
-    finally:
-        journal.close()
-        release.set()
-        assert journal.done.wait(3)
-        journal.thread.join(1)
-    assert output.getvalue() == "first\nsecond\nthird\n"
-    assert not journal.thread.is_alive()
-
-
-def test_journal_failures_never_acknowledge_unsaved_power_requests(
-    tmp_path, monkeypatch, capsys
-):
-    class FailedOutput:
-        def write(self, unused):
-            raise OSError("Injected output failure")
-
-        def flush(self):
-            raise AssertionError("Failed write must not be flushed")
-
-    for kind in ("persist", "output-only", "mirror"):
-        path = None if kind == "output-only" else str(tmp_path / (kind + ".jsonl"))
-
-        def fsync(descriptor):
-            # Fail the event's own sync, not the writer's startup directory sync.
-            if kind == "persist" and not stat.S_ISDIR(os.fstat(descriptor).st_mode):
-                raise OSError("Injected persistence failure")
-
-        monkeypatch.setattr(event_journal.os, "fsync", fsync)
-        output = StringIO() if kind == "persist" else FailedOutput()
-        journal = event_journal.EventJournal(path, output)
-        state = journal_panel(journal, path)
-        try:
-            state.power_checkpoint_saved = False
-            state.power_sequence = state.emit("power_requested", operation="reboot")
-        finally:
-            journal.close()
-            assert journal.done.wait(3)
-            journal.thread.join(1)
-        state.closed, state.worker, state.closing = False, None, "test"
-        destroyed = []
-        state.root = SimpleNamespace(
-            destroy=lambda: destroyed.append(state.power_checkpoint_saved),
-            tk=SimpleNamespace(call=lambda *args: ())
-        )
-        state.finish_close()  # Final results must be processed before Tk disappears.
-        stderr = capsys.readouterr().err
-        assert state.closed and destroyed == [state.power_checkpoint_saved]
-        assert not journal.thread.is_alive()
-        if kind == "mirror":
-            assert state.power_checkpoint_saved
-            assert journal.output_error == "Injected output failure"
-            assert not stderr
-        else:
-            assert not state.power_checkpoint_saved
-            assert "Panel journal shutdown failed:" in stderr
-
-
 def test_panel_loops_keep_running_after_one_unexpected_error(capsys):
     scheduled = []
     state = bare_panel()
@@ -821,3 +663,22 @@ def test_panel_loops_keep_running_after_one_unexpected_error(capsys):
     state.closed = True
     state.repeat(lambda: None, 1000)
     assert not scheduled
+
+
+def test_systemd_hears_once_a_second_that_the_panel_is_alive(monkeypatch):
+    sent = []
+
+    class Service:
+        __enter__ = lambda self: self
+        __exit__ = lambda self, *error: None
+        setblocking = lambda self, wait: None
+        sendto = lambda self, message, address: sent.append((message, address))
+
+    monkeypatch.setattr(panel, "socket", SimpleNamespace(socket=lambda *kind: Service(), AF_UNIX=1, SOCK_DGRAM=2))
+    monkeypatch.delenv("NOTIFY_SOCKET", raising=False)
+    panel.still_alive()  # started by hand: nobody to tell
+    assert not sent
+    monkeypatch.setenv("NOTIFY_SOCKET", "@service")
+    panel.still_alive()
+    (message, address), = sent
+    assert b"WATCHDOG=1" in message.split(b"\n") and address == "\0service"

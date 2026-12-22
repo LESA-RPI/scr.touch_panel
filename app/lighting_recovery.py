@@ -1,16 +1,17 @@
-"""Durable lighting handoff guard for Legacy.
+"""Who has the lights, kept on the card so that a power cut or a crash cannot make the panel forget.
 
-Everyday lighting commands stay in memory. Blind movements need a durable
-checkpoint because lighting readback cannot confirm them.
+Everyday light commands stay in memory and never wait for the card. Legacy, restarts and blind movements
+are noted first; without the note they do not start.
 """
 
 import json
 import os
-import queue
-import threading
-import time
+from time import monotonic, time
 
-from preferences import write_json
+from preferences import Saver
+
+CARD_TROUBLE = "This panel's memory card cannot save. The lights still work. Ask at the CSCMS Suite (CII 7015)."
+SAVE_WITHIN_S = 10  # a card that takes longer counts as failed
 
 
 class LightingRecovery:
@@ -18,16 +19,15 @@ class LightingRecovery:
 
     STATUSES = ("normal", "uncertain", "legacy")
 
-    def __init__(self, path=None, clock=time.time, background=False):
-        self.path, self.clock, self.error = os.fspath(path) if path else None, clock, None
-        self.saves, self.request_id, self.returning = None, None, False
-        self.settled = threading.Event()
-        self.settled.set()
+    def __init__(self, path=None, clock=time):
+        self.path, self.clock, self.saver = os.fspath(path) if path else None, clock, None
+        self.saving_since, self.request_id, self.returning = 0, None, False
         self.state = {"version": 1, "status": "normal", "revision": 0, "restart_pending": False,
                       "blinds_blocked": False,
                       "reason": "", "updated_at": clock()}
         if self.path is None:
             return
+        self.saver = Saver(self.path)
         try:
             with open(self.path, encoding="utf-8") as stream:
                 raw = stream.read(8193)
@@ -40,36 +40,24 @@ class LightingRecovery:
         except FileNotFoundError:
             pass
         except (OSError, ValueError, TypeError, RecursionError, RuntimeError) as error:
-            self.error = str(error) or "Lighting recovery state could not be read"
-            self.state["status"] = "uncertain"
-        if background and self.path and not self.error:
-            self.saves = queue.Queue(maxsize=16)
-            self.save_lock = threading.Lock()
-            self.save_count = 0
-            threading.Thread(target=self._write_saves, name="scr-lighting-recovery", daemon=True).start()
+            self.saver.error = str(error) or "Lighting recovery state could not be read"
+            self.state["status"] = "uncertain"  # Legacy may have had the lights: a check comes first
 
     @property
     def pending(self):
-        return not self.settled.is_set()
+        """A note is on its way to the card."""
+        return bool(self.saver and not self.saver.settled.is_set() and monotonic() - self.saving_since <= SAVE_WITHIN_S)
+
+    @property
+    def error(self):
+        """Why the last note is not on the card, or None."""
+        if not self.saver or self.pending:
+            return None
+        return self.saver.error if self.saver.settled.is_set() else "The memory card did not answer in time"
 
     @property
     def restart_pending(self):
         return self.state["restart_pending"]
-
-    def _write_saves(self):
-        # FIFO: never coalesce away an unresolved-write or ownership checkpoint.
-        while True:
-            value = self.saves.get()
-            try:
-                if not self.error:
-                    self._persist(value)
-            except Exception as error:
-                self.error = str(error) or "Lighting recovery state could not be saved"
-            finally:
-                with self.save_lock:
-                    self.save_count -= 1
-                    if not self.save_count:
-                        self.settled.set()
 
     @classmethod
     def _valid(cls, value):
@@ -86,35 +74,16 @@ class LightingRecovery:
             return False
         return type(value["updated_at"]) in (float, int) and 0 <= value["updated_at"] < 1e15
 
-    def _save(self, persist=True, **changes):
-        if self.error:
-            raise RuntimeError("Lighting recovery storage needs staff attention")
-        value = dict(self.state, **changes)
-        value.update(revision=self.state["revision"] + 1, updated_at=self.clock())
-        if self.path is None or not persist:
-            self.state = value
-            return
-        if self.saves is not None:
-            with self.save_lock:
-                try:
-                    self.saves.put_nowait(value)
-                except queue.Full:
-                    self.error = "Lighting recovery save queue is full"
-                    raise RuntimeError(self.error)
-                self.save_count += 1
-                self.settled.clear()
-            self.state = value
-            return
-        try:
-            self._persist(value)
-            self.state = value
-        except (OSError, ValueError) as error:
-            self.error = str(error) or "Lighting recovery state could not be saved"
-            self.state["status"] = "uncertain"
-            raise RuntimeError("Lighting recovery state could not be saved") from error
+    def _save(self, **changes):
+        self.state = dict(self.state, **changes, revision=self.state["revision"] + 1, updated_at=self.clock())
+        if self.saver:
+            if self.saver.settled.is_set():
+                self.saving_since = monotonic()
+            self.saver.save(self.state)
 
-    def _persist(self, value):
-        write_json(self.path, value, ".lighting-")
+    def need_card(self):
+        if self.error:
+            raise RuntimeError(CARD_TROUBLE)
 
     @staticmethod
     def _text(value, limit, name):
@@ -123,8 +92,8 @@ class LightingRecovery:
         return value
 
     def begin_write(self, request_id, returning=False, blind=False):
-        if self.error:
-            raise RuntimeError("Lighting recovery storage needs staff attention")
+        if blind:
+            self.need_card()
         if (self.state["status"] != "normal" or self.restart_pending) and not returning:
             raise RuntimeError("The lights need a check first. Press Check connection.")
         if self.request_id:
@@ -155,17 +124,18 @@ class LightingRecovery:
         self._save(status="uncertain", reason=self._text(reason, 240, "recovery reason"))
 
     def retry(self):
-        """A person asked to try again after a failed read or save."""
-        self.error = None
-        self.mark_uncertain("The lighting record could not be saved.")
+        """Try the card again."""
+        self._save()
 
     def enter_legacy(self):
         if (self.restart_pending or self.state["status"] not in ("normal", "uncertain")
                 or self.request_id):
             raise RuntimeError("The lights need a check before opening Legacy. Press Check connection.")
+        self.need_card()
         self._save(status="legacy")
 
     def begin_restart(self):
+        self.need_card()
         self._save(restart_pending=True)
 
     def finish_restart_check(self):
@@ -176,23 +146,14 @@ class LightingRecovery:
             raise RuntimeError("A bounded lighting connection check is required")
 
     def public(self):
-        status = "uncertain" if self.error or self.restart_pending else self.state["status"]
-        if self.error:
-            pass
-        elif self.pending:
-            status = "writing"
-        elif self.request_id:
+        status = "uncertain" if self.restart_pending else self.state["status"]
+        if self.request_id:
             status = "returning" if self.returning else "writing"
-        titles = {"normal": "Lighting ready", "writing": "Changing the lights",
-                  "uncertain": "The lights need a check", "returning": "Checking the lights",
-                  "legacy": "Legacy is open"}
-        details = {"normal": "Current lighting is preserved.", "writing": "Waiting for the lights to confirm.",
-                   "uncertain": "Press Check connection to read the lights again. Light levels stay as they are.",
-                   "returning": "Stopping Sun/Circ and checking current settings. Light levels are kept.",
-                   "legacy": "The original room app controls the lights. Return Home to use Beta."}
-        if self.error:
-            details[status] = "The panel could not save its lighting record. Press Check connection to try again."
-        return {"status": status, "title": titles[status], "detail": details[status],
-                "can_check": not self.pending and status in ("normal", "uncertain", "legacy"),
-                "needs_staff": bool(self.error),
-                "write_blocked": bool(self.error) or self.pending or status != "normal"}
+        title, detail = {
+            "normal": ("Lighting ready", "Current lighting is preserved."),
+            "writing": ("Changing the lights", "Waiting for the lights to confirm."),
+            "uncertain": ("The lights need a check", "Press Check connection to read the lights again. Light levels stay as they are."),
+            "returning": ("Checking the lights", "Stopping Sun/Circ and checking current settings. Light levels are kept."),
+            "legacy": ("Legacy is open", "The original room app controls the lights. Return Home to use Beta."),
+        }[status]
+        return {"status": status, "title": title, "detail": detail, "can_check": status in ("normal", "uncertain", "legacy")}

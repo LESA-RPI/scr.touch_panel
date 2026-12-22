@@ -1,11 +1,10 @@
-"""Preference completion includes the filename and the newest queued selection."""
+"""Saved settings, and the one way small files are saved."""
 
 import json
 import threading
 import pytest
 
 import preferences
-from helpers import finish
 
 
 DEFAULTS = {key: item.default for key, item in preferences.SETTINGS.items()}
@@ -38,86 +37,41 @@ def test_every_setting_is_valid_as_shipped_and_shown_where_it_belongs():
     assert "light_at" not in preferences.shown(dict(DEFAULTS, theme="dark"), "screen", True)
 
 
-def test_settled_waits_for_directory_sync_and_newest_pending_snapshot(
-    tmp_path, monkeypatch
-):
-    entered = [threading.Event(), threading.Event()]
-    release = [threading.Event(), threading.Event()]
-    count = []
+def test_the_newest_value_ends_up_on_the_card_and_is_synced_last(tmp_path, monkeypatch):
+    path, order = tmp_path / "appearance.json", []
+    entered, release = threading.Event(), threading.Event()
 
     def sync(directory):
-        index = len(count)
-        count.append(directory)
-        entered[index].set()
-        assert release[index].wait(3)
+        order.append(json.loads(path.read_text())["theme"])  # already renamed into place
+        entered.set()
+        assert release.wait(3)
 
     monkeypatch.setattr(preferences, "sync_directory", sync)
+    writer = preferences.Saver(str(path))
+    writer.save({"theme": "light"})
+    assert entered.wait(3) and not writer.settled.is_set()
+    for theme in ("auto", "dark"):
+        writer.save({"theme": theme})
+    release.set()
+    assert writer.settled.wait(3) and not writer.error
+    assert order == ["light", "dark"]
+
+
+@pytest.mark.parametrize("failing, error", [("os.replace", OSError()), ("sync_directory", OSError("full")), ("json.dump", TypeError("odd"))])
+def test_a_failed_save_stays_visible_until_one_works(tmp_path, monkeypatch, failing, error):
     path = tmp_path / "appearance.json"
-    writer = preferences.Preferences(str(path))
-    try:
-        assert writer.settled.is_set()
-        writer.save({"theme": "light"})
-        assert entered[0].wait(3)
-        assert path.exists() and writer.writing and writer.pending is None
-        assert not writer.settled.is_set()
+    path.write_text('{"theme": "light"}')
+
+    def fail(*arguments, **options):
+        raise error
+
+    writer = preferences.Saver(str(path))
+    with monkeypatch.context() as broken:
+        broken.setattr("preferences." + failing, fail)
         writer.save({"theme": "dark"})
-        assert not writer.settled.is_set()
-        release[0].set()
-        assert entered[1].wait(3)
-        assert writer.writing and not writer.settled.is_set()
-        release[1].set()
-        assert writer.settled.wait(3)
-        assert not writer.writing and writer.pending is None and writer.error is None
-        assert json.loads(path.read_text()) == {"theme": "dark"}
-    finally:
-        for event in release:
-            event.set()
-        finish(writer)
-
-
-def test_atomic_replace_precedes_directory_sync_and_failure_remains_visible(
-    tmp_path, monkeypatch
-):
-    order = []
-    replace = preferences.os.replace
-
-    def renamed(source, target):
-        replace(source, target)
-        order.append("replace")
-
-    def failed_sync(directory):
-        order.append("directory_sync")
-        raise OSError("directory persistence unavailable")
-
-    monkeypatch.setattr(preferences.os, "replace", renamed)
-    monkeypatch.setattr(preferences, "sync_directory", failed_sync)
-    writer = preferences.Preferences(str(tmp_path / "appearance.json"))
-    try:
-        writer.save({"theme": "light"})
-        assert writer.settled.wait(3)
-        assert order == ["replace", "directory_sync"]
-        assert writer.error == "directory persistence unavailable"
-        assert not writer.writing and writer.pending is None
-    finally:
-        finish(writer)
-
-
-def test_later_success_clears_persistence_failure(tmp_path, monkeypatch):
-    attempts = []
-
-    def sync(directory):
-        attempts.append(directory)
-        if len(attempts) == 1:
-            raise OSError("temporary storage error")
-
-    monkeypatch.setattr(preferences, "sync_directory", sync)
-    path = tmp_path / "appearance.json"
-    writer = preferences.Preferences(str(path))
-    try:
-        writer.save({"theme": "light"})
         assert writer.settled.wait(3) and writer.error
-        writer.save({"theme": "dark"})
-        assert writer.settled.wait(3) and writer.error is None
-        assert json.loads(path.read_text()) == {"theme": "dark"}
-    finally:
-        finish(writer)
+    assert json.loads(path.read_text())["theme"] in ("light", "dark")  # the old or the new file, never half of one
+    assert not list(tmp_path.glob(".saving-*"))
+    writer.save({"theme": "auto"})
+    assert writer.settled.wait(3) and writer.error is None
+    assert json.loads(path.read_text()) == {"theme": "auto"}

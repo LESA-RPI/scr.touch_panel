@@ -76,8 +76,10 @@ maintenance commands are outside the gateway vocabulary. Reference commands are 
 
 ### Ownership and recovery
 
-- Persist `normal`, `uncertain` or `legacy` and the `restart_pending` interlock. Handoffs wait
-  for the checkpoint. Ordinary writes stay in memory. Storage errors block control.
+- Persist `normal`, `uncertain` or `legacy` and the `restart_pending` interlock. Legacy,
+  restarts and blind movements wait for the note to be on the card, at most ten seconds; without it they do not
+  start. Ordinary light commands stay in memory and never wait for the card. A record that cannot be read
+  at start counts as `uncertain`: one check comes first.
 - Legacy starts the unchanged app via `app/run_original.py --classic-dir <dir>` in its own
   process group after preserving release and helper exit. Home or Legacy self-exit returns
   control to Beta only after Legacy exits. Home sends TERM, then KILL after up to three seconds.
@@ -111,7 +113,7 @@ filesystem stalls.
 Replies echo `version` and `request_id`. Result fields vary by action and include
 `fixtures`, `baseline` (null for a custom mix), `power`, `scene`, `words` (uniform) and
 `fixture_words` (pairs of `[x,y]` and drive-word arrays). Checks can report `ownership_verified: false`.
-Capability fields are `capabilities`, `programme`, `programme_confirmed`, `blinds_connected`, `manual_blocked`,
+Capability fields are `capabilities`, `programme`, `blinds_connected`, `manual_blocked`,
 `silent`. Failures use `state: "failed"` with `detail` and
 `outcome_unknown`, and may include `stable`, `status_offline` or `fixture`.
 
@@ -145,13 +147,13 @@ if SSH exits or times out without a result (30 s for status, 330 s for the light
 
 The panel persists the restart interlock before SSH dispatch and attempts an automatic
 Check connection after `done`, `partial` or `refused`. Until a check succeeds, a lost or failed
-result blocks lights, blinds, Legacy and automatic restarts; a person may still start another
-restart. `refused` lifts the interlock it set. The last setting is put back only with `power_cycled`. SSH disconnection does not cancel the room action.
+result blocks lights, blinds, Legacy and the weekly restart; a person may still start another
+restart, and after a power cut the panel tries up to three times. `refused` lifts the interlock it set. The last setting is put back only with `power_cycled`. SSH disconnection does not cancel the room action.
 
 ## Panel journal
 
 `--journal` creates a new mode-0600 JSONL file. Every event has `version: 1`, `event`,
-`panel_run_id`, `sequence`, `boot_id` (nullable), `utc`, `elapsed_s`, `page`, `recording: false`.
+`panel_run_id`, `sequence`, `boot_id` (nullable), `utc`, `elapsed_s`, `page`.
 
 - Lifecycle and timing: `panel_opened`, `panel_closed`, `page_opened` (`render_ms`),
   `slow_ui_callback` (`callback`, `duration_ms`, `delay_ms`).
@@ -161,15 +163,14 @@ restart. `refused` lifts the interlock it set. The last setting is put back only
   (`result`), `power_selected`, `power_requested` (both carry `operation`).
 - Diagnostics: `browser_bridge_unavailable`, `lighting_recovery_error`, `ancillary_poll_error`.
 
-The journal uses an ordered, bounded background queue (128). Power requests and final close sync
-to storage. The separate helper receipts use `request`, `result`, `closed`, `restore_failed`
+A thread of its own writes the journal, in order. If it cannot be written, only the journal is lost. The helper receipts use `request`, `result`, `closed`, `restore_failed`
 events with `epoch_s`, `pid` and `baseline` when established.
 
 ## Content export
 
 Run `python app/export_room_content.py browser/room-content.json` after editing shared content.
 It regenerates schema-1 JSON and `browser/tokens.css` from the panel sources. Tests check drift.
-The export includes `version`, `app_version`, `icons`, `network_name` (default), `start` (the tab each page opens at),
+The export includes `version`, `app_version`, `icons`, `start` (the tab each page opens at),
 `pages` (Help, Tour and staff guides, for when no panel answers) and `twin`. Icons are arrays of SVG
 `tag`/`attributes` records. `twin` is the tour's room in metres (x along the room from the whiteboard wall,
 y from the door wall, z up). `scenes` has one list per stop of `[role, points]`, painted in that order;

@@ -1,6 +1,5 @@
 """Connection checks read the room without changing it."""
 
-import builtins
 import json
 import os
 import sys
@@ -107,7 +106,7 @@ def test_check_of_requested_programme_reads_only_identities_and_keeps_stop_usabl
     lights.call = identity_only
     result = lights.check()
     assert result["state"] == "checked" and result["stable"] is False
-    assert result["programme"] == programme and result["programme_confirmed"] is False
+    assert result["programme"] == programme
     assert result["manual_blocked"] and result["ownership_verified"] is False
     assert result["outcome_unknown"] is False and not lights.failed
     assert "Stop for a stable drive check" in result["detail"] and "unverified" in result["detail"]
@@ -518,15 +517,12 @@ def test_check_main_loop_never_dispatches_a_write(
         "http://room.invalid:11311"])
 
     # Keep lock and directory durability operations local and portable to Windows.
-    real_open, real_os_open = builtins.open, os.open
-    directory_file = tmp_path / "directory"
+    real_open, directory_file = os.open, tmp_path / "directory"
     directory_file.write_text("")
-    monkeypatch.setattr(builtins, "open", lambda path, *args, **kwargs: real_open(
-        str(tmp_path / "owner.lock") if path == "/tmp/scr-panel-light-owner.lock" else path,
-        *args, **kwargs))
     monkeypatch.setattr(adapter.os, "O_DIRECTORY", 0, raising=False)
-    monkeypatch.setattr(adapter.os, "open", lambda path, flags, *args: real_os_open(
-        str(directory_file) if os.path.isdir(path) else path, flags, *args))
+    monkeypatch.setattr(adapter.os, "open", lambda path, flags, *args: real_open(
+        str(tmp_path / "owner.lock") if path == "/tmp/scr-panel-light-owner.lock"
+        else str(directory_file) if os.path.isdir(path) else path, flags, *args))
     monkeypatch.setattr(adapter.os, "fsync", lambda descriptor: None)
 
     ready, supplied = [False], [False]

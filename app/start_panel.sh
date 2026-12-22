@@ -15,23 +15,25 @@ app_dir=$(cd "$(dirname "$0")" && pwd -P)
 export DISPLAY=${DISPLAY:-:0}
 export PYTHONDONTWRITEBYTECODE=1
 cache="$HOME/.cache/scr-panel"
-mkdir -p "$cache/ros"
-chmod 700 "$cache" "$cache/ros"
-exec 9>"$cache/launcher.lock"
-flock -n 9 || exit 0
-# Rotate before ROS setup, Legacy or the panel can append to these files.
-"$panel_python" - "$cache" <<'PY'
+memory=${XDG_RUNTIME_DIR:-/tmp}
+# A full or failing card must not keep the panel off, so nothing here depends on writing to it.
+mkdir -p "$cache/ros" && chmod 700 "$cache" "$cache/ros" || echo 'The memory card cannot save.' >&2
+exec 9>"$memory/scr-panel.lock"
+flock -n 9 || { echo 'The panel is already running.' >&2; exit 0; }
+"$panel_python" - "$cache" <<'PY' || echo 'Old logs were not tidied up.' >&2
 from pathlib import Path
+import shutil
 import sys
 
-cache = Path(sys.argv[1])
-for name in ("original.log", "switcher.log", "launcher.log"):
-    path = cache / name
-    if path.is_file() and path.stat().st_size >= 5 * 1024 * 1024:
-        path.replace(cache / (name + ".1"))
+cache = Path(sys.argv[1]).resolve()
+legacy = cache / "original.log"
+if legacy.is_file() and legacy.stat().st_size >= 5 * 1024 * 1024:
+    legacy.replace(cache / "original.log.1")
+runs = sorted((path for path in cache.glob("panel-????????") if path.is_dir() and not path.is_symlink()),
+              key=lambda path: path.stat().st_mtime, reverse=True)
+for path in runs[9:]:
+    shutil.rmtree(path)
 PY
-# Reopen an inherited launcher log after rotation as well.
-exec >>"$cache/launcher.log" 2>&1
 # Validate before sourcing the room environment.
 "$panel_python" -c 'import sys; sys.version_info >= (3, 11) or sys.exit("The touch panel requires Python 3.11 or later"); import tkinter; from PIL import Image' || {
     echo 'The touch panel needs Python 3.11+, Tk and Pillow. Check SCR_PANEL_PYTHON.' >&2
@@ -46,21 +48,7 @@ export SCR_PANEL_MASTER
 export ROS_IP ROS_HOSTNAME
 export ROS_LOG_DIR="$cache/ros"
 sleep "${SCR_START_DELAY:-8}"
-run_dir=$(mktemp -d "$cache/panel-XXXXXXXX")
-"$panel_python" - "$cache" "$run_dir" <<'PY'
-from pathlib import Path
-import shutil
-import sys
-
-cache, current = (Path(value).resolve() for value in sys.argv[1:])
-runs = sorted((path for path in cache.glob("panel-????????")
-               if path.is_dir() and not path.is_symlink() and path != current),
-              key=lambda path: path.stat().st_mtime, reverse=True)
-for path in runs[9:]:
-    if path.resolve().parent != cache:
-        raise ValueError("Run directory outside panel cache")
-    shutil.rmtree(path)
-PY
+run_dir=$(mktemp -d "$cache/panel-XXXXXXXX") || run_dir=$(mktemp -d "$memory/panel-XXXXXXXX")
 set -- --preferences "${SCR_PANEL_PREFERENCES:-$HOME/.config/scr-panel/appearance.json}"
 if test -n "${SCR_WEATHER_LATITUDE:-}" && test -n "${SCR_WEATHER_LONGITUDE:-}"; then
     set -- "$@" --weather-latitude "$SCR_WEATHER_LATITUDE" --weather-longitude "$SCR_WEATHER_LONGITUDE" \
@@ -79,4 +67,4 @@ export SCR_ROOM_NETWORK_NAME SCR_ROOM_NETWORK_PASSWORD SCR_PANEL_POWER_WARNINGS
 exec "$panel_python" -B "$app_dir/scr_touch_panel.py" \
     --live-lights \
     --classic-python "$classic_python" --classic-dir "$SCR_CLASSIC_DIR" \
-    --journal "$run_dir/events.jsonl" "$@" >>"$cache/switcher.log" 2>&1
+    --journal "$run_dir/events.jsonl" "$@"

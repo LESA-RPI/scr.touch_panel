@@ -99,33 +99,13 @@ REFERENCES = {
         ),
     ),
 }
-DOCUMENTATION = {
-    "Power": (
-        "Raspberry Pi power flags",
-        "https://github.com/raspberrypi/documentation/blob/master/documentation/asciidoc/computers/os/graphics-utilities.adoc#get_throttled",
-    ),
-    "Ubuntu checks": (
-        "How the time limit works",
-        "https://www.gnu.org/software/coreutils/manual/html_node/timeout-invocation.html",
-    ),
-    "Start services": (
-        "Room operating guide",
-        "https://github.com/LESA-RPI/scr.touch_panel/blob/experiment/fresh-pi-setup-20261013/WORKFLOWS.md#before-connected-control",
-    ),
-    "Restart computer": (
-        "Room recovery guide",
-        "https://github.com/LESA-RPI/scr.touch_panel/blob/experiment/fresh-pi-setup-20261013/WORKFLOWS.md#switching-and-recovery",
-    ),
-}
 
 
 def reference(title):
     machine, effect, items = REFERENCES.get(title, ("", "", ()))
-    docs = DOCUMENTATION.get(title)
     return {
         "machine": machine,
         "effect": effect,
-        "documentation": {"label": docs[0], "url": docs[1]} if docs else None,
         "steps": [
             {
                 "title": label,

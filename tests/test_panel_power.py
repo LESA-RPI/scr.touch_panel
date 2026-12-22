@@ -192,7 +192,6 @@ def test_power_waits_for_confirmed_release_helper_exit_and_durable_saves(owner):
     assert owner.events[-1][0] == "power_requested" and owner.power.phase == "saving"
     owner.poll_power()
     assert not owner.os_calls
-    owner.power_checkpoint_saved = True
     owner.poll_power()
     assert not owner.os_calls
     owner.preferences.settled.set()
@@ -207,7 +206,6 @@ def test_power_waits_for_recovery_storage_and_cancels_on_its_failure(owner, stor
     owner.request_power("shutdown", confirmed=True)
     owner.power_cleanup_confirmed = True
     owner.power_after_release(0)
-    owner.power_checkpoint_saved = True
     owner.preferences.settled.set()
     owner.recovery = SimpleNamespace(restart_pending=False, pending=True, error=storage_error, state={"status": "normal"})
     owner.poll_power()
@@ -230,14 +228,12 @@ def test_missing_cleanup_confirmation_cancels_power(owner, confirmed, code):
     assert owner.power.phase == "failed" and not owner.os_calls
 
 
-@pytest.mark.parametrize("store", ["journal", "preferences"])
-def test_a_full_card_does_not_stop_a_restart(owner, store):
+def test_a_full_card_does_not_stop_a_restart(owner):
     owner.request_power("shutdown", confirmed=True)
     owner.power_cleanup_confirmed = True
     owner.power_after_release(0)
-    owner.power_checkpoint_saved = store != "journal"  # a log that cannot be written never says so
     owner.preferences.settled.set()
-    getattr(owner, store).error = "disk failure"
+    owner.preferences.error = "disk failure"
     owner.poll_power()
     owner.power.worker.join(2)
     assert owner.os_calls == [["fake-poweroff"]]

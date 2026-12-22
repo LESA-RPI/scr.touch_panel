@@ -134,8 +134,8 @@ class Pictures(Walk):
 
         # The same moment in every picture, so two versions can be compared.
         self.now = lambda: datetime(2026, 9, 30, 10, 30) if name.endswith("longest") else datetime(2026, 6, 1, 10, 30)
-        if self.room_actions.status_observation:
-            self.room_actions.status_observation = time.monotonic(), "now"
+        if self.room_actions.status_seen:
+            self.room_actions.status_seen = time.monotonic()
         self.refresh_page()
         self.root.update_idletasks()
         root = self.root

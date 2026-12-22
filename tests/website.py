@@ -39,7 +39,7 @@ class Room:
             health_cache={"power": "OK", "temperature": 48, "ram_available": 500, "ram_total": 900,
                           "disk_available": 20.0, "uptime": 3.0},
             power_history=PowerHistory(None),
-            room_actions=fake_room_actions(status_observation=(time.monotonic(), "now"), reachable=True, status={
+            room_actions=fake_room_actions(status_seen=time.monotonic(), reachable=True, status={
                 "uptime_days": 12, "climate": {"temperatures_c": [23.6, 24.3, 23.4], "co2_ppm": 620.0}, "power": {"watts": 160, "outlets": {"Lights": True, "TOF sensors": True, "HVAC": False}}},
                                            rows=lambda: [
                 {"name": "Ceiling lights", "state": "listed", "text": "10 of 10 answering"},

@@ -15,7 +15,7 @@ def owner(monkeypatch):
     set_clock(monkeypatch, lambda: 100.0)
     started = []
     owner = bare_panel(started=started, activity=lambda *args: None, emit=lambda *args, **kw: None, room_actions=fake_room_actions(
-        reachable=True, status_observation=(80, "2026-10-30T12:00:00+00:00"),
+        reachable=True, status_seen=80,
         rows=lambda: [{"name": "Ceiling lights", "state": "listed", "text": "10 of 10 answering"}],
         start=lambda verb: started.append(verb) or True))
     owner.request = lambda *args: pytest.fail("Room checks must not dispatch device calls")
@@ -25,7 +25,6 @@ def owner(monkeypatch):
 def test_a_report_shows_its_rows_and_age(owner):
     value = owner.room_diagnostics()
     assert value["state"] == "available" and value["age_s"] == 20
-    assert value["observed_at"] == "2026-10-30T12:00:00+00:00"
     assert value["services"][0]["text"] == "10 of 10 answering"
     assert not value["checking"] and value["can_check"]
 

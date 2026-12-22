@@ -14,6 +14,7 @@ import signal
 import socket
 import sys
 import time
+from preferences import sync_directory
 from time import monotonic as clock
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
@@ -120,14 +121,6 @@ def setter_words(percent):
     return tuple(int((float(v) / 100) * 65535) for v in percent)
 
 
-def sync_directory(path):
-    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
-
-
 class ReceiptJournal:
     """Bound each helper's recovery history to two private files."""
 
@@ -227,7 +220,6 @@ class Lights:
             "capabilities": {"gradient": self.gradient_connected,
                              "programmes": bool(self.programmes)},
             "programme": self.programme,
-            "programme_confirmed": False,
             "blinds_connected": self.blinds_connected and not self.blinds_failed,
             "manual_blocked": (self.failed or self.programme is not None
                                or self.baseline is None),
@@ -620,7 +612,8 @@ def main():
     if not args.receipt or not args.parent_pid:
         parser.error("Connected control requires --receipt and --parent-pid")
     fake = fake_room(args.expected_master)
-    lock = open("/tmp/scr-panel-light-owner%s.lock" % ("-fake" if fake else ""), "a")
+    # Read-only is enough to hold it, and still works when a failing card no longer accepts writing.
+    lock = os.open("/tmp/scr-panel-light-owner%s.lock" % ("-fake" if fake else ""), os.O_RDONLY | os.O_CREAT, 0o600)
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     journal = ReceiptJournal(args.receipt)
     socket.setdefaulttimeout(10)

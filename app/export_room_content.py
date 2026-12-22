@@ -6,7 +6,6 @@ from pathlib import Path
 from panel_pages import START, offline_pages
 from panel_twin import web_twin
 from design_tokens import css
-from room_controls import DEFAULT_ROOM_NETWORK_NAME
 from panel_version import VERSION
 import xml.etree.ElementTree as ET
 
@@ -63,7 +62,6 @@ def content():
         "version": 1,
         "app_version": VERSION,
         "icons": icons,
-        "network_name": DEFAULT_ROOM_NETWORK_NAME,
         "start": START,
         "twin": web_twin(),
         # What can still be read while the panel does not answer; otherwise it sends the page itself.

@@ -2,24 +2,22 @@
 
     python deploy.py HOST              panel and website switch to the committed HEAD
     python deploy.py HOST --now        even if someone touched the panel in the last two minutes
-    python deploy.py HOST --recover    the panel is stuck: replace it without asking it first
+    python deploy.py HOST --recover    the panel is stuck or not running: do not ask it first
 
 HOST is the SSH name of the panel computer. The lights are never changed: the panel is asked to close
 (it releases the lights as they are), the `current` link moves, and the new panel reads the lights again.
 The second half of this file runs on the panel computer, from inside the version being installed.
 """
 import json
-import os
 from pathlib import Path
 import re
 import shutil
-import signal
 import socket
 import subprocess
 import sys
 import time
 
-PANEL, WEBSITE = Path.home() / "scr-panel", "scr-browser-status.service"
+PANEL, SERVICE, WEBSITE = Path.home() / "scr-panel", "scr-panel.service", "scr-browser-status.service"
 CACHE = Path.home() / ".cache/scr-panel"
 KEEP = 5  # older versions stay for a quick way back; Git has the rest
 
@@ -52,15 +50,8 @@ def not_now(state):
     return "" if ready(state) else "The panel is busy or its lights need a check."
 
 
-def running(script):
-    """The process running this script: (pid, its environment), or None."""
-    for entry in Path("/proc").glob("[0-9]*"):
-        try:
-            if any(part.endswith(script) for part in entry.joinpath("cmdline").read_text().split("\0")[:4]):
-                pairs = entry.joinpath("environ").read_text().split("\0")
-                return int(entry.name), dict(pair.split("=", 1) for pair in pairs if "=" in pair)
-        except OSError:
-            pass  # it ended while we looked
+def systemctl(*arguments):
+    return subprocess.run(("systemctl", "--user") + arguments, timeout=120).returncode == 0
 
 
 def wait(seconds, done):
@@ -72,47 +63,37 @@ def wait(seconds, done):
     return False
 
 
-def switch(release, environment, stuck=False):
+def switch(release):
     """Close the panel, point `current` at this version and start it. True once its lights are confirmed.
-    A `stuck` panel that does not close is ended; its light helper then ends by itself and leaves the lights alone."""
-    panel = running("/scr_touch_panel.py")
-    subprocess.run(["systemctl", "--user", "stop", WEBSITE], timeout=20)
-    if panel:
-        os.kill(panel[0], signal.SIGTERM)
-    def closed():
-        return not running("/scr_touch_panel.py") and not running("/scr_touch_panel_lights.py")
-
-    if not wait(45, closed):
-        panel = stuck and running("/scr_touch_panel.py")
-        if panel:
-            os.kill(panel[0], signal.SIGKILL)
-        if not (panel and wait(45, closed)):
-            subprocess.run(["systemctl", "--user", "start", WEBSITE], timeout=20)
-            sys.exit("The panel did not close. Nothing was switched.")
+    systemd ends a panel that does not close; its light helper then lets go by itself and leaves the lights alone."""
+    systemctl("stop", WEBSITE, SERVICE)
+    if not wait(45, lambda: subprocess.run(["pgrep", "-f", "/scr_touch_panel_lights.py"], capture_output=True).returncode):
+        systemctl("start", SERVICE, WEBSITE)
+        sys.exit("The light controls did not close. Nothing was switched.")
     link = PANEL / ".next"
     link.unlink(missing_ok=True)
     link.symlink_to(release.relative_to(PANEL))
     link.replace(PANEL / "current")
-    with open(CACHE / "launcher.log", "ab") as log:
-        subprocess.Popen(["/bin/bash", str(PANEL / "current/app/start_panel.sh")], env=environment, stdin=subprocess.DEVNULL,
-                         stdout=log, stderr=log, start_new_session=True)
-    subprocess.run(["systemctl", "--user", "start", WEBSITE], timeout=20)
+    unit = release / "app" / SERVICE
+    if unit.exists():  # versions from before this file run under the one already installed
+        shutil.copy(unit, Path.home() / ".config/systemd/user" / SERVICE)
+        systemctl("daemon-reload")
+    systemctl("start", SERVICE, WEBSITE)
     return wait(90, lambda: ready(read_panel()) and read_panel().get("build_commit") == release.name[-7:])
 
 
 def install(release, now, recover):
-    before, panel = read_panel(), running("/scr_touch_panel.py")
+    before = read_panel()
     if not recover:
         log = max(CACHE.glob("panel-*/events.jsonl"), key=lambda path: path.stat().st_mtime)
         why = not_now(before) or ("" if now or time.time() - log.stat().st_mtime > 120 else
                                   "Someone used the panel in the last two minutes (--now skips this).")
         if why:
             sys.exit("Not now: " + why)
-    environment = panel[1] if panel else dict(os.environ, DISPLAY=":0")
     old = (PANEL / "current").resolve()
     print("Replacing", old.name, flush=True)
-    if not switch(release, environment, stuck=recover):
-        back = switch(old, environment)  # before any word about it: the connection may be gone, and print would fail
+    if not switch(release):
+        back = switch(old)  # before any word about it: the connection may be gone, and print would fail
         sys.exit("The new version was not ready within 90 s. Went back; the old version is " + ("ready." if back else "NOT READY."))
     after = read_panel()
     same = before.get("lights", {}).get("fixture_words") == after["lights"].get("fixture_words")

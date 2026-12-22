@@ -8,7 +8,7 @@ import subprocess
 import time
 from time import localtime, monotonic
 
-from lighting_recovery import LightingRecovery
+from lighting_recovery import CARD_TROUBLE, LightingRecovery
 from panel_guides import LIGHTS_HELP
 from preferences import sync_directory
 from room_actions import COMPUTER_BACK_S, COMPUTER_LOOK_S, RESTARTS, STATUS_EVERY_S
@@ -19,7 +19,7 @@ from scr_touch_panel_lights import PRESETS
 BLINDS_UNCONFIRMED = "Blinds may not have finished moving. Check them, then press Check connection."
 # Room services leak memory; restart them weekly in the quiet hour when nobody is using the panel.
 RESTART_HINT = " If that does not help, press Restart lights."
-SERVICES_RETRY_S = 1800  # after a power cut the room software is started again at most this often
+SERVICES_RETRY_S, SERVICES_TRIES = 1800, 3  # after a power cut: how often, and then a person has to look
 AUTO_RESTART_DAYS, AUTO_RESTART_HOUR, AUTO_RESTART_IDLE_S = 7, 4, 2 * 3600
 # How the room is, in a word: (label, icon, tone). The panel's badge and the website's chip show this.
 CHECKING, CHECK_NEEDED = ("Checking", "clock", "busy"), ("Check needed", "link-off", "warning")
@@ -41,7 +41,7 @@ class Restart:
     """The one room restart under way, from the button until the lights were read again."""
     verb: str
     phase: str           # saving, running, away (the room computer reboots), checking
-    until: float         # saving, away and checking end here at the latest
+    until: float         # away and checking end here at the latest
     restore: tuple       # the light to put back if its power was cut, ...
     revision: int        # ... unless a newer one was chosen
     earlier: bool        # an earlier restart still needed a good check
@@ -49,14 +49,14 @@ class Restart:
 
 class PanelRecovery:
     restart = None
-    services_retry_at = 0
+    services_retry_at = services_tries = 0
 
     def init_recovery(self):
         path = self.args.lighting_state
         if self.args.live_lights and not path:  # any connected launch: uncertainty must survive a restart
             socket = self.args.control_socket
             path = (socket + ".lighting.json") if socket else str(Path.home() / ".cache/scr-panel/lighting-ownership.json")
-        self.recovery = LightingRecovery(path, background=True)
+        self.recovery = LightingRecovery(path)
 
     def startup_lighting(self):
         if not self.args.live_lights:
@@ -70,8 +70,6 @@ class PanelRecovery:
     def command_lost(self, reason):
         recovery = self.recovery
         returning, self.legacy_returning = self.legacy_returning, False
-        if recovery.error:
-            return
         if returning:
             recovery.mark_uncertain(reason)
         elif recovery.request_id:
@@ -81,7 +79,7 @@ class PanelRecovery:
     def reconnect_when_due(self):
         """After an outage the lights come back by themselves: read them again after 1, 2, 4… 10 minutes.
         It only reads. An uncertain change or an open Legacy still waits for a person."""
-        if self.light_state not in ("failed", "disconnected") or self.recovery.state["status"] != "normal" or self.recovery.error:
+        if self.light_state not in ("failed", "disconnected") or self.recovery.state["status"] != "normal":
             self.reconnect_at = None
             if self.light_state == "ready":
                 self.reconnect_wait = 60
@@ -92,10 +90,7 @@ class PanelRecovery:
             self.check_connection(acknowledge_blinds=False)
 
     def ownership_blocked(self):
-        recovery = self.recovery
-        # The current write may finish, but no new actuator may start while it is pending.
-        return bool(self.restart_interlock() or recovery.error or recovery.pending
-                    or recovery.state["status"] != "normal")
+        return bool(self.restart_interlock() or self.recovery.state["status"] != "normal")
 
     def legacy_active(self):
         """Legacy is running or still being closed: Beta must not touch the lights."""
@@ -113,6 +108,11 @@ class PanelRecovery:
     def dialog_open(self):
         """A question or a list waits for a touch: redrawing the page now would close it."""
         return self.root is not None and bool(self.root.tk.call("grab", "current"))
+
+    def card_trouble(self):
+        """Something could not be written to the memory card: the lighting record, a setting or the log. Or ""."""
+        writers = self.recovery, self.preferences, self.journal
+        return CARD_TROUBLE if any(writer and writer.error for writer in writers) else ""
 
     def restarting(self):
         """Which room restart is under way, or None. "Running" is only believed from the connection itself:
@@ -136,7 +136,7 @@ class PanelRecovery:
             return restart
         recovery = self.recovery
         if recovery.error or recovery.pending:
-            return self.recovery_snapshot()["detail"]
+            return CARD_TROUBLE if recovery.error else "The panel is getting ready. Try again in a moment."
         if (self.light_state == "failed" and self.light_changes_requested
                 and recovery.state["status"] == "normal"):
             return "The lights did not confirm the last change. Press Check connection first."
@@ -146,11 +146,9 @@ class PanelRecovery:
         recovery = self.recovery
         result = recovery.public()
         if self.page == "legacy":
-            result.update(status="legacy", title="Legacy is open", detail="The original room app controls the lights. Return Home to use Beta.", can_check=False, write_blocked=True)
-        elif self.recovery.pending and not self.recovery.error:
-            result.update(status="writing", title="Getting ready", detail="The buttons come back in a moment.", can_check=False, write_blocked=True)
+            result.update(status="legacy", title="Legacy is open", detail="The original room app controls the lights. Return Home to use Beta.", can_check=False)
         elif self.legacy_returning:
-            result.update(status="returning", title="Coming back from Legacy", detail="Stopping Sun/Circ and checking current settings. Light levels are kept.", can_check=False, write_blocked=True)
+            result.update(status="returning", title="Coming back from Legacy", detail="Stopping Sun/Circ and checking current settings. Light levels are kept.", can_check=False)
         elif self.light_state == "connecting" and not self.ownership_blocked():
             result.update(status="checking", title="Checking the lights", detail="Reading the lights. Light levels stay as they are.", can_check=False)
         elif result["status"] == "normal" and self.light_state not in ("ready", "applying"):
@@ -166,7 +164,7 @@ class PanelRecovery:
                           detail=(actions.progress if actions.running in RESTARTS else
                                   "Waiting for the room computer to come back." if self.restart and self.restart.phase == "away" else
                                   "Getting ready.") or "Working on the room computer.",
-                          can_check=False, write_blocked=True)
+                          can_check=False)
         problem = self.light_problem
         if problem and result["status"] in ("uncertain", "offline"):
             result["title"] = problem  # which light it is says more than that something is wrong
@@ -184,7 +182,7 @@ class PanelRecovery:
         """One answer to "how is the room?" for both front ends."""
         recovery = self.recovery_snapshot(ignore_touch=True)
         key = recovery["status"] if recovery["status"] in STATUS else self.light_state
-        fault = self.fault_text() if key == "ready" else ""
+        fault = (self.card_trouble() or self.fault_text()) if key == "ready" else ""
         if not self.args.live_lights:
             key = "preview"
         label, icon, tone = CHECK_NEEDED if fault or key == "ready" and self.light_problem else STATUS[key]
@@ -223,7 +221,7 @@ class PanelRecovery:
         if actions.running:
             return "The room computer is busy. Try again in a moment."
         if self.recovery.error or self.recovery.pending:
-            return "Wait for lighting recovery to finish saving or ask at the CSCMS Suite (CII 7015)."
+            return CARD_TROUBLE if self.recovery.error else "The panel is getting ready. Try again in a moment."
         if self.page == "legacy" or self.legacy_active():
             return "Close Legacy first."
         if self.worker and self.programme in ("Sun", "Circ"):  # without contact, the room computer decides
@@ -243,15 +241,16 @@ class PanelRecovery:
         restore = None  # what the room showed, to put back if its power is cut
         if self.confirmed_power != "off" and self.confirmed_scene != "Off":
             restore = ("preset", self.confirmed_scene) if self.confirmed_scene else ("apply", self.room_intent)
+        self.services_retry_at = monotonic() + SERVICES_RETRY_S
         earlier = self.recovery.restart_pending
         self.cancel_intent()
         try:
             self.recovery.begin_restart()
-        except RuntimeError:
-            self.lighting_feedback("The panel could not prepare the restart. Ask at the CSCMS Suite (CII 7015).")
+        except RuntimeError as error:
+            self.lighting_feedback(str(error))
             self.refresh_page()
             return
-        self.restart = Restart(verb, "saving", monotonic() + 10, restore, self.light_command_revision, earlier)
+        self.restart = Restart(verb, "saving", 0, restore, self.light_command_revision, earlier)
         self.light_state = "failed"
         self.step_restart()
         self.refresh_page()
@@ -261,15 +260,18 @@ class PanelRecovery:
         restart, recovery, actions = self.restart, self.recovery, self.room_actions
         if not restart:
             return
-        late, problem = monotonic() > restart.until, None
-        if restart.phase == "saving" and (late or not recovery.pending):
-            if recovery.error or recovery.pending or self.closing:
-                problem = "The panel could not prepare the restart in time. Press Check connection or ask at the CSCMS Suite (CII 7015)."
+        late, problem = monotonic() > restart.until, ""
+        if restart.phase == "saving" and not recovery.pending:
+            if recovery.error or self.closing:
+                problem = "Nothing was restarted. " + CARD_TROUBLE
             elif actions.start(restart.verb):
                 restart.phase = "running"
                 self.emit("room_action", verb=restart.verb)
             else:
-                problem = "The room computer could not be reached. Press Check connection."
+                problem = "The room computer could not be reached. Nothing was restarted."
+            if problem and not restart.earlier:
+                recovery.finish_restart_check()  # so nothing needs to be proven, only read again
+                self.reconnect_at = monotonic()
         elif restart.phase == "running" and not actions.running:
             self.restart = None  # its answer was lost to an error; the lights still need a check
         elif restart.phase == "away" and late:
@@ -298,7 +300,7 @@ class PanelRecovery:
                 self.check_connection(ignore_touch=True, acknowledge_blinds=False)
             except RuntimeError:
                 self.restart = None
-            if outcome == "refused" and not restart.earlier and not self.recovery.error:
+            if outcome == "refused" and not restart.earlier:
                 self.recovery.finish_restart_check()  # nothing was stopped, so nothing needs to be proven
         else:
             self.restart = None
@@ -314,6 +316,8 @@ class PanelRecovery:
         result = actions.poll()
         if result and result["verb"] == "status":
             self.power_reading(result)
+            if result.get("ros_master"):
+                self.services_tries = 0
             self.note_faults()
             # "Ready" is only as old as the last look: read the lights again when their software is not there.
             if (not actions.reachable or result.get("light_service") is False or result.get("ros_master") is False) and (
@@ -330,12 +334,13 @@ class PanelRecovery:
 
     def restart_by_itself(self):
         """The two restarts nobody asks for: after a power cut, and weekly at night."""
-        after_power_cut = self.room_software_missing() and not self.restart and monotonic() >= self.services_retry_at
+        after_power_cut = (self.room_software_missing() and not self.restart
+                           and self.services_tries < SERVICES_TRIES and monotonic() >= self.services_retry_at)
         if after_power_cut:
             self.programme = None  # whatever ran before stopped with the computer
-            if self.restart_lights_blocker() or self.recovery.restart_pending:
+            if self.restart_lights_blocker():
                 return
-            self.services_retry_at = monotonic() + SERVICES_RETRY_S
+            self.services_tries += 1
         elif self.auto_restart_due():
             self.auto_restart_day = localtime().tm_yday  # one try a night, whatever the outcome
         else:

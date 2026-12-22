@@ -34,7 +34,7 @@
 1. Check **Settings → About** for the running version, and that nobody is using the room.
 2. Run `python deploy.py HOST`, where HOST is the SSH name of the panel computer. It installs the committed
    version for the panel and the website together, never changes the lights, and goes back by itself if the new
-   panel is not ready within 90 seconds. `--now` skips the two-minute quiet check; `--recover` replaces a stuck panel.
+   panel is not ready within 90 seconds. `--now` skips the two-minute quiet check; `--recover` does not ask the panel first: for one that is stuck.
 3. Versions live in `~/scr-panel/releases`, the running one is `~/scr-panel/current`, and the last five are kept.
    The website runs from the same place: `~/scr-browser-status/current` is a link to `~/scr-panel/current`.
    To go back to an older version, check it out and deploy it again.
@@ -44,19 +44,24 @@
 5. If `room/room_action.py` changed, copy it to the room computer too (see Room actions), keeping the old file.
 6. Look at the website once, and update the private `.local/README.md`.
 
-Use an owned XDG entry for desktop login. The launcher rejects duplicates.
+The panel runs as the user service `scr-panel.service` (`app/scr-panel.service`; `deploy.py` installs it). systemd
+starts it again 15 seconds after a crash, or when it has not reported for a minute. The new panel reads the lights
+and never repeats a command. The desktop starts the service at login with one entry in `~/.config/autostart`:
 
 ```ini
 [Desktop Entry]
 Type=Application
 Name=LESA room panel
-Exec=/bin/bash /absolute/path/to/current/app/start_panel.sh
+Exec=/usr/bin/systemctl --user start scr-panel.service
 Terminal=false
 ```
 
+`systemctl --user status scr-panel` shows how it is, `journalctl --user -u scr-panel` what it said and when it was
+started again, and `systemctl --user stop scr-panel` closes it until the next login or deploy.
+
 Autologin grants local desktop access. Verify the display manager, user and session. Back up the LightDM
 seat drop-in before adding `autologin-user` and `autologin-user-timeout=0`. To undo, restore the prior file
-or remove only the added one. Use an authorized reboot test. Autostart does not recover a crash.
+or remove only the added one. Use an authorized reboot test.
 
 <a id="switching-and-recovery"></a>
 
@@ -64,11 +69,13 @@ or remove only the added one. Use an authorized reboot test. Autostart does not 
 
 - Use **Refresh** in Settings → System for read-only Room health and **Check connection** for current lighting. Wait for
   confirmation. If uncertain, block changes and retries until checked. A replacement helper reads first
-  and never replays. Verify the owner and last private receipt before relaunching a crashed panel.
+  and never replays. A panel that crashed comes back by itself; what was uncertain before stays blocked until checked.
+- "This panel's memory card cannot save": the lights still work, but restarts, Legacy and the blinds wait, because
+  they need a note that survives a power cut. **Check connection** tries the card again. Replace the card if it stays.
 - Use **Restart lights** on the panel only after checking state and coordinating the potential blackout.
   Wait for the automatic check after `done` or `partial`. After failure, timeout or reboot, run
   **Check connection**. The durable interlock blocks lighting, blinds and Legacy until the check succeeds.
-  If it does not, a person may use the next, stronger restart; automatic restarts wait. A `refused` restart
+  If it does not, a person may use the next, stronger restart; the weekly restart waits. A `refused` restart
   changed nothing, so it blocks nothing. Only when the lights' power was switched does the panel put the
   last confirmed setting back, within two minutes and if no newer command was accepted. Check the fixture's power and network cable if it still fails.
 - Use **Legacy** only after safe release. **Home** waits for Legacy to exit and checks current settings
@@ -90,17 +97,16 @@ or remove only the added one. Use an authorized reboot test. Autostart does not 
   leaves tmux memory allocated. Use `tmux kill-server` only with approval for every affected session.
   Verify one process per server, Status on port 5000, TV and feeds. Qualify live controls with room approval.
 - For Pi restart or shutdown, coordinate with room users and explicitly confirm. Website power permits
-  reboot only. Wait for confirmed ownership release, helper exit, saved preferences and a durable power
-  record. Uncertainty or storage errors block execution. Use existing noninteractive permissions or the
+  reboot only. Wait for confirmed ownership release, helper exit and saved preferences.
+  Uncertainty or a lighting record that cannot be saved blocks execution. Use existing noninteractive permissions or the
   operator's normal desktop/admin workflow. Respect OS inhibitors and avoid forced shutdown or power cuts.
   Verify desktop autostart, one owner, website and build. After an outage preserve receipts and read a fresh
   baseline before operating. Test power-cycle recovery with an operator in a maintenance window.
 - Keep journals, screenshots and host configuration private. Export needed receipts before retention
-  cleanup. The launcher keeps ten run directories and rotates `original.log`, `switcher.log` and
-  `launcher.log` at 5 MiB with one old copy. Helper `.lights-*.jsonl` receipts rotate at the same size.
-  Keep logs and services during investigation. Blank screen leaves the backlight on.
-- If the panel ever hangs half-drawn after a restart (no rail, no lights helper), it did not finish
-  closing: stop that PID with SIGKILL, relaunch `start_panel.sh` with its own environment, then deploy. Use qualified display-power control for complete darkness.
+  cleanup. The launcher keeps ten run directories and rotates `original.log`
+  at 5 MiB with one old copy. Helper `.lights-*.jsonl` receipts rotate at the same size.
+  Keep logs and services during investigation. Blank screen leaves the backlight on;
+  use qualified display-power control for complete darkness.
 
 ## Room actions
 
@@ -122,7 +128,7 @@ exec so tmux never inherits it), refuse overlap and active Sun/Circ, and keep a 
 always cycles it; `restart-services` restarts the room PC's light, blinds, sensor and Status software.
 The panel runs `restart-services` itself once a week at 04:00 after two idle hours, once a night at most,
 unless Weekly restart is Paused in Settings → Power. It also runs it when the room PC came up the same day with
-no room software (a power cut), at most every 30 minutes. The TV display and Sun/Circ need someone signed in there.
+no room software (a power cut): up to three times, 30 minutes apart, then a person has to look. The TV display and Sun/Circ need someone signed in there.
 `restart-computer` stays off until an administrator of the room PC sets up both: a sudoers entry allowing
 only `/sbin/reboot` without a password, and automatic desktop sign-in (Sun/Circ and the TV display draw there).
 Power readings are kept for a week in `power-history.json` beside the panel's saved settings.

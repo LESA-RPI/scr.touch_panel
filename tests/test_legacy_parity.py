@@ -79,7 +79,7 @@ def test_programme_uses_existing_owner_and_survives_interface_release(name):
     lights.acquire()
     result = lights.run_programme(name)
     assert programmes.requests == ["stop both", name]
-    assert result["programme"] == name and result["programme_confirmed"] is False
+    assert result["programme"] == name
     assert result["manual_blocked"] and "asked to start" in result["detail"]
     assert room.actions == room.writes == []
     lights.release()
@@ -91,7 +91,7 @@ def test_stop_is_available_without_baseline_and_qualifies_static_controls():
     lights = owner(room, programmes=programmes)
     result = lights.run_programme("Stop")
     assert result["programme"] is None and not result["manual_blocked"]
-    assert not result["programme_confirmed"] and lights.baseline == room.state
+    assert lights.baseline == room.state
     lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})
     assert programmes.requests == ["stop both"]  # already stopped: no second round trip
     assert len(room.writes) == 1

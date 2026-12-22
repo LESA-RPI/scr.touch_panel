@@ -161,8 +161,7 @@ class PanelPower:
             self.return_from_idle()
         self.power.prepare(operation)
         self.power_deadline = monotonic() + 45
-        self.power_cleanup_confirmed = self.power_checkpoint_saved = False
-        self.power_sequence = None
+        self.power_cleanup_confirmed = False
         self.release_target = "power"
         self.emit("power_selected", operation=operation)
         if not self.request("release"):
@@ -187,10 +186,8 @@ class PanelPower:
             recovery = self.recovery
             if recovery.error:
                 power.fail("The panel could not save what the lights are doing, so it stays on.")
-            # A log or a setting that cannot be saved is no reason to stay on: a restart may be the cure.
-            elif (self.power_checkpoint_saved or self.journal.error) and not recovery.pending and (
-                preferences is None or preferences.settled.is_set()
-            ):
+            # A setting that cannot be saved is no reason to stay on: a restart may be the cure.
+            elif not recovery.pending and (preferences is None or preferences.settled.is_set()):
                 power.execute()
         state = self.power_snapshot()
         if power.busy or power.phase == "failed":
@@ -209,9 +206,4 @@ class PanelPower:
         self.power.message = "Saving local state before " + (
             "restart…" if self.power.operation == "reboot" else "shutdown…"
         )
-        try:
-            self.power_sequence = self.emit(
-                "power_requested", operation=self.power.operation
-            )
-        except (IOError, OSError):
-            pass  # the log cannot be written; poll_power goes on without it
+        self.emit("power_requested", operation=self.power.operation)

@@ -18,11 +18,11 @@ def sync_directory(directory):
         os.close(descriptor)
 
 
-def write_json(path, value, prefix):
+def write_json(path, value):
     """Replace path with value; a power cut leaves either the old or the new file."""
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, mode=0o700, exist_ok=True)
-    descriptor, temporary = tempfile.mkstemp(prefix=prefix, dir=directory)
+    descriptor, temporary = tempfile.mkstemp(prefix=".saving-", dir=directory)
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             json.dump(value, stream, sort_keys=True)
@@ -99,64 +99,32 @@ def load(path):
         return settings, str(error)
 
 
-class Preferences(object):
-    """One worker, one pending snapshot; keep only the latest selection."""
+class Saver:
+    """Keeps one small file up to date without making the screen wait. Only the newest value is written;
+    `error` says why the last one is not on the card and clears once saving works again."""
 
     def __init__(self, path):
-        self.path = path
-        self.condition = threading.Condition()
-        self.pending = None
-        self.writing = False
-        self.error = None
-        self.closing = False
-        self.done = threading.Event()
-        self.settled = threading.Event()
+        self.path, self.value, self.error = path, None, None
+        self.changed, self.settled = threading.Condition(), threading.Event()
         self.settled.set()
-        self.thread = threading.Thread(target=self._run, name="scr-panel-preferences")
-        self.thread.daemon = True
-        self.thread.start()
+        threading.Thread(target=self._run, name="scr-panel-saver", daemon=True).start()
 
     def save(self, value):
-        value = dict(value)
-        with self.condition:
-            if self.closing:
-                return
-            if self.done.is_set():
-                self.error = self.error or "Appearance settings writer stopped"
-                return
-            self.pending = value
+        with self.changed:
+            self.value = dict(value)
             self.settled.clear()
-            self.condition.notify()
-
-    def close(self):
-        with self.condition:
-            self.closing = True
-            self.condition.notify()
+            self.changed.notify()
 
     def _run(self):
-        finished = False
-        try:
-            while True:
-                with self.condition:
-                    while self.pending is None and not self.closing:
-                        self.condition.wait()
-                    if self.pending is None:
-                        finished = True
-                        return
-                    value, self.pending = self.pending, None
-                    self.writing = True
-                try:
-                    write_json(self.path, value, ".appearance-")
-                    self.error = None
-                except (OSError, ValueError) as error:
-                    self.error = str(error) or "Appearance settings write failed"
-                finally:
-                    with self.condition:
-                        self.writing = False
-                        if self.pending is None:
-                            self.settled.set()
-        finally:
-            if not finished and not self.error:
-                self.error = "Appearance settings writer stopped before shutdown"
-            self.settled.set()
-            self.done.set()
+        while True:
+            with self.changed:
+                self.changed.wait_for(lambda: self.value is not None)
+                value, self.value = self.value, None
+            try:
+                write_json(self.path, value)
+                self.error = None
+            except Exception as error:
+                self.error = str(error) or "Saving failed"
+            with self.changed:
+                if self.value is None:
+                    self.settled.set()

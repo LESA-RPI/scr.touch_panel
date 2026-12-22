@@ -362,6 +362,8 @@ def system(page, topic="", step=""):
         weak = health.get("power_warning")
         rows.append(("This panel", "Low power supply" if weak else "%d MB memory free, %.0f °C" % (
             health["ram_available"], health["temperature"]), "warning" if weak else "muted"))
+    if panel.card_trouble():
+        rows.append(("Memory card", "Cannot save", "warning"))
     blinds = panel.blind_state()
     rows.append(("Blinds", blinds["detail"] if blinds["available"] else blinds["reason"],
                  "warning" if blinds["blocked"] else "muted"))

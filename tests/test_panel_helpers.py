@@ -1,12 +1,7 @@
 """Optional status failures must not interrupt the shared UI polling loop."""
 
-from io import StringIO
-import sys
-from types import SimpleNamespace
-
 import pytest
 
-from test_scr_touch_panel import journal_panel
 from helpers import bare_panel
 from panel_common import Job
 
@@ -34,47 +29,6 @@ def test_no_page_opens_while_the_panel_is_being_handed_over(field):
     setattr(state, field, (lambda: True) if field == "power_busy" else True)
     state.go("settings/system")
     assert state.page == "home" and state.parts == {}
-
-
-def test_power_checkpoint_cannot_claim_acceptance_after_journal_failure():
-    def failed(*args, **kwargs):
-        raise OSError("Journal is unavailable")
-
-    state = journal_panel(SimpleNamespace(append=failed), "unused")
-    with pytest.raises(OSError, match="unavailable"):
-        state.emit("power_requested", operation="reboot")
-    # Ordinary UI events can report the fault without crashing navigation.
-    state.emit("page_opened")
-    assert "unavailable" in state.status_text.value
-
-
-@pytest.mark.parametrize("diagnostic", ["closed", "missing", "failed"])
-def test_broken_diagnostics_cannot_interrupt_completed_shutdown(monkeypatch, diagnostic):
-    class FailedOutput:
-        def write(self, text):
-            raise OSError("Diagnostic output failed")
-
-    output = StringIO()
-    output.close()
-    monkeypatch.setattr(sys, "stderr", {
-        "closed": output, "missing": None, "failed": FailedOutput(),
-    }[diagnostic])
-    state = bare_panel()
-    state.closed, state.worker = False, None
-    state.preferences = SimpleNamespace(
-        close=lambda: None, done=SimpleNamespace(is_set=lambda: True),
-        error="Settings write failed",
-    )
-    state.journal = SimpleNamespace(
-        closing=True, done=SimpleNamespace(is_set=lambda: True),
-        error="Journal write failed",
-    )
-    destroyed = []
-    state.root = SimpleNamespace(
-        destroy=lambda: destroyed.append(True), tk=SimpleNamespace(call=lambda *args: ()))
-    state.poll_journal = lambda: None
-    state.finish_close()
-    assert state.closed and destroyed == [True]
 
 
 @pytest.mark.parametrize("reason", ["escape", "window_close"])

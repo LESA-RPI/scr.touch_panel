@@ -37,13 +37,12 @@ class PanelGuidance:
         """Room health as both front ends show it: the room computer's own report."""
         actions = self.room_actions
         checking = actions.running == "status"
-        observed, observed_at = actions.status_observation or (None, None)
+        observed = actions.status_seen
         state = ("unconfigured" if not actions.configured
                  else "available" if actions.reachable is not False else "unavailable")
         return {
             "state": state,
             "services": actions.rows(),
-            "observed_at": observed_at,
             "age_s": None if observed is None else max(0, monotonic() - observed),
             "checking": checking,
             "can_check": bool(actions.configured and actions.running is None

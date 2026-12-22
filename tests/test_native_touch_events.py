@@ -63,7 +63,7 @@ def test_delayed_connection_check_stays_visible_and_navigation_responds(view, ou
     assert position == (button.winfo_rootx(), button.winfo_rooty(), button.winfo_height())
     assert any(text.startswith("Reading") for text in words(view))
     assert view.connection_badge.cget("text").strip() == "Checking"
-    touch(view, view.home_button)
+    touch(view, view.rail_buttons[0])
     assert view.page == "home" and view.body.winfo_ismapped()
     if outcome == "failed":
         view.fail_worker("The helper disconnected during the read")
@@ -72,7 +72,7 @@ def test_delayed_connection_check_stays_visible_and_navigation_responds(view, ou
         view.lighting_feedback("Current light settings checked. No lighting command was sent.")
         view.refresh_page()
     view.root.update()
-    touch(view, view.guide_button)
+    touch(view, view.rail_buttons[2])
     assert view.page in ("help", "tour") and requests == ["check"]
     view.worker = None
 
@@ -98,8 +98,8 @@ def test_real_check_then_sun_request_keeps_navigation_responsive(view):
     touch(view, button(view, "Sun"))
     assert requests == [("check", None), ("programme", {"name": "Sun"})]
     assert view.pending["action"] == "programme"
-    touch(view, view.home_button)
-    touch(view, view.guide_button)
+    touch(view, view.rail_buttons[0])
+    touch(view, view.rail_buttons[2])
     assert view.page in ("help", "tour") and len(requests) == 2
     view.worker = None
 
@@ -127,7 +127,6 @@ def test_pending_check_clears_uncertain_handoff_only_after_bounded_success(view)
     view.start_worker = start
     touch(view, find_button(view, "Check connection"))
     assert view.recovery_snapshot()["status"] == "returning"
-    assert view.recovery_snapshot()["write_blocked"]
     assert view.recovery.state["status"] == "uncertain" and view.ownership_blocked()
     view.pending = None
     view.recovery_result({"action": "return_legacy", "request_id": "test-check"},
@@ -155,7 +154,7 @@ def test_real_check_reports_helper_start_failure_without_sticking_checking(view,
     assert view.worker is None and view.light_state == "failed"
     assert "cannot be controlled" in view.light_message.lower()
     assert find_button(view, "Check connection").winfo_ismapped()
-    touch(view, view.home_button)
+    touch(view, view.rail_buttons[0])
     assert view.page == "home" and view.body.winfo_ismapped()
 
 
@@ -177,7 +176,7 @@ def test_real_check_shows_checking_during_slow_helper_startup(view):
     assert button.cget("text") == "Checking…"
     assert any(text.startswith("Reading") for text in words(view))
     assert view.connection_badge.cget("text").strip() == "Checking"
-    touch(view, view.home_button)
+    touch(view, view.rail_buttons[0])
     assert view.page == "home" and view.body.winfo_ismapped()
     assert not worker.stdin.getvalue()
     view.worker = None

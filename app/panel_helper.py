@@ -7,6 +7,7 @@ import subprocess
 import sys
 import uuid
 from io import FileIO
+from lighting_recovery import CARD_TROUBLE
 from panel_common import HELPER_ACTIONS, LIGHT_WRITES, WRITES, light_problem, light_selection
 from panel_recovery import BLINDS_UNCONFIRMED
 from scr_touch_panel_lights import PRESETS
@@ -78,7 +79,6 @@ class PanelHelper:
         recovery = self.recovery
         if (
             self.pending
-            or recovery.error
             or not self.worker
             or self.worker.poll() is not None
             or not self.worker_ready
@@ -109,9 +109,8 @@ class PanelHelper:
         elif action == "release":
             self.release_confirmed = False
         self.pending = item
-        if recovery.pending:
+        if action == "blind":  # goes out once the card has the note: flush_unsent_request()
             self.unsent_request = item
-            self.unsent_request_at = monotonic()
         elif not self.send_request(item):
             return False
         if action in LIGHT_WRITES:
@@ -159,7 +158,6 @@ class PanelHelper:
         self.poll_legacy()
         if self.closed:
             return
-        self.poll_journal()
         self.poll_ancillary()
         self.check_handoff_save()
         self.flush_unsent_request()
@@ -185,29 +183,27 @@ class PanelHelper:
                 self.emit("ancillary_poll_error", poll=name, detail=str(error)[:240])
 
     def check_handoff_save(self):
-        """Legacy starts only once the handoff is saved; a slow or failed save stops it."""
+        """Legacy starts only once the handoff is saved; a failed save stops it."""
         recovery = self.recovery
-        if self.release_target == "legacy_save" and recovery.pending and monotonic() - self.legacy_save_started > 10:
-            self.release_target = None
-            recovery.mark_uncertain("Legacy could not be opened in time. Ask at the CSCMS Suite (CII 7015).")
-            self.fail_worker("Legacy did not open. Press Check connection to try again.")
         if self.release_target == "legacy_save" and not recovery.pending:
             self.release_target = None
             if recovery.error:
-                self.fail_worker("Legacy could not be opened. Ask at the CSCMS Suite (CII 7015).")
+                recovery.mark_uncertain("Legacy could not be opened.")
+                self.fail_worker("Legacy did not open. " + CARD_TROUBLE)
             else:
                 self.show("legacy")
 
     def flush_unsent_request(self):
-        """Send a request held back until its recovery checkpoint was saved."""
-        recovery = self.recovery
-        unsent = self.unsent_request
-        if unsent is not None:
-            if recovery.error or monotonic() - self.unsent_request_at > 10:
-                self.fail_worker("That change was not sent, so the lights did not change.")
-            elif not recovery.pending:
-                self.unsent_request = None
-                self.send_request(unsent)
+        """The blinds move once the card has the note; without it they stay as they are."""
+        unsent, recovery = self.unsent_request, self.recovery
+        if unsent is None or recovery.pending:
+            return
+        self.unsent_request = None
+        if recovery.error:
+            recovery.clear_blind_block()
+            self.fail_worker("The blinds were not moved. " + CARD_TROUBLE)
+        else:
+            self.send_request(unsent)
 
     def watch_worker(self, worker):
         """Startup and reply deadlines, and the heartbeat that keeps the helper's lease."""
@@ -429,10 +425,7 @@ class PanelHelper:
         saved = (recovery.pending, recovery.error, recovery.state["revision"])
         if saved != self.recovery_displayed:
             self.recovery_displayed = saved
-            if recovery.error:
-                self.fail_worker("Lighting state could not be saved. Ask at the CSCMS Suite (CII 7015).")
-            else:
-                self.refresh_page()
+            self.refresh_page()
 
     def fail_worker(self, message, lost="The lights did not confirm the last change."):
         """The one way a helper failure ends: nothing pending, nothing resent, helper told to stop.
@@ -442,10 +435,7 @@ class PanelHelper:
         self.light_state = "failed"
         self.worker_ready = False
         self.worker_buffer = ""
-        try:
-            self.command_lost(lost)
-        except (RuntimeError, ValueError):
-            pass  # The recovery file keeps its own error; controls stay blocked.
+        self.command_lost(lost)
         if self.worker and self.worker.poll() is None and not self.worker.stdin.closed:
             try:
                 self.worker.stdin.close()

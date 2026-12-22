@@ -55,7 +55,7 @@ def test_home_and_tools_come_back_after_legacy_idle_and_blank_display(view, them
 
     def whole():
         view.root.update()
-        assert view.body.winfo_ismapped() and view.settings_button.winfo_ismapped()
+        assert view.body.winfo_ismapped() and view.rail_buttons[4].winfo_ismapped()
         assert view.banner is header and view.banner.winfo_y() == 8
         assert view.banner.winfo_y() + view.banner.winfo_height() < view.body.winfo_y()
         assert view.footer.winfo_y() >= view.body.winfo_y() + view.body.winfo_height()
@@ -277,7 +277,7 @@ def test_lights_page_and_home_keep_one_acquired_owner_without_hardware_work(view
         assert view.worker_ready and view.light_state == "ready"
         assert view.request_seq == 23 and not view.worker.stdin.getvalue()
         assert (view.confirmed_light, view.confirmed_at, view.confirmed_power, view.confirmed_scene) == confirmed
-        view.home_button.invoke()
+        view.rail_buttons[0].invoke()
         view.root.update()
         assert view.page == "home"
         assert view.worker is worker and view.release_target is None

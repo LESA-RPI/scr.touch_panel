@@ -8,15 +8,13 @@ import os
 import signal
 from pathlib import Path
 from types import SimpleNamespace
-import threading
 
 import pytest
 
 import panel_recovery
 from lighting_recovery import LightingRecovery
-import lighting_recovery
 import panel_remote
-from helpers import bare_panel, panel, REAL_POLL_WORKER, set_clock
+from helpers import REAL_POLL_WORKER, bare_panel, on_card, panel, saved_at_once, set_clock
 
 
 
@@ -26,7 +24,7 @@ def recoverable(tmp_path, monkeypatch):
     """Real owner logic with a fake event loop; no Tk/native windows or processes."""
     view = bare_panel()
     view.args.live_lights, view.run_id, view.theme = True, "test-owner", "light"
-    view.recovery = LightingRecovery(tmp_path / "lighting.json")
+    view.recovery = saved_at_once(LightingRecovery(tmp_path / "lighting.json"))
     view.light_message = "Lighting unavailable"
     view.events, view.messages, view.scheduled = [], [], []
     view.root = SimpleNamespace(tk=SimpleNamespace(call=lambda *args: ""), after=lambda *args: view.scheduled.append(args))
@@ -35,7 +33,7 @@ def recoverable(tmp_path, monkeypatch):
     view.emit = lambda event, **values: view.events.append((event, values))
     view.cancel_intent = lambda: setattr(view, "queued_intent", None)
     view.refresh_page = view.activity = lambda *unused: None
-    view.poll_journal = view.poll_power = view.poll_weather = lambda: None
+    view.poll_power = view.poll_weather = lambda: None
     view.power_busy = lambda: False
     monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: pytest.fail("No external process is allowed"))
     view.args.classic_dir = str(tmp_path)
@@ -77,11 +75,11 @@ def test_blind_interlock_survives_lighting_read_and_helper_replacement(recoverab
         REAL_POLL_WORKER(view)
 
     assert view.blind_command("close")
-    assert LightingRecovery(view.recovery.path).state["blinds_blocked"]
+    assert on_card(view.recovery).state["blinds_blocked"]
     if outcome == "completed":
         reply("completed")
         assert view.blind_state()["available"]
-        assert not LightingRecovery(view.recovery.path).state["blinds_blocked"]
+        assert not on_card(view.recovery).state["blinds_blocked"]
         return
 
     def replacement():
@@ -96,7 +94,7 @@ def test_blind_interlock_survives_lighting_read_and_helper_replacement(recoverab
         REAL_POLL_WORKER(view)
     worker.poll = lambda: 1
     REAL_POLL_WORKER(view)
-    view.recovery = LightingRecovery(view.recovery.path)
+    view.recovery = saved_at_once(on_card(view.recovery))
     reply("ready", fixtures=10, blinds_connected=True)
     state = panel_remote.snapshot(view)
     assert not state["can"]["on"] and view.blind_state()["blocked"]
@@ -109,34 +107,31 @@ def test_blind_interlock_survives_lighting_read_and_helper_replacement(recoverab
     view.check_connection()
     reply("checked", stable=True, fixtures=10)
     assert view.blind_state()["available"]
-    assert not LightingRecovery(view.recovery.path).state["blinds_blocked"]
+    assert not on_card(view.recovery).state["blinds_blocked"]
 
 
-def test_blind_command_waits_for_its_checkpoint_before_dispatch(recoverable, monkeypatch):
+@pytest.mark.parametrize("broken", ["", "No space left on device"])
+def test_the_blinds_move_only_once_the_card_has_the_note(recoverable, monkeypatch, card, broken):
     view = recoverable
-    view.recovery = guard = LightingRecovery(view.recovery.path, background=True)
+    view.recovery = guard = LightingRecovery(view.recovery.path)
     worker = live_helper(view)
     view.settings["blinds_enabled"] = view.blinds_connected = True
-    entered, release = threading.Event(), threading.Event()
-    persist = guard._persist
-
-    def stalled(value):
-        entered.set()
-        assert release.wait(3)
-        persist(value)
-
-    monkeypatch.setattr(guard, "_persist", stalled)
     monkeypatch.setattr(select, "select", lambda *unused: ([], [], []))
-    try:
-        assert view.blind_command("close")
-        assert entered.wait(1)
-        assert worker.stdin.getvalue() == b""
-    finally:
-        release.set()
-    assert guard.settled.wait(2)
-    assert LightingRecovery(guard.path).state["blinds_blocked"]
+    card.free.clear()
+    assert view.blind_command("close")
     REAL_POLL_WORKER(view)
-    assert json.loads(worker.stdin.getvalue())["action"] == "blind"
+    assert worker.stdin.getvalue() == b""
+    card.broken = broken
+    card.free.set()
+    assert guard.saver.settled.wait(5)
+    REAL_POLL_WORKER(view)
+    if broken:  # nothing moved, so nothing needs to be looked at; the lights come back by themselves
+        assert b"blind" not in worker.stdin.getvalue() if not worker.stdin.closed else True
+        assert not view.recovery.state["blinds_blocked"] and view.reconnect_after_exit
+        assert "were not moved" in " ".join(view.messages)
+    else:
+        assert on_card(guard).state["blinds_blocked"]
+        assert json.loads(worker.stdin.getvalue().splitlines()[-1])["action"] == "blind"
 
 
 def test_uncertain_connection_check_returns_control_on_stable_success(recoverable, monkeypatch):
@@ -194,8 +189,8 @@ def test_failed_return_keeps_check_available_and_can_retry(recoverable, monkeypa
     recoverable.worker = None  # The failed helper has exited.
     state = recoverable.recovery_snapshot()
     assert state["status"] == "uncertain" and state["can_check"]
-    assert state["write_blocked"] and not state["needs_staff"]
-    assert LightingRecovery(recoverable.recovery.path).public()["can_check"]
+    assert recoverable.ownership_blocked() and not recoverable.recovery.error
+    assert on_card(recoverable.recovery).public()["can_check"]
     recoverable.check_connection()
     live_helper(recoverable)
     assert recoverable.request("return_legacy")
@@ -220,7 +215,7 @@ def test_legacy_can_reopen_after_failed_return(recoverable):
     recoverable.recovery.mark_uncertain("Previous lighting ownership is unresolved.")
     recoverable.show("legacy")
     assert recoverable.page == "legacy"
-    assert recoverable.recovery_snapshot()["write_blocked"]
+    assert recoverable.ownership_blocked()
 
 
 @pytest.mark.parametrize("programme", ["Sun", "Circ"])
@@ -237,21 +232,28 @@ def test_programme_check_keeps_its_explanation_and_ownership(recoverable, monkey
     assert recoverable.recovery.state == before
 
 
-def test_everyday_command_never_waits_for_or_depends_on_storage(recoverable, monkeypatch):
-    worker = live_helper(recoverable)
+def test_the_lights_keep_working_when_the_card_cannot_save(recoverable, monkeypatch, card):
+    view, worker = recoverable, live_helper(recoverable)
     monkeypatch.setattr(select, "select", lambda *unused: ([], [], []))
-
-    def fail_replace(*unused):
-        raise OSError("storage unavailable")
-
-    monkeypatch.setattr(lighting_recovery.os, "replace", fail_replace)
-    assert recoverable.request("channels", {"values": [0] * 8})
+    card.broken = "Read-only file system"
+    view.recovery.retry()
+    assert view.recovery.error and not view.ownership_blocked() and not view.lights_blocker()
+    assert "memory card" in view.room_status()["detail"] and view.room_status()["label"] == "Check needed"
+    assert view.request("channels", {"values": [0] * 8})
     assert [json.loads(line)["action"] for line in worker.stdin.getvalue().splitlines()] == ["channels"]
-    recoverable.worker_buffer = json.dumps({"version": 1, "request_id": recoverable.pending["request_id"],
+    view.worker_buffer = json.dumps({"version": 1, "request_id": view.pending["request_id"],
         "state": "completed", "fixtures": 10, "words": [0] * 8}) + "\n"
-    REAL_POLL_WORKER(recoverable)
-    assert not recoverable.recovery.error and not recoverable.ownership_blocked()
-    assert not recoverable.recovery_snapshot()["needs_staff"]
+    REAL_POLL_WORKER(view)
+    assert view.light_state == "ready"
+    # What needs the note does not start, and says why.
+    view.blinds_connected = True
+    assert not view.blind_state()["available"]
+    assert "memory card" in view.legacy_entry_blocker()
+    view.room_actions = SimpleNamespace(configured=True, running=None)
+    assert "memory card" in view.restart_lights_blocker()
+    card.broken = ""
+    view.check_connection()  # tries the card again
+    assert not view.recovery.error and not view.legacy_entry_blocker()
 
 
 @pytest.mark.parametrize("failure_at", ("write", "flush"))
@@ -272,7 +274,6 @@ def test_lost_helper_pipe_reconnects_without_staff(recoverable, failure_at):
     worker.stdin = LostPipe()
     assert not recoverable.request("channels", {"values": [0] * 8})
     assert recoverable.recovery.state["status"] == "normal"
-    assert not recoverable.recovery_snapshot()["needs_staff"]
     assert recoverable.reconnect_after_exit
     assert recoverable.worker is worker  # Do not launch a replacement while it might still run.
 
@@ -295,7 +296,6 @@ def test_unconfirmed_command_restarts_helper_for_a_fresh_read(recoverable, monke
     REAL_POLL_WORKER(recoverable)
     assert recoverable.worker is None and recoverable.pending is None
     assert recoverable.recovery.state["status"] == "normal"
-    assert not recoverable.recovery_snapshot()["needs_staff"]
     assert starts == [{}] and not recoverable.reconnect_after_exit
     assert [json.loads(line)["action"] for line in worker.stdin.getvalue().splitlines()] == ["channels"]
     assert any(args[0] == 100 for args in recoverable.scheduled)
@@ -493,49 +493,38 @@ def test_return_mode_survives_actual_helper_initialization_until_matching_respon
     assert [json.loads(line)["action"] for line in worker.stdin.getvalue().splitlines()] == ["return_legacy"]
 
 
-def test_storage_error_still_blocks_new_commands(recoverable):
-    worker = live_helper(recoverable)
-    recoverable.recovery.error = "Lighting recovery state could not be read"
-    assert not recoverable.request("channels", {"values": [0] * 8})
-    assert worker.stdin.getvalue() == b"" and recoverable.ownership_blocked()
+def test_a_record_that_cannot_be_read_needs_one_check_first(recoverable, card):
+    """Legacy may have had the lights. After the check they work, even if the card stays broken."""
+    view = recoverable
+    Path(view.recovery.path).write_text("{")
+    card.broken = "Input/output error"
+    view.recovery = saved_at_once(LightingRecovery(view.recovery.path))
+    view.start_worker = lambda **how: None
+    assert view.recovery.error and view.ownership_blocked()
+    view.check_connection()
+    live_helper(view)
+    assert view.request("return_legacy")
+    request, view.pending = view.pending, None
+    view.recovery_result(request, {"state": "ready", "fixtures": 10})
+    assert view.recovery.error and not view.ownership_blocked()
 
 
-@pytest.mark.parametrize("timed_out", (False, True))
-def test_legacy_input_waits_for_background_handoff_save(recoverable, monkeypatch, tmp_path, timed_out):
-    guard = recoverable.recovery = LightingRecovery(tmp_path / "background.json", background=True)
-    entered, release = threading.Event(), threading.Event()
-    persist = guard._persist
-
-    def stalled(value):
-        entered.set()
-        assert release.wait(3)
-        persist(value)
-
-    monkeypatch.setattr(guard, "_persist", stalled)
-    rendered = []
-    monkeypatch.setattr(recoverable, "render", lambda: rendered.append(recoverable.page))
-    monkeypatch.setattr(recoverable, "cancel_hold", lambda: None)
-    monkeypatch.setattr(recoverable, "update_navigation_buttons", lambda: None)
-    try:
-        recoverable.show("legacy")
-        assert entered.wait(1)
-        assert recoverable.page == "home" and not rendered
-        assert recoverable.release_target == "legacy_save"
-        if timed_out:
-            recoverable.legacy_save_started -= 11
-            REAL_POLL_WORKER(recoverable)
-            assert recoverable.release_target is None and not rendered
-    finally:
-        release.set()
-    assert guard.settled.wait(2)
-    REAL_POLL_WORKER(recoverable)
-    if timed_out:
-        recoverable.show("legacy")
-        assert guard.settled.wait(2)
-        REAL_POLL_WORKER(recoverable)
-        assert rendered == ["legacy"] and recoverable.page == "legacy"
-    else:
-        assert rendered == ["legacy"] and recoverable.page == "legacy"
+@pytest.mark.parametrize("broken", ["", "No space left on device"])
+def test_legacy_opens_only_once_the_card_has_the_note(recoverable, card, broken):
+    view = recoverable
+    guard = view.recovery = LightingRecovery(view.recovery.path)
+    card.free.clear()
+    view.show("legacy")
+    REAL_POLL_WORKER(view)
+    assert view.page == "home" and view.release_target == "legacy_save"
+    card.broken = broken
+    card.free.set()
+    assert guard.saver.settled.wait(5)
+    REAL_POLL_WORKER(view)
+    assert view.page == ("home" if broken else "legacy") and view.release_target is None
+    if broken:
+        assert "Legacy did not open" in " ".join(view.messages)
+        assert guard.state["status"] == "uncertain" and view.recovery_snapshot()["can_check"]
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Linux helper pipe")
@@ -556,7 +545,6 @@ def test_full_helper_pipe_fails_closed_without_blocking(recoverable):
             assert recoverable.light_state == "failed"
             # Same lost-write policy as a broken pipe: no staff call, a fresh read first.
             assert recoverable.recovery.state["status"] == "normal"
-            assert not recoverable.recovery_snapshot()["needs_staff"]
             assert recoverable.reconnect_after_exit
             assert recoverable.worker is worker
         finally:
@@ -632,7 +620,7 @@ def test_restart_checks_during_touch_and_restores_only_an_unsuperseded_on_scene(
     view.confirm_restart_lights()
     assert sent == ["restart-lights"]
     recovery = view.recovery_snapshot()
-    assert recovery["status"] == "restarting" and recovery["write_blocked"]
+    assert recovery["status"] == "restarting" and view.ownership_blocked()
     view.press_active = True
     finish_room_action(view)
     assert ("room_action_result" in [event for event, unused in view.events])
@@ -678,14 +666,14 @@ def test_every_restart_exit_requires_a_successful_check(recoverable, tmp_path, r
     assert not view.blind_state()["available"]
     assert view.legacy_entry_blocker()
     assert not view.request("gradient") and not view.request("blind")
-    assert LightingRecovery(view.recovery.path).restart_pending
+    assert on_card(view.recovery).restart_pending
     if not isinstance(reply, dict) or reply["result"] not in ("done", "partial"):
         assert not worker.stdin.getvalue(), "error exits wait for an explicit check"
         detail = view.room_actions.result["detail"]
         assert detail in view.messages[-1] and "Press Check connection" in view.messages[-1]
         view.check_connection()
     finish_restart_check(view, stable=False)
-    assert view.ownership_blocked() and LightingRecovery(view.recovery.path).restart_pending
+    assert view.ownership_blocked() and on_card(view.recovery).restart_pending
     assert view.legacy_entry_blocker() and not view.auto_restart_due()
     assert not view.restart_lights_blocker()  # the next, stronger restart is the way on
     assert worker.stdin.closed  # it may remember a Sun or Circ from before the restart: the next check starts fresh
@@ -694,7 +682,7 @@ def test_every_restart_exit_requires_a_successful_check(recoverable, tmp_path, r
     finish_restart_check(view)
     assert not panel_remote.snapshot(view)["can"]["on"] and view.blind_state()["available"]
     assert not view.legacy_entry_blocker() and not view.restart_lights_blocker()
-    assert not LightingRecovery(view.recovery.path).restart_pending
+    assert not on_card(view.recovery).restart_pending
 
 
 @pytest.mark.parametrize("earlier_failure", [False, True])
@@ -732,11 +720,11 @@ def test_a_restart_that_left_the_lights_alone_puts_nothing_back(recoverable, tmp
     assert view.restart is None or not view.restart.restore
 
 
-def test_a_failed_save_while_coming_back_from_legacy_leaves_check_connection_working(recoverable):
+def test_a_failed_save_while_coming_back_from_legacy_leaves_check_connection_working(recoverable, card):
     view = recoverable
-    view.legacy_returning, view.recovery.error = True, "No space left on device"
+    view.legacy_returning, card.broken = True, "No space left on device"
     view.command_lost("The light controls stopped.")
-    assert view.recovery_snapshot()["can_check"]
+    assert view.recovery.error and view.recovery_snapshot()["can_check"]
 
 
 def test_lights_come_back_by_themselves_after_a_power_action_that_did_not_happen(recoverable, monkeypatch):
@@ -764,34 +752,22 @@ def test_a_blocked_automatic_start_does_not_use_up_its_turn(recoverable, tmp_pat
     assert asked == ["restart-services"]
 
 
-def test_restart_checkpoint_is_durable_before_dispatch_and_blocks_on_boot(recoverable, tmp_path, monkeypatch):
+def test_restart_checkpoint_is_durable_before_dispatch_and_blocks_on_boot(recoverable, tmp_path, monkeypatch, card):
     view = recoverable
     view.room_actions, sent = room_computer(tmp_path, {"result": "done"})
     view.room_actions.status_at = panel.monotonic()
-    view.recovery = LightingRecovery(view.recovery.path, background=True)
-    save = view.recovery._persist
-    entered, release = threading.Event(), threading.Event()
-
-    def paused_save(state):
-        entered.set()
-        assert release.wait(5)
-        save(state)
-
-    monkeypatch.setattr(view.recovery, "_persist", paused_save)
-    try:
-        view.confirm_restart_lights()
-        assert entered.wait(2)
-        view.poll_room_actions()
-        assert not sent and view.ownership_blocked()
-    finally:
-        release.set()
-        assert view.recovery.settled.wait(2)
-    checkpoint = LightingRecovery(view.recovery.path)
+    view.recovery = LightingRecovery(view.recovery.path)
+    card.free.clear()
+    view.confirm_restart_lights()
+    view.poll_room_actions()
+    assert not sent and view.ownership_blocked()
+    card.free.set()
+    checkpoint = saved_at_once(on_card(view.recovery))
     assert checkpoint.restart_pending
     start = view.room_actions.start
 
     def start_after_save(verb):
-        assert LightingRecovery(view.recovery.path).restart_pending
+        assert on_card(view.recovery).restart_pending
         return start(verb)
 
     monkeypatch.setattr(view.room_actions, "start", start_after_save)
@@ -861,3 +837,17 @@ def test_ancillary_poll_failure_keeps_lighting_request_and_other_polls(recoverab
     assert view.pending is pending and view.light_state == "ready" and not worker.stdin.closed
     assert ("ancillary_poll_error", {"poll": failed_poll, "detail": "Ancillary poll failed"}) in view.events
     assert view.scheduled[-1][0] == 100
+
+
+def test_a_restart_without_its_note_does_not_start_and_leaves_nothing_blocked(recoverable, tmp_path, card):
+    view = recoverable
+    view.room_actions, sent = room_computer(tmp_path, {"result": "done"})
+    view.room_actions.status_at = panel.monotonic()
+    card.broken = "No space left on device"  # found out only now
+    view.confirm_restart_lights()
+    assert not sent and "Nothing was restarted" in view.messages[-1]
+    assert view.restart is None and not view.ownership_blocked()
+    live_helper(view)
+    view.light_state = "failed"
+    view.reconnect_when_due()  # the lights are read again by themselves
+    assert view.pending["action"] == "check"

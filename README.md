@@ -29,7 +29,8 @@ whether the room accepted a request. **Settings → Preferences** can lock or hi
 - **Settings → Power** shows the room's power use for the last day and week, and turns the TOF sensor and
   HVAC outlets off or on (at the touch panel, after a confirmation).
 - If a light or the room software stays down for 15 minutes, **Home** says what and since when.
-- After a power cut the panel starts the room software again by itself, once the room computer is back.
+- After a power cut the panel starts the room software again by itself, once the room computer is back. If the panel
+  itself stops, it starts again within a minute or two and only reads the lights.
 - Room services restart themselves weekly in the early morning when nobody is using the panel. Pause this
   in Settings → Power.
 - **Legacy** opens the original app from **Settings → System**, or as the last step in Help.

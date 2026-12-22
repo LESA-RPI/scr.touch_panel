@@ -4,8 +4,8 @@ import datetime
 import json
 from time import monotonic, time
 
-from panel_common import Job, clock_time
-from preferences import write_json
+from panel_common import clock_time
+from preferences import Saver
 from room_actions import OUTLETS
 
 STEP_S = 900               # one point per quarter hour, the average of its readings
@@ -21,7 +21,7 @@ class PowerHistory:
     """Quarter-hour averages of the power strip for a week, kept across restarts in a small file."""
 
     def __init__(self, path, clock=time):
-        self.path, self.clock, self.save = path, clock, Job(write_json)
+        self.clock, self.saver = clock, Saver(path) if path else None
         self.points = {}  # quarter hours since 1970: [average watts, readings]
         try:
             with open(path, encoding="utf-8") as stream:
@@ -36,8 +36,8 @@ class PowerHistory:
             self.points = {at: point for at, point in self.points.items() if at > slot - KEEP}
         average, count = self.points.get(slot, (0.0, 0))
         self.points[slot] = [(average * count + watts) / (count + 1), count + 1]
-        if new and self.path:
-            self.save.start(self.path, dict(self.points), ".power-")
+        if new and self.saver:
+            self.saver.save(self.points)
 
     def charts(self):
         """Both charts as the panel and the website draw them; None marks a time without readings."""
@@ -113,10 +113,10 @@ class PanelRoomPower:
         actions = self.room_actions
         status = actions.status if actions.reachable else None
         power, days = (status or {}).get("power") or {}, (status or {}).get("uptime_days")
-        observed = actions.status_observation
+        observed = actions.status_seen
         return {
             "now": "%d W now" % power["watts"] if isinstance(power.get("watts"), int) else "Not known now",
-            "age_s": max(0, monotonic() - observed[0]) if observed else None,
+            "age_s": None if observed is None else max(0, monotonic() - observed),
             "outlets": [{"name": name, "on": on} for name, on in sorted((power.get("outlets") or {}).items())],
             "computer": "" if not isinstance(days, int) else "On since today" if days == 0
             else "On for %d day%s" % (days, "" if days == 1 else "s"),

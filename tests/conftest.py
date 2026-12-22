@@ -68,3 +68,10 @@ def remote_owner():
     owner.args.live_lights = True
     owner.lights_on = lambda: owner.calls.append(owner.page)
     return owner
+
+
+@pytest.fixture
+def card(monkeypatch):
+    from helpers import Card
+
+    return Card(monkeypatch)

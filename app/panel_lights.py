@@ -1,6 +1,7 @@
 """Lights, blinds and programmes as the buttons see them: what may change now, what was chosen, what was confirmed."""
 
 import json
+from lighting_recovery import CARD_TROUBLE
 from panel_common import UNDOABLE, ago, confirmed_power, confirmed_scene, light_change, light_selection
 from panel_recovery import BLINDS_UNCONFIRMED
 from room_controls import (
@@ -66,7 +67,7 @@ class PanelLights:
 
     def dispatch_intent(self):
         self.intent_timer = None
-        if self.pending or self.recovery.pending:
+        if self.pending:
             return
         intent, self.queued_intent = self.queued_intent, None
         if (
@@ -244,6 +245,8 @@ class PanelLights:
                        and not (self.pending and self.pending.get("action") == "blind"))
         if blocked:
             readiness.update(available=False, detail=BLINDS_UNCONFIRMED, reason=BLINDS_UNCONFIRMED)
+        elif recovery.error:
+            readiness.update(available=False, detail=CARD_TROUBLE, reason="The panel cannot save")
         return dict(readiness, blocked=blocked)
 
     def blind_command(self, name):
@@ -324,7 +327,7 @@ class PanelLights:
         words = [self.problem_text()] if trouble else []
         if age and not trouble:
             words.append("Confirmed %s." % age if title == last else "Last confirmed: %s, %s." % (last, age))
-        warning = self.light_state == "failed" or self.light_problem or state.get("needs_staff")
+        warning = self.light_state == "failed" or self.light_problem
         return title, " ".join(words).strip(), "warning" if warning else ""
 
     def lights_brief(self):

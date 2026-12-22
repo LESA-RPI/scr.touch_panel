@@ -4,8 +4,10 @@ from io import BytesIO
 import json
 import os
 import sys
+import threading
 from types import SimpleNamespace
 
+import preferences
 import scr_touch_panel as panel
 from fake_room import FakeRoom
 from lighting_recovery import LightingRecovery
@@ -24,6 +26,36 @@ def set_clock(monkeypatch, clock):
     for name, module in list(sys.modules.items()):
         if name.startswith(("panel_", "scr_touch_panel")) and hasattr(module, "monotonic"):
             monkeypatch.setattr(module, "monotonic", clock)
+
+
+class Card:
+    """The memory card, which can be slow (free) or broken. Ask for it with the `card` fixture."""
+
+    def __init__(self, monkeypatch):
+        self.free, self.broken = threading.Event(), ""
+        self.free.set()
+        write = preferences.write_json
+
+        def save(*arguments):
+            assert self.free.wait(5)
+            if self.broken:
+                raise OSError(self.broken)
+            write(*arguments)
+
+        monkeypatch.setattr(preferences, "write_json", save)
+
+
+def on_card(guard):
+    """What a panel that starts now would find on the card."""
+    assert guard.saver.settled.wait(5)
+    return LightingRecovery(guard.path)
+
+
+def saved_at_once(guard):
+    """The same lighting record, without the moment that saving takes."""
+    save = guard.saver.save
+    guard.saver.save = lambda value: (save(value), guard.saver.settled.wait(5))
+    return guard
 
 
 class Value:
@@ -56,7 +88,7 @@ def bare_panel(**values):
 def fake_room_actions(**values):
     return SimpleNamespace(**dict(
         dict(configured=True, running=None, result=None, rows=list, status=None, progress="",
-             status_observation=None, reachable=None), **values))
+             status_seen=None, reachable=None), **values))
 
 
 def shared_worker(view):
@@ -166,8 +198,3 @@ def current_scenes(view):
 
 def sliders(view):
     return [w for w in widgets(view.body) if isinstance(w, TouchSlider)]
-
-
-def finish(writer):
-    writer.close()
-    assert writer.done.wait(3)

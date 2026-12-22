@@ -1,6 +1,5 @@
 """The Power page: a week of readings, two outlets, and restarting the room computer."""
 
-import datetime
 import json
 from types import SimpleNamespace
 
@@ -21,14 +20,14 @@ def test_readings_become_quarter_hour_averages_and_a_week_is_kept(tmp_path):
     assert "No readings yet" in history.charts()[0]["summary"]
     history.add(100)
     history.add(200)  # the same quarter hour
-    history.save.thread.join(5)
+    history.saver.settled.wait(5)
     now[0] += 2 * STEP_S
     history.add(300)
     day, week = history.charts()
     assert day["points"][-3:] == [150, None, 300] and len(day["points"]) == 96
     assert week["points"][-1] == 225 and len(week["points"]) == 168
     assert day["top"] == 300 and day["summary"] == "150 to 300 W, average 225 W"
-    history.save.thread.join(5)
+    history.saver.settled.wait(5)
     again = PowerHistory(str(path), clock=lambda: now[0])
     assert again.charts() == history.charts()
     now[0] += KEEP * STEP_S
@@ -47,7 +46,7 @@ def ready(view, status=STATUS):
     shared_worker(view)
     started = []
     view.room_actions = fake_room_actions(status=status, reachable=True, clock=panel_recovery.monotonic, status_at=1.0,
-                                          status_observation=(panel_recovery.monotonic(), "now"),
+                                          status_seen=panel_recovery.monotonic(),
                                           start=lambda verb: started.append(verb) or True)
     view.go("settings/power")
     view.root.update()
@@ -155,37 +154,29 @@ def test_after_a_power_cut_the_room_software_is_started_once(remote_owner, room)
     assert room.restarts == ["restart-services"] and remote_owner.programme is None
 
 
-def test_a_failed_start_waits_for_a_person_and_never_acts_on_an_old_reading(remote_owner, room):
+def test_a_failed_start_is_tried_three_times_and_then_waits_for_a_person(remote_owner, room):
     room.replies["restart-services"] = {"result": "failed", "detail": "It did not start."}
     room.status.update(uptime_days=0, ros_master=False)
-    room.wait(2 * 3600)
+    room.wait(1700)
     assert room.restarts == ["restart-services"] and remote_owner.recovery.restart_pending
-    assert room.asked.count("status") > 20  # the panel keeps looking
-    room.status.update(ros_master=True)  # somebody starts it at the computer
-    room.wait(200)
-    remote_owner.recovery.finish_restart_check()  # and the lights answer
-    remote_owner.light_state = "ready"
+    room.wait(1900)
+    assert len(room.restarts) == 2
+    room.wait(4 * 3600)
+    assert len(room.restarts) == 3 and room.asked.count("status") > 50  # the panel keeps looking
+    room.status.update(ros_master=True)  # it runs again, and then the power goes once more
+    room.wait(400)
+    room.status.update(ros_master=False)
+    room.wait(400)
+    assert len(room.restarts) == 4
+
+
+def test_software_that_somebody_started_by_hand_is_left_alone(remote_owner, room):
+    room.replies["restart-services"] = {"result": "failed", "detail": "It did not start."}
+    room.status.update(uptime_days=0, ros_master=False)
+    room.wait(1700)
+    room.status.update(ros_master=True)
     room.wait(3600)
     assert room.restarts == ["restart-services"]
-
-def test_home_says_what_stays_down_and_since_when(remote_owner, monkeypatch):
-    import panel_room_power
-    now = [datetime.datetime(2026, 12, 21, 14, 15).timestamp()]
-    monkeypatch.setattr(panel_room_power, "time", lambda: now[0])
-    rows = [{"name": "Ceiling lights", "state": "missing", "text": "9 of 10 answering"},
-            {"name": "Power strip", "state": "missing", "text": "Off: HVAC"}]
-    owner = remote_owner
-    owner.settings["clock_format"] = "12"
-    owner.room_actions = SimpleNamespace(rows=lambda: rows)
-    owner.note_faults()
-    assert owner.fault_text() == ""  # one missed answer is not news
-    now[0] += 900
-    owner.note_faults()
-    assert "Ceiling lights: 9 of 10 answering since " in owner.fault_text() and "2:15 PM" in owner.fault_text()
-    assert "HVAC" not in owner.fault_text()  # switched off by someone, not broken
-    rows[0]["state"] = "listed"
-    owner.note_faults()
-    assert owner.fault_text() == ""
 
 
 def test_room_services_start_once_the_computer_is_back(remote_owner, room):
@@ -198,7 +189,8 @@ def test_room_services_start_once_the_computer_is_back(remote_owner, room):
     room.status.update(uptime_days=0, ros_master=False)
     room.wait(100)
     assert room.restarts == ["restart-computer", "restart-services"] and not remote_owner.restarting()
-    room.wait(3600)  # the light check never came back, and the old reading does not count
+    room.status.update(ros_master=True)
+    room.wait(3600)
     assert len(room.restarts) == 2
 
 

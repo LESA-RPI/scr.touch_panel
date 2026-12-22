@@ -4,7 +4,7 @@
 
 def test_primary_navigation_keeps_its_touch_positions(view):
     view.root.update()
-    buttons = (view.home_button, view.lights_button, view.guide_button, view.settings_button)
+    buttons = (view.rail_buttons[0], view.rail_buttons[1], view.rail_buttons[2], view.rail_buttons[4])
     positions = [(b.winfo_rootx(), b.winfo_rooty(), b.winfo_width(), b.winfo_height()) for b in buttons]
     for page in ("help", "lights", "settings", "home"):
         view.go(page)
@@ -15,7 +15,7 @@ def test_primary_navigation_keeps_its_touch_positions(view):
 
 
 def test_keyboard_focus_is_visible_without_touch_halo_or_touch_guard_changes(view):
-    button = view.home_button
+    button = view.rail_buttons[0]
     button.focus_force()
     view.root.update()
     view.press_active = True

@@ -78,7 +78,6 @@ def test_the_status_word_opens_what_helps(view):
     view.go("settings/system/Start services/1")
     view.open_home()
     view.recovery.mark_uncertain("An earlier result needs checking")
-    assert view.recovery.settled.wait(2)
     view.light_state = "failed"
     view.update_connection_badges()
     view.connection_badge.invoke()
@@ -143,7 +142,7 @@ def test_system_shows_room_health_inline_and_checks_without_room_requests(view):
     data = {
         "state": "available", "checking": False, "can_check": True,
         "detail": "",
-        "observed_at": "2026-10-30T14:00:00Z", "age_s": 120,
+        "age_s": 120,
         "services": [{"name": "Room services", "state": "missing", "text": "Not found: Blinds, TOF"},
                      {"name": "Ceiling lights", "state": "listed", "text": "10 of 10 answering"}],
     }
@@ -184,7 +183,7 @@ def test_unobserved_room_health_never_invents_missing_services(view):
     view.room_diagnostics = lambda: {
         "state": "unconfigured", "checking": False, "can_check": False,
         "detail": "No approved room master is configured.",
-        "observed_at": None, "age_s": None, "services": [],
+        "age_s": None, "services": [],
     }
     view.go("settings/system")
     view.root.update()

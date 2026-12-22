@@ -5,7 +5,6 @@ so the panel can only ask for the verbs below. One process runs at a time; its
 JSON lines are read without blocking the Tk thread.
 """
 
-from datetime import datetime, timezone
 import json
 import os
 import subprocess
@@ -37,7 +36,7 @@ class RoomActions:
         self.started = 0.0
         self.status = None        # last good status reply
         self.status_at = None     # clock() of the last status attempt
-        self.status_observation = None  # timestamps for the displayed rows
+        self.status_seen = None    # clock() of the last good reply
         self.reachable = None     # did the last status attempt answer?
         self.progress = ""        # latest step text of a running action
         self.result = None        # last finished action's result line
@@ -120,7 +119,7 @@ class RoomActions:
             self.status_at, self.reachable = self.clock(), finished.get("result") == "status"
             if self.reachable:
                 self.status = finished
-                self.status_observation = self.status_at, datetime.now(timezone.utc).isoformat()
+                self.status_seen = self.status_at
         else:
             self.result, self.progress = finished, ""
         return finished

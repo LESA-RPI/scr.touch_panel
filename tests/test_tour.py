@@ -34,7 +34,7 @@ def test_every_stop_keeps_the_frame_and_draws_the_room(view):
 def test_closing_while_widgets_have_timers_destroys_everything(view):
     """A timer owned by a widget (not the root) must not leave the panel half-closed."""
     import tkinter
-    view.tour_button.invoke()
+    view.rail_buttons[3].invoke()
     view.go("tour/Air")
     view.root.update()
     view.body.after(10000, lambda: None)  # what the old animation did

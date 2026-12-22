@@ -19,7 +19,7 @@ def test_every_page_button_opens_its_page_and_help_opens_where_it_was_left(view)
             view.root.update()
             assert view.showing(target), target
             view.go("home")
-            view.guide_button.invoke()
+            view.rail_buttons[2].invoke()
             assert view.address().split("/")[0] == "help"
         assert page.step(None) is None
 

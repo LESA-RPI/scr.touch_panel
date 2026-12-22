@@ -12,6 +12,7 @@ import datetime
 import json
 import os
 import signal
+import socket
 import sys
 import time
 import tkinter as tk
@@ -37,7 +38,7 @@ from panel_screensaver import PanelScreensaver
 from panel_twin import PanelTwin
 from panel_views import PanelViews
 from panel_widgets import PanelWidgets
-from preferences import Preferences, load as load_preferences, valid as valid_setting
+from preferences import Saver, load as load_preferences, valid as valid_setting
 from room_actions import RoomActions
 from scr_touch_panel_lights import PRESETS
 from time import monotonic
@@ -60,7 +61,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     # Every starting value lives here once; __init__ only builds what needs building.
     recovery = room_actions = power = journal = preferences = control_bridge = None
     # Light helper and the one request it may have.
-    worker = worker_started = worker_poll_due = pending = unsent_request = unsent_request_at = release_target = closing = None
+    worker = worker_started = worker_poll_due = pending = unsent_request = release_target = closing = None
     worker_buffer = ""
     worker_ready = closed = release_confirmed = reconnect_after_exit = light_changes_requested = False
     last_heartbeat, request_seq, light_command_revision = -10, 0, 0
@@ -77,9 +78,9 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     # Legacy, room restarts and panel power.
     legacy_process = legacy_previous_pid = legacy_stopping_at = None
     legacy_returning = legacy_killed = False
-    legacy_save_started = auto_restart_day = recovery_displayed = None
-    power_deadline = power_sequence = None
-    power_cleanup_confirmed = power_checkpoint_saved = False
+    auto_restart_day = recovery_displayed = None
+    power_deadline = None
+    power_cleanup_confirmed = False
     # Where the panel is.
     page, blank_return, parts = "home", "home", {}  # parts: the tab last open on each page
     theme = hold = hold_origin = None
@@ -91,7 +92,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     weather_checked, weather_refresh_failed = -900, False
     health_at, health_cache = -10, {}
     # Widgets of the page on screen. update() and alive() ignore those of a page that is gone.
-    root = page_title = legacy_home = footer_status = connection_badge = None
+    root = page_title = legacy_home = connection_badge = None
     twin_canvas = None
     navigation_buttons = rail_buttons = ()
 
@@ -99,7 +100,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.args = args
         self.settings, self.preference_error = load_preferences(args.preferences)
         self.resources, self.forecast = Job(health), Job(weather_data.fetch)
-        self.preferences = Preferences(args.preferences) if args.preferences else None
+        self.preferences = Saver(args.preferences) if args.preferences else None
         self.power_history = PowerHistory(args.preferences and os.path.join(
             os.path.dirname(os.path.abspath(args.preferences)), "power-history.json"))
         self.started, self.run_id = monotonic(), uuid.uuid4().hex
@@ -114,7 +115,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             and bool(args.journal)
         )
         self.init_recovery()
-        self.journal = EventJournal(args.journal, sys.stdout)
+        self.journal = EventJournal(args.journal)
         self.root = tk.Tk()
         # X11 turns a touch into a pointer that stays where the finger lifted (and
         # re-enters the button on release), so Tk would keep the last button in its
@@ -256,18 +257,8 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             .isoformat()
             + "Z",
             elapsed_s=round(monotonic() - self.started, 3),
-            recording=False,
         )
-        line = json.dumps(values, sort_keys=True) + "\n"
-        try:
-            self.journal.append(
-                line, self.sequence, durable=event == "power_requested"
-            )
-        except (IOError, OSError) as error:
-            if event == "power_requested":
-                raise
-            self.status_text.set("The panel cannot write its log: " + str(error))
-        return self.sequence
+        self.journal.append(json.dumps(values, sort_keys=True) + "\n")
 
     def activity(self, pressed=None):
         self.last_touch = monotonic()
@@ -364,7 +355,6 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.update_connection_badges()
         self.footer = self.fixed(self.main, height=48, side="bottom", fill="x", padx=24)
         status = self.label(self.footer, size="small", muted=True)
-        self.footer_status = status
         status.config(textvariable=self.status_text)
         self.wrap_label(status)
         status.pack(side="left", fill="both", expand=True)
@@ -394,7 +384,6 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             button.pack(fill="both", expand=True)
             self.rail_buttons.append(button)
             self.navigation_buttons.append(button)
-        self.home_button, self.lights_button, self.guide_button, self.tour_button, self.settings_button = self.rail_buttons
 
     def legacy_bar(self):
         """The strip over the original app's own 144 px banner: where you are, and the way back."""
@@ -452,7 +441,6 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
                 recovery.enter_legacy()
             if recovery.pending:
                 self.release_target = "legacy_save"
-                self.legacy_save_started = monotonic()
                 self.status_text.set("Opening Legacy…")
                 self.refresh_page()
                 return
@@ -553,19 +541,6 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         # Saving is silent when it works; only a problem or a preview is worth a line.
         return "" if self.preferences else "Preview: choices last for this session only."
 
-    def poll_journal(self):
-        journal = self.journal
-        if journal is None:
-            return
-        for sequence in journal.poll():
-            if sequence == self.power_sequence:
-                self.power_checkpoint_saved = True
-        error = journal.error or (
-            journal.output_error if not self.args.journal else None
-        )
-        if error:
-            self.status_text.set("The panel cannot write its log: " + error)
-
     def begin_hold(self, event):
         self.cancel_hold()
         self.hold_origin = (event.x_root, event.y_root)
@@ -590,6 +565,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     def tick(self):
         if self.closed:
             return False
+        still_alive()
         self.set_theme()
         self.twin_refresh()
         self.update_idle()
@@ -629,37 +605,12 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
                 self.stop_legacy()
                 self.root.after(50, self.finish_close)
                 return
-            if self.preferences:
-                self.preferences.close()
-                if not self.preferences.done.is_set():
-                    self.root.after(50, self.finish_close)
-                    return
-            if not self.journal.closing:
-                self.emit(
-                    "panel_closed",
-                    reason=self.closing or "mainloop_exit",
-                    light_state=self.light_state,
-                )
-                self.journal.close()
-            if not self.journal.done.is_set():
+            if self.preferences and not self.preferences.settled.is_set():
                 self.root.after(50, self.finish_close)
                 return
-            self.poll_journal()
-            try:
-                if sys.stderr is not None:
-                    if self.journal.error:
-                        sys.stderr.write(
-                            "Panel journal shutdown failed: " + self.journal.error + "\n"
-                        )
-                    if self.preferences and self.preferences.error:
-                        sys.stderr.write(
-                            "Appearance settings shutdown failed: "
-                            + self.preferences.error
-                            + "\n"
-                        )
-                    sys.stderr.flush()
-            except (IOError, OSError, ValueError):
-                pass  # A broken diagnostic stream must not interrupt completed cleanup.
+            self.emit("panel_closed", reason=self.closing or "mainloop_exit", light_state=self.light_state)
+            self.journal.close()
+            self.journal.done.wait(2)
             self.closed = True
             if self.worker:
                 self.worker.stdin.close()
@@ -713,6 +664,18 @@ def arguments(argv=None):
     return args
 
 
+def still_alive():
+    """Once a second to systemd, when it started the panel: a minute without this and it starts the panel again."""
+    address = os.environ.get("NOTIFY_SOCKET", "")
+    if address:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as service:
+            service.setblocking(False)
+            try:
+                service.sendto(b"WATCHDOG=1\nWATCHDOG_USEC=60000000", address.replace("@", "\0", 1))
+            except OSError:
+                pass  # the next one, a second later, counts as well
+
+
 def main(argv=None):
     args = arguments(argv)
     os.environ["TZ"] = args.timezone
@@ -733,7 +696,7 @@ def main(argv=None):
                 panel.worker.stdin.close()
                 panel.worker.wait()
             panel.journal.close()
-            panel.journal.thread.join(timeout=2)
+            panel.journal.done.wait(2)
             panel.finish_close()
     return 0
 
