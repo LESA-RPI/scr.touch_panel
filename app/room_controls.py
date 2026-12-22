@@ -5,9 +5,10 @@ import os
 
 PREVIOUS_ON = {
     "label": "Warm white",
-    "detail": "Ordinary office light: 3,500 K, 1,000 of 1,900.",
+    "detail": "Ordinary office light: 3,500 K, 53%.",
     "arguments": {"cct": 3500, "intensity": 1000},
 }
+# `per` is how much of the room's own scale makes one shown unit.
 # The sliders of Home and of White light; both front ends draw them and the website's requests are held to them.
 WARM_TO_COOL = ["#f0a04b", "#f6dfb8", "#a9c8f0"]
 WARMTH_WORDS = [[3700, "Warm"], [5000, "Neutral"], [99999, "Cool"]]  # what that many kelvin looks like
@@ -17,7 +18,7 @@ WARMTH = {"id": "kelvin", "label": "Warmth", "low": 2700, "high": 6500, "step": 
 WHITE_LIGHT = (
     {"id": "cct", "label": "Warmth", "low": 1600, "high": 10000, "step": 100, "unit": " K",
      "words": WARMTH_WORDS, "track": WARM_TO_COOL},
-    {"id": "intensity", "label": "Brightness", "low": 0, "high": 1900, "step": 50, "unit": " of 1,900"},
+    {"id": "intensity", "label": "Brightness", "low": 0, "high": 1900, "step": 19, "nudge": 95, "unit": "%", "per": 19},
 )
 SCENES = tuple(
     {"id": name, "label": name,
@@ -90,38 +91,11 @@ BLIND_ACTIONS = (
 )
 
 
-def blind_readiness(enabled, connected, busy=False):
-    if not connected:
-        return {
-            "enabled": bool(enabled),
-            "connected": False,
-            "available": False,
-            "detail": "Disabled",
-            "reason": "Not connected",
-        }
-    if not enabled:
-        return {
-            "enabled": False,
-            "connected": bool(connected),
-            "available": False,
-            "detail": "Disabled",
-            "reason": "Locked in settings",
-        }
-    if busy:
-        return {
-            "enabled": True,
-            "connected": True,
-            "available": False,
-            "detail": "Busy",
-            "reason": "Room controls busy",
-        }
-    return {
-        "enabled": True,
-        "connected": True,
-        "available": True,
-        "detail": "Ready",
-        "reason": "Ready",
-    }
+def blind_readiness(enabled, connected, wait=""):
+    """Whether the blinds can move, and in `reason` why not; `wait` is what else has to happen first."""
+    reason = "Not connected" if not connected else "Locked in settings" if not enabled else wait or "Ready"
+    return {"enabled": bool(enabled), "connected": bool(connected), "available": reason == "Ready", "reason": reason}
+
 
 # Room website shown as a QR code on the panel's About page. After changing it,
 # regenerate the image: npx qrcode -o assets/website-qr.png -w 200 -q 2 "<address>"

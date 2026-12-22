@@ -447,7 +447,7 @@ def restart_services():
     open(stamp, "a").close()
     os.utime(stamp, None)
 
-    say(step="stopping", detail="Stopping the room services. Lights stay as they are.")
+    say(step="stopping", detail="Stopping the room software. Lights stay as they are.")
     run("tmux kill-server", 10)
     deadline = time.time() + 20
     while time.time() < deadline and (port_open(11311) or server_pid() is not None):
@@ -469,9 +469,9 @@ def restart_services():
           "Sun/Circ and TV display": port_open(5000)}
     down = [name for name, ok in sorted(up.items()) if not ok]
     if down or not (passes and passes[0] == passes[1]):
-        return say(result="partial", detail="Room services restarted, but %s did not come back. Ask at the CSCMS Suite (CII 7015)." %
+        return say(result="partial", detail="Room software restarted, but %s did not come back. Ask at the CSCMS Suite (CII 7015)." %
                    (", ".join(down) if down else "the lights could not be read"))
-    return say(result="done", memory=memory(), detail="Room services restarted; all lights answer.")
+    return say(result="done", memory=memory(), detail="Room software restarted; all lights answer.")
 
 
 def switch_outlet(name, on):

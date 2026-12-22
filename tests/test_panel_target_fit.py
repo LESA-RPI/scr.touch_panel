@@ -29,7 +29,7 @@ def test_home_says_why_the_blinds_cannot_move_and_always_offers_the_check(view):
     view.recovery.mark_uncertain("A previous test result was not confirmed")
     view.light_state = "failed"
     for enabled, connected, reason in ((False, False, "Not connected"), (True, False, "Not connected"),
-                                       (True, True, "Room controls busy")):
+                                       (True, True, "Check the lights first")):
         view.settings["blinds_enabled"] = enabled
         view.blinds_connected = view.worker_ready = connected
         view.worker = SimpleNamespace(poll=lambda: None, stdin=SimpleNamespace(closed=False)) if connected else None

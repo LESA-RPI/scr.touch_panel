@@ -22,7 +22,15 @@ H = TWIN["room"]["height"]
 PLANE = 1.1   # seated head height (m): where the sensors need to see people
 STEP = 0.2    # cell of the coverage map (m)
 SHADES = (0, 0.16, 0.42, 0.80)  # how strongly 0, 1, 2 and 3+ sensors shade a cell (panel and website)
-LINES = ("post", "leg", "door", "tile")
+LINES = ("post", "leg", "door", "tile", "sash")
+# How each kind of sensor is drawn, in the room and in the legend: (shape, left, top, right, bottom, inside another).
+MARKS = {
+    "combo": [("oval", -4, -4, 4, 4, 0)],
+    "irma": [("box", -5, -3, 5, 3, 0)],
+    "colour": [("oval", -5, -5, 5, 5, 0), ("oval", -2, -2, 2, 2, 1)],
+    "kinects": [("box", -11, -5, 11, 5, 0), ("oval", -3, -3, 3, 3, 1)],  # a camera and its lens
+    "air": [("box", -7, -9, 7, 9, 0)] + [("box", -4, y, 4, y + 1.5, 1) for y in (-5, -1, 3)],  # a wall unit with slots
+}
 CIRCLE = [math.tau * n / 24 for n in range(24)]
 PROJECTION = (0.5, 0.42, 0.72)  # depth goes up and to the right: x per y, up per y, up per z
 # The sensors that watch people: touching a spot shows which of them see it.
@@ -89,6 +97,12 @@ def coverage(focus):
     return cells
 
 
+def window(a, b, low, high):
+    """A window between two points of the floor plan: its frame and the one upright bar in the middle."""
+    middle = [(p + q) / 2 for p, q in zip(a, b)]
+    return [("window", [(*a, low), (*b, low), (*b, high), (*a, high)]), ("sash", [(*middle, low), (*middle, high)])]
+
+
 def rect(x0, y0, x1, y1, z):
     return [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]
 
@@ -118,16 +132,18 @@ def scene(focus):
     right = []
     for item in TWIN["furniture"]:
         (x0, x1), (y0, y1), (z0, z1) = item["box"]
-        if x1 - x0 >= .2:
-            shapes.append((item["kind"], [(x0, W, z0), (x1, W, z0), (x1, W, z1), (x0, W, z1)]))
-        elif x0 < 1:
-            shapes.append((item["kind"], [(0, y0, z0), (0, y1, z0), (0, y1, z1), (0, y0, z1)]))
+        if item["kind"] == "whiteboard":
+            shapes.append(("whiteboard", [(0, y0, z0), (0, y1, z0), (0, y1, z1), (0, y0, z1)]))
+        elif x1 - x0 >= .2:
+            shapes += window((x0, W), (x1, W), z0, z1)
         else:
-            right.append(("opening", [(L, y0, z0), (L, y1, z0), (L, y1, z1), (L, y0, z1)]))
+            right += window((L, y0), (L, y1), z0, z1)
     (x0, x1), (y0, y1), top = room["table"]["x"], room["table"]["y"], room["table"]["top"]
     shapes += [("leg", [(x, y, 0), (x, y, top)]) for y in (y1 - .1, y0 + .1) for x in (x0 + .15, x1 - .15)]
     shapes.append(("outline" if cells or focus == "colour" else "table", rect(x0, y0, x1, y1, top)))
-    shapes.append(("door", [(room["door"][0], 0, 0), (room["door"][1], 0, 0)]))
+    d0, d1 = room["door"]
+    right += [("door", [(d0, 0, 0), (d0, 0, 2.1), (d1, 0, 2.1), (d1, 0, 0), (d0, 0, 0)]),
+              ("door", [(d1 - .12, 0, .95), (d1 - .12, 0, 1.15)])]  # its handle
     gx, gy, gw, gd = tiles["x"], tiles["y"], tiles["width"], tiles["depth"]
     gx1, gy1 = gx + tiles["columns"] * gw, gy + tiles["rows"] * gd
     shapes += [("tile", [(gx + i * gw, gy, H), (gx + i * gw, gy1, H)]) for i in range(tiles["columns"] + 1)]
@@ -170,7 +186,7 @@ def web_twin():
         "scenes": {str(focus or "overview"): [[role, short(points)] for role, points in scene(focus)]
                    for focus in (None, "lights") + tuple(LAYER_COLOURS)},
         "labels": [[words, *short([at])] for words, at in labels()], "projection": PROJECTION,
-        "lines": LINES, "colours": LAYER_COLOURS, "counts": COUNTS, "shades": SHADES,
+        "lines": LINES, "marks": MARKS, "colours": LAYER_COLOURS, "counts": COUNTS, "shades": SHADES,
         "room": [TWIN["room"]["length"], TWIN["room"]["width"], H], "plane": PLANE, "step": STEP,
         "spot": SPOT, "seen": SEEN, "watchers": WATCHERS,
         "places": {focus: short([(*at, H) if focus != "kinects" else at["at"] for at in TWIN[focus]])
@@ -252,16 +268,15 @@ class PanelTwin:
     def twin_styles(self, focus):
         """How each role of scene() looks in the current theme."""
         floor, wall = blend(self.bg, self.ink, 0.06), blend(self.bg, self.ink, 0.03)
-        colour = LAYER_COLOURS.get(focus, self.accent)
+        colour, glass = LAYER_COLOURS.get(focus, self.accent), blend(self.bg, "#7fb2e0", 0.8)
         styles = {
             "floor": dict(fill=floor, outline=self.border), "wall": dict(fill=wall, outline=self.border),
             "ceiling": dict(fill="", outline=self.border, dash=(2, 4)), "post": dict(fill=self.border, dash=(2, 4)),
             "whiteboard": dict(fill=blend(wall, self.ink, 0.30), outline=self.border),
-            "window": dict(fill=blend(wall, "#7fb2e0", 0.22), outline=blend(wall, "#7fb2e0", 0.6)),
-            "opening": dict(fill="", outline=blend(self.bg, "#7fb2e0", 0.8), width=2),
+            "window": dict(fill="", outline=glass, width=2), "sash": dict(fill=glass, width=2),
             "table": dict(fill=blend(self.bg, self.ink, 0.28), outline=blend(self.bg, self.ink, 0.35)),
             "outline": dict(fill="", outline=self.ink, width=2), "leg": dict(fill=blend(self.bg, self.ink, 0.35), width=2),
-            "door": dict(fill=self.ink, width=4), "tile": dict(fill=blend(wall, self.ink, 0.10)),
+            "door": dict(fill=blend(self.bg, self.ink, 0.6), width=2), "tile": dict(fill=blend(wall, self.ink, 0.10)),
             "vent": dict(fill=blend(self.bg, self.ink, 0.35), outline=self.ink),
         }
         styles.update(("seen%d" % n, dict(fill=blend(floor, colour, SHADES[n]), outline="")) for n in (1, 2, 3))
@@ -281,6 +296,13 @@ class PanelTwin:
         def words(x, y, text, anchor="e", colour=None):
             return canvas.create_text(x, y, text=text, anchor=anchor, fill=colour or self.ink,
                                       font=self.font("small"))
+
+        def mark(layer, x, y, size=1.0, tags=()):
+            """The sign of one kind of sensor (MARKS), in the room or in the legend."""
+            for shape, left, top, right, bottom, inside in MARKS[layer]:
+                (canvas.create_oval if shape == "oval" else canvas.create_rectangle)(
+                    x + left * size, y + top * size, x + right * size, y + bottom * size, outline="", tags=tags,
+                    fill=self.bg if inside else LAYER_COLOURS[layer])
 
         def soft(spots, radius, floor):
             """Round patches of light that melt into each other: every wide ring first, then the bright middles."""
@@ -312,10 +334,7 @@ class PanelTwin:
                 elif role == "glow":
                     soft([(at, LAYER_COLOURS["colour"]) for at in points], .75, floor)
                 elif kind in ("sensor", "device"):
-                    r = 8 if kind == "device" else 4 if focus else 3
-                    (canvas.create_rectangle if kind == "device" else canvas.create_oval)(
-                        flat[0] - r, flat[1] - r * .8, flat[0] + r, flat[1] + r * .8,
-                        fill=LAYER_COLOURS[layer], outline=self.ink if kind == "device" else "")
+                    mark(layer, *flat, 1 if kind == "device" or focus else .7)  # all at once, the ceiling stays calm
                 elif role in LINES:
                     canvas.create_line(flat, **styles[role])
                 else:
@@ -335,15 +354,18 @@ class PanelTwin:
                 entries = [(blend(floor, LAYER_COLOURS[focus], SHADES[n]), text)
                            for n, text in ((1, "1"), (2, "2"), (3, "3 or more sensors"))]
             elif focus == "air":
-                entries = [(LAYER_COLOURS["air"], "Air monitor"), (blend(self.bg, self.ink, 0.35), "Fresh-air vent")]
+                entries = [("air", "Air monitor"), (blend(self.bg, self.ink, 0.35), "Fresh-air vent")]
             elif focus is None:
-                entries = [(LAYER_COLOURS[layer], "%d %s" % (count, name)) for layer, count, name in COUNTS]
+                entries = [(layer, "%d %s" % (count, name)) for layer, count, name in COUNTS]
             else:
                 entries = []
-            for colour, text in reversed(entries):
+            for sign, text in reversed(entries):  # a kind of sensor, or the colour of an area
                 x = canvas.bbox(words(x, 15, text))[0] - 6
-                canvas.create_rectangle(x - 14, 8, x, 22, fill=colour, outline="")
-                x -= 30
+                if sign in MARKS:
+                    mark(sign, x - 9, 15)
+                else:
+                    canvas.create_rectangle(x - 14, 8, x, 22, fill=sign, outline="")
+                x -= 34
 
         def show_spot():
             canvas.delete("spot")
@@ -356,8 +378,7 @@ class PanelTwin:
             for place in seen_from:
                 x, y = p(*place)
                 canvas.create_line(x, y, *at, fill=self.ink, width=2, tags="spot")
-                canvas.create_oval(x - 7, y - 6, x + 7, y + 6, fill=LAYER_COLOURS[focus], outline=self.ink, width=2,
-                                   tags="spot")
+                mark(focus, x, y, 1.3 if focus == "kinects" else 1.8, "spot")
             canvas.create_oval(at[0] - 9, at[1] - 9, at[0] + 9, at[1] + 9, fill=self.ink, outline=self.bg, width=2,
                                tags="spot")
             canvas.itemconfig(words(canvas.winfo_width() - 4, height - 14, sentence), tags="spot")

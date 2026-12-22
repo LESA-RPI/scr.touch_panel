@@ -58,7 +58,7 @@ OUTLET_NOTES = {
              "Heating, cooling and air readings may stop.",
              "Everything on the HVAC outlet gets power again."),
 }
-READINGS_BACK = " If their readings do not come back afterwards, use Restart room services."
+READINGS_BACK = " If their readings do not come back afterwards, use Restart room software."
 
 
 def card(blocks, title="", side=(), **more):
@@ -161,13 +161,13 @@ class Page:
         """Changes `field` of the whole command `args`; the light follows when it is let go.
         `shown` says what there is instead of a value."""
         return {"is": "slider", "name": item["label"], "unit": item["unit"], "low": item["low"], "high": item["high"],
-                "step": item["step"], "nudge": nudge or item["step"], "colour": colour, "do": do, "args": args, "shown": shown,
+                "step": item["step"], "nudge": nudge or item.get("nudge", item["step"]), "per": item.get("per", 1), "colour": colour, "do": do, "args": args, "shown": shown,
                 "words": item.get("words", []), "track": item.get("track", []),
                 "field": field, "value": (args["values"] if do == "channels" else args)[field],
                 "why": self.why[COMMANDS[do].needs]}
 
     def undo(self):
-        return [self.button("Undo", "undo", icon="return")] if self.panel.undo_available() else []
+        return [self.button("Undo", "undo", icon="undo")] if self.panel.undo_available() else []
 
     def lights(self, extra=(), **more):
         """What the lights are doing, and what helps when that is not right."""
@@ -293,11 +293,11 @@ def lights(page):
             page.slider({"label": name, "low": 0, "high": 100, "step": 1, "unit": "%"}, "channels", mix, index, 5, colour)
             for index, (name, colour) in enumerate(zip(CHANNELS, CHANNEL_COLOURS))]}],
         "Colour", [text("Start from a scene, then pull the bars.", "muted", "small")], fill=True)], [
-        card([page.slider(item, "cct", white, item["id"], shown=colour) for item in WHITE_LIGHT], "White",
+        card([page.slider(item, "cct", white, item["id"], shown=colour and (colour if item["id"] == "cct" else "–")) for item in WHITE_LIGHT], "White",
              [page.button(PREVIOUS_ON["label"], "cct", PREVIOUS_ON["arguments"])]),
         card([buttons([page.button(item["label"], "programme", {"name": item["id"]}, label="Start " + item["label"])
                        for item in PROGRAMMES] + [page.button("Stop", "stop", label="Stop programmes")]),
-              text("Each changes the light by itself until you press Stop or choose another light.", "muted", "small")], "Programmes", fill=True)]], (3, 2), fill=True),
+              text("Sun and Circ change the light by themselves until you press Stop or choose another light.", "muted", "small")], "Programmes", fill=True)]], (3, 2), fill=True),
         card([page.lights(switch, beside=True)], foot=True)]
 
 
@@ -365,7 +365,7 @@ def system(page, topic="", step=""):
     if panel.card_trouble():
         rows.append(("Memory card", "Cannot save", "warning"))
     blinds = panel.blind_state()
-    rows.append(("Blinds", blinds["detail"] if blinds["available"] else blinds["reason"],
+    rows.append(("Blinds", blinds["reason"],
                  "warning" if blinds["blocked"] else "muted"))
     return [columns([[
         card([values(rows), text(*checked, size="small")], "Room health", [page.button("Refresh", "refresh_status")]),

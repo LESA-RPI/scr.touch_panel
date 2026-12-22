@@ -5,13 +5,13 @@ import { button, chip, say, status } from './blocks.js';
 import { spotAt } from './tour.js';
 import { view, question } from './painter.js';
 
-// page: [icon, name in the menu, heading]
+// page: [name in the menu, heading]; its icon has the page's name
 const PAGES = {
-  home: ['home', 'Home', '<span class="long">Smart </span>Conference Room'],
-  lights: ['lighting', 'Lights', 'Lights'],
-  help: ['help', 'Help', 'Help'],
-  tour: ['tour', 'Tour', 'Room tour'],
-  settings: ['tools', 'Settings', 'Settings'],
+  home: ['Home', '<span class="long">Smart </span>Conference Room'],
+  lights: ['Lights', 'Lights'],
+  help: ['Help', 'Help'],
+  tour: ['Tour', 'Room tour'],
+  settings: ['Settings', 'Settings'],
 };
 const $ = (id) => document.getElementById(id);
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -36,8 +36,8 @@ function render() {
   document.documentElement.dataset.theme = theme || (dark.matches ? 'dark' : 'light');
   if (interacting) return;
   const [page, address] = route();
-  const menu = Object.entries(PAGES).map(([id, [kind, name]]) =>
-    `<a href="#${id}" ${id === page ? 'aria-current="page"' : ''}>${icon(kind)}<span>${name}</span></a>`).join('');
+  const menu = Object.entries(PAGES).map(([id, [name]]) =>
+    `<a href="#${id}" ${id === page ? 'aria-current="page"' : ''}>${icon(id)}<span>${name}</span></a>`).join('');
   draw($('rail'), `<a class="brand" href="#home"><img src="/logo.jpg" alt="LESA"></a>${menu}`);
   draw($('tabbar'), menu);
   const legacy = store.reachable && store.state?.page === 'legacy'
@@ -50,7 +50,7 @@ function render() {
   const body = store.content && store.lastOk ? view(address) : '<p class="muted">Connecting to the touch panel…</p>';
   // The page before stays until the panel has described this one: a moment, and nothing jumps.
   if (body !== null) draw($('page'), `${legacy}
-    <header class="pagehead"><h1>${PAGES[page][2]} <small class="beta">Beta</small></h1>${chip()}</header>${away}
+    <header class="pagehead"><h1>${PAGES[page][1]} <small class="beta">Beta</small></h1>${chip()}</header>${away}
     ${body}`);
   if (asked) {
     draw($('sheet').firstElementChild, question(asked, ticked));

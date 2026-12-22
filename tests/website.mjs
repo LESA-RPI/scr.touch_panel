@@ -87,6 +87,8 @@ class Tab {
     await this.run('document.fonts.ready.then(() => true)');
   }
   async picture(name) {
+    const slip = await this.run('/undefined|NaN|\\[object|%[ds]/.exec(document.body.innerText)?.[0]');
+    if (slip) problems.push(`${name}: says "${slip}"`);
     if (await this.run('document.documentElement.scrollWidth > innerWidth')) problems.push(`${name}: wider than the screen`);
     for (const size of this.device === 'phone' ? [[320, 640], [740, 360], SIZES.phone] : [SIZES[this.device]]) {
       await this.size(0, size);

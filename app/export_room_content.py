@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+from panel_icons import KINDS
 from panel_pages import START, offline_pages
 from panel_twin import web_twin
 from design_tokens import css
@@ -11,50 +12,11 @@ import xml.etree.ElementTree as ET
 
 
 def content():
-    names = {
-        "tools": "sliders-horizontal",
-        "home": "house",
-        "lighting": "lightbulb",
-        "on": "lightbulb",
-        "return": "arrow-left",
-        "dropdown": "chevron-right",
-        "off": "lightbulb-off",
-        "scenes": "layers",
-        "sensors": "flask-conical",
-        "appearance": "sun-moon",
-        "clock": "calendar-days",
-        "screen": "monitor",
-        "system": "activity",
-        "about": "info",
-        "guide": "book-open",
-        "help": "circle-question-mark",
-        "tour": "book-open",
-        "legacy": "external-link",
-    }
-    names.update(
-        {
-            "weather-" + name: name
-            for name in (
-                "sun",
-                "moon",
-                "cloud-sun",
-                "cloud-moon",
-                "cloud",
-                "cloud-rain",
-                "cloud-snow",
-                "cloud-lightning",
-                "cloud-fog",
-                "circle-question-mark",
-            )
-        }
-    )
     folder = Path(__file__).resolve().parents[1] / "assets/icons/svg"
-    names.update({path.stem: path.stem for path in sorted(folder.glob("*.svg"))})
+    names = dict({path.stem: path.stem for path in sorted(folder.glob("*.svg"))}, **KINDS)
     icons = {}
     for key, name in names.items():
-        svg = ET.parse(
-            Path(__file__).resolve().parents[1] / "assets/icons/svg" / (name + ".svg")
-        ).getroot()
+        svg = ET.parse(folder / (name + ".svg")).getroot()
         icons[key] = [
             {"tag": node.tag.split("}")[-1], "attributes": node.attrib} for node in svg
         ]

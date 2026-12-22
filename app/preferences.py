@@ -50,11 +50,11 @@ def hourly(first, last):
 # website's "setting" command all come from this table, so a new setting is added here only.
 Setting = collections.namedtuple("Setting", "default page title choices note needs")
 SETTINGS = {
-    "idle_timeout": Setting(300, "screen", "Screen saver", (
+    "idle_timeout": Setting(300, "screen", "Idle clock", (
         ("Off", 0), ("1 minute", 60), ("5 minutes", 300), ("15 minutes", 900)),
-        "Touch it to come back to Home.", None),
-    "weekly_restart": Setting(True, "power", "Weekly restart", (("Allowed", True), ("Paused", False)),
-                              "Room services restart once a week at 4 am when nobody is here. "
+        "Shows the time when nobody touches the screen.", None),
+    "weekly_restart": Setting(True, "power", "Weekly restart", (("On", True), ("Paused", False)),
+                              "The room software restarts once a week at 4 am when nobody is here. "
                               "Pause it for long recordings.", None),
     "theme": Setting("auto", "screen", "Theme", (
         ("Light", "light"), ("Dark", "dark"), ("Automatic", "auto")),

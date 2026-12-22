@@ -5,9 +5,8 @@ export const esc = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // Lucide outline icons, exported by the panel (app/export_room_content.py).
-const ALIASES = { on: 'lighting', health: 'system' }; // panel guide icon names
 export function icon(name, cls = '') {
-  const parts = store.content?.icons?.[ALIASES[name] || name];
+  const parts = store.content?.icons?.[name];
   if (!parts) return '';
   const body = parts
     .map((p) => `<${p.tag} ${Object.entries(p.attributes).map(([k, v]) => `${k}="${esc(v)}"`).join(' ')}/>`)

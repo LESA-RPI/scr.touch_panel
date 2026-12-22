@@ -17,21 +17,21 @@ from scr_touch_panel_lights import PRESETS
 
 
 BLINDS_UNCONFIRMED = "Blinds may not have finished moving. Check them, then press Check connection."
-# Room services leak memory; restart them weekly in the quiet hour when nobody is using the panel.
+# The room software leaks memory; restart them weekly in the quiet hour when nobody is using the panel.
 RESTART_HINT = " If that does not help, press Restart lights."
 SERVICES_RETRY_S, SERVICES_TRIES = 1800, 3  # after a power cut: how often, and then a person has to look
 AUTO_RESTART_DAYS, AUTO_RESTART_HOUR, AUTO_RESTART_IDLE_S = 7, 4, 2 * 3600
-# How the room is, in a word: (label, icon, tone). The panel's badge and the website's chip show this.
-CHECKING, CHECK_NEEDED = ("Checking", "clock", "busy"), ("Check needed", "link-off", "warning")
+# How the room is, in a word: (label, tone). The panel's badge and the website's chip show this.
+CHECKING, CHECK_NEEDED = ("Checking", "busy"), ("Check needed", "warning")
 STATUS = {
-    "ready": ("Ready", "link-ok", "good"),
-    "applying": ("Sending", "clock", "busy"),
+    "ready": ("Ready", "good"),
+    "applying": ("Sending", "busy"),
     "connecting": CHECKING, "checking": CHECKING, "returning": CHECKING,
-    "restarting": ("Restarting", "clock", "busy"),
+    "restarting": ("Restarting", "busy"),
     "failed": CHECK_NEEDED, "uncertain": CHECK_NEEDED,
-    "disconnected": ("Offline", "link-off", "off"),
-    "legacy": ("Legacy", "original", "off"),
-    "preview": ("Preview", "link-off", "off"),
+    "disconnected": ("Offline", "off"),
+    "legacy": ("Legacy", "off"),
+    "preview": ("Preview", "off"),
 }
 STATUS_DETAIL = {"ready": "The lights are ready to use.", "applying": "Waiting for the lights to confirm."}
 
@@ -157,9 +157,9 @@ class PanelRecovery:
             result.update(status="checking", title="Checking the lights", detail="Reading the lights. Light levels stay as they are.", can_check=False)
         actions = self.room_actions
         if self.restarting():
-            title = {"restart-services": "Restarting room services",
+            title = {"restart-services": "Restarting the room software",
                      "restart-computer": "Restarting the room computer",
-                     "power-cycle-lights": "Power-cycling lights"}.get(self.restarting(), "Restarting lights")
+                     "power-cycle-lights": "Resetting the light power"}.get(self.restarting(), "Restarting the lights")
             result.update(status="restarting", title=title,
                           detail=(actions.progress if actions.running in RESTARTS else
                                   "Waiting for the room computer to come back." if self.restart and self.restart.phase == "away" else
@@ -185,8 +185,8 @@ class PanelRecovery:
         fault = (self.card_trouble() or self.fault_text()) if key == "ready" else ""
         if not self.args.live_lights:
             key = "preview"
-        label, icon, tone = CHECK_NEEDED if fault or key == "ready" and self.light_problem else STATUS[key]
-        return {"key": key, "label": label, "icon": icon, "tone": tone,
+        label, tone = CHECK_NEEDED if fault or key == "ready" and self.light_problem else STATUS[key]
+        return {"key": key, "label": label, "tone": tone,
                 "go": LIGHTS_HELP if self.lights_in_trouble() else "settings/system",  # where the words that help are
                 "detail": fault or STATUS_DETAIL.get(key) or recovery["detail"]}
 

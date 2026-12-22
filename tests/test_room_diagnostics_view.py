@@ -83,7 +83,7 @@ def test_the_status_word_opens_what_helps(view):
     view.connection_badge.invoke()
     view.root.update()
     assert view.address() == LIGHTS_HELP
-    shown(view, "Check connection", "Restart lights", "Restart room services", "Power-cycle lights", "Open Legacy")
+    shown(view, "Check connection", "Restart lights", "Restart room software", "Reset light power", "Open Legacy")
     assert button(view, "Check connection").cget("state") == "normal"
     assert not worker.stdin.getvalue()
     view.worker = None
@@ -112,7 +112,7 @@ def test_home_and_system_blind_status_follow_connection_permission_and_busy_stat
     assert "Ready" in words(view)
     view.pending = {"action": "blind"}
     view.tick()
-    assert "Room controls busy" in words(view)
+    assert "Wait a moment" in words(view)
     view.pending = None
     view.open_home()
     view.root.update()
@@ -210,7 +210,7 @@ def test_restart_room_services_is_in_help_and_runs_weekly_only_when_quiet(view, 
     view.recovery.path = None
     view.go(LIGHTS_HELP)
     view.root.update()
-    assert button(view, "Restart room services").cget("state") == "normal"
+    assert button(view, "Restart room software").cget("state") == "normal"
 
     quiet = SimpleNamespace(tm_hour=panel_recovery.AUTO_RESTART_HOUR, tm_yday=100)
     monkeypatch.setattr(panel_recovery, "localtime", lambda: quiet)

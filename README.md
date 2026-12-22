@@ -22,7 +22,7 @@ whether the room accepted a request. **Settings → Preferences** can lock or hi
   press it and choose **Check connection**.
   The check keeps the current light levels. Wait for Ready before making another change.
 - **Help → Lights don't respond** lists what to try, the quickest first: Check connection, Restart lights,
-  Restart room services, Power-cycle lights. Each restart asks first and says what happens. A grey button says why
+  Restart room software, Reset light power. Each restart asks first and says what happens. A grey button says why
   when pressed. **Settings → System** restarts the touch panel itself.
   Restart lights keeps the lights on unless one is off the network; then the room is dark for
   about a minute. Wait for the follow-up check; after an error, choose **Check connection**.
@@ -31,7 +31,7 @@ whether the room accepted a request. **Settings → Preferences** can lock or hi
 - If a light or the room software stays down for 15 minutes, **Home** says what and since when.
 - After a power cut the panel starts the room software again by itself, once the room computer is back. If the panel
   itself stops, it starts again within a minute or two and only reads the lights.
-- Room services restart themselves weekly in the early morning when nobody is using the panel. Pause this
+- The room software restarts itself weekly in the early morning when nobody is using the panel. Pause this
   in Settings → Power.
 - **Legacy** opens the original app from **Settings → System**, or as the last step in Help.
   Website lighting pauses while Legacy is open. Choose **Home** to return to Beta.

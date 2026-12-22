@@ -14,13 +14,13 @@ VERBS = {"status": 30, "restart-lights": 330, "power-cycle-lights": 330, "restar
          "restart-computer": 60}  # seconds
 OUTLETS = {"TOF sensors": "tof", "HVAC": "hvac"}  # the ones a person may switch: name on the strip, name in the verb
 VERBS.update(("outlet-%s-%s" % (name, word), 60) for name in OUTLETS.values() for word in ("on", "off"))
-RESTART_NAMES = {"restart-lights": "Restart lights", "power-cycle-lights": "Power-cycle lights",
-                 "restart-services": "Restart room services", "restart-computer": "Restart room computer"}
+RESTART_NAMES = {"restart-lights": "Restart lights", "power-cycle-lights": "Reset light power",
+                 "restart-services": "Restart room software", "restart-computer": "Restart room computer"}
 RESTART_NOTES = {
     "restart-lights": "The light software restarts and the panel checks all ten lights, about 30 seconds. The lights stay on. If a light is not answering, they are also switched off and on, and the room is dark for about a minute.",
     "power-cycle-lights": "The ceiling lights are switched off and on at the power strip. The room is dark for about a minute, then the panel checks all ten lights. Use this when a light is still missing after Restart lights.",
     "restart-services": "All the room computer's software restarts: lights, blinds, sensors, Sun/Circ and the TV display. The lights stay as they are; controls pause for about 2 minutes. Use this when the room feels slow or Room health asks for it.",
-    "restart-computer": "The room computer switches off and on, then starts the room software again, about 5 minutes. The lights stay as they are; controls pause. Anything else open on that computer is closed. Use this when Restart room services did not help.",
+    "restart-computer": "The room computer switches off and on, then starts the room software again, about 5 minutes. The lights stay as they are; controls pause. Anything else open on that computer is closed. Use this when Restart room software did not help.",
 }
 RESTARTS = tuple(RESTART_NAMES)
 COMPUTER_BACK_S, COMPUTER_LOOK_S = 600, 40  # a restarted room computer answers well before this; look this often
@@ -125,7 +125,7 @@ class RoomActions:
         return finished
 
     def rows(self):
-        """Plain-language Room services rows from the last status reply."""
+        """Plain-language rows from the last status reply."""
         if self.reachable is False:
             return [{"name": "Room computer", "state": "missing",
                      "text": "Not reachable · lighting may still work"}]
@@ -145,7 +145,7 @@ class RoomActions:
             ("Ceiling lights", "%s of 10 answering" % lights, lights == 10),
             ("Room software", ", ".join(stopped) + " stopped" if stopped else "Running" + since, not stopped),
             ("Room computer memory",
-             "%.1f GB free" % (free / 1024.0) + (" · press Restart room services" if low else "")
+             "%.1f GB free" % (free / 1024.0) + (" · press Restart room software" if low else "")
              if isinstance(free, int) else "Unknown", not low),
         ]
         power = status.get("power")

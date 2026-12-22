@@ -23,7 +23,7 @@ remove more than they add.
   The checks find pages by themselves and fail on cut-off text; `tests/room.py HOST --fit` does so on the real screen.
 - **Room safety:** one controller owns each piece of hardware. Restart room
   services only through the fixed actions in `room/room_action.py` (the panel's
-  Restart lights, Restart room services, Power-cycle lights and the weekly
+  Restart lights, Restart room software, Reset light power and the weekly
   restart) or with the researcher's yes; never install packages on room
   machines to make something work.
   Uncertain light results block changes and retries until checked. Before a live

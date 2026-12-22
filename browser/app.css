@@ -166,15 +166,14 @@ input[type=range]:disabled{--line:var(--control);--accent:var(--muted);opacity:.
 .twin .ceiling,.twin .post{fill:none;stroke:var(--border);stroke-dasharray:4 6}
 .twin .tile{stroke:var(--border);opacity:.6}
 .twin .whiteboard,.twin .table{fill:var(--control);stroke:var(--muted)}
-.twin .window{fill:#7fb2e0;fill-opacity:.22;stroke:#7fb2e0;stroke-opacity:.6}
-.twin .opening{fill:none;stroke:#7fb2e0;stroke-width:2.5}
+.twin :is(.window,.sash){fill:none;stroke:#7fb2e0;stroke-width:2.5}
 .twin .outline{fill:none;stroke:var(--ink);stroke-width:2.5}
 .twin .leg{stroke:var(--muted);stroke-width:3}
-.twin .door{stroke:var(--ink);stroke-width:6}
+.twin .door{stroke:var(--muted);stroke-width:2.5}
 .twin .light{stroke:var(--border)}
 .twin .light.dim{fill-opacity:.35}
 .twin .vent{fill:var(--muted);stroke:var(--ink)}
-.twin .device,.twin .foot{stroke:var(--ink);stroke-width:2;padding:0}
+.twin .foot{stroke:var(--ink);stroke-width:2;padding:0}
 .twin .person{stroke:var(--ink);stroke-width:5}
 .twin .sight{stroke:var(--ink);stroke-width:2}
 .twin .head{stroke:var(--bg);stroke-width:2}

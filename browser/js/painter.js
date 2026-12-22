@@ -58,7 +58,7 @@ const PAINT = {
       ${amount(item)}${slider(item)}</div>`).join(''),
   // The panel's clock: shown only while the panel is answering, so it is never an old time.
   clock: ({ time, date }) => (store.reachable && S().available ? `<div class="time">${esc(time)}</div><div class="muted">${esc(date)}</div>` : ''),
-  weather: (now) => `<div class="wx">${icon(`weather-${now.icon}`)}<div>${esc(now.text)}<div class="muted small">${esc(now.note)}</div></div></div>`,
+  weather: (now) => `<div class="wx">${icon(now.icon)}<div>${esc(now.text)}<div class="muted small">${esc(now.note)}</div></div></div>`,
   twin: ({ focus }) => twin(focus),
   code: ({ text }) => `<pre><code>${esc(text)}</code></pre>`,
   // What only the touch panel can do is named, not drawn as a dead button.

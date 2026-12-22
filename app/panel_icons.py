@@ -4,32 +4,16 @@ from pathlib import Path
 from design_tokens import THEMES, WEATHER_ACCENTS
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets" / "icons"
-KINDS = {
-    "room": "sliders-horizontal",
-    "advanced": "sliders-horizontal",
-    "sensors": "flask-conical",
-    "health": "activity",
-    "system": "activity",
-    "clock": "clock",
-    "date": "calendar-days",
-    "link-ok": "circle-check",
-    "link-off": "circle-slash",
-    "on": "lightbulb",
-    "white": "lightbulb",
-    "off": "lightbulb-off",
-    "lighting": "lightbulb",
-    "scene": "layers",
-    "scenes": "layers",
+KINDS = {  # the pages and buttons that are not named after their drawing; the website gets the same list
     "home": "house",
-    "guide": "book-open",
+    "lights": "lightbulb",
     "help": "circle-question-mark",
     "tour": "book-open",
-    "about": "info",
-    "appearance": "sun-moon",
-    "screen": "monitor",
-    "original": "external-link",
-    "return": "arrow-left",
-    "dropdown": "chevron-right",
+    "settings": "sliders-horizontal",
+    "on": "lightbulb",
+    "off": "lightbulb-off",
+    "undo": "undo-2",
+    "dropdown": "chevron-right",  # turned downwards
 }
 
 

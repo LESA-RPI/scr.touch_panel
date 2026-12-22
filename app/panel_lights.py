@@ -230,7 +230,8 @@ class PanelLights:
             self.apply(intent[0], immediate=True, **intent[1])
 
     def blind_state(self):
-        busy = self.light_busy() or self.page == "legacy" or self.ownership_blocked()
+        wait = ("Restarting" if self.restarting() else "Check the lights first" if self.ownership_blocked()
+                else "Wait a moment" if self.light_busy() or self.page == "legacy" else "")
         readiness = blind_readiness(
             self.settings["blinds_enabled"],
             bool(
@@ -238,15 +239,15 @@ class PanelLights:
                 and self.worker_ready
                 and self.worker and self.worker.poll() is None
             ),
-            busy,
+            wait,
         )
         recovery = self.recovery
         blocked = bool(recovery.state["blinds_blocked"]
                        and not (self.pending and self.pending.get("action") == "blind"))
         if blocked:
-            readiness.update(available=False, detail=BLINDS_UNCONFIRMED, reason=BLINDS_UNCONFIRMED)
+            readiness.update(available=False, reason=BLINDS_UNCONFIRMED)
         elif recovery.error:
-            readiness.update(available=False, detail=CARD_TROUBLE, reason="The panel cannot save")
+            readiness.update(available=False, reason="The panel cannot save")
         return dict(readiness, blocked=blocked)
 
     def blind_command(self, name):
@@ -254,7 +255,7 @@ class PanelLights:
             raise ValueError("Unknown blind action")
         readiness = self.blind_state()
         if not readiness["available"]:
-            self.status_text.set("Blinds · " + readiness["detail"])
+            self.status_text.set("Blinds · " + readiness["reason"])
             return False
         if not self.request("blind", {"name": name}):
             return False

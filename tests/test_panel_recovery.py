@@ -98,7 +98,7 @@ def test_blind_interlock_survives_lighting_read_and_helper_replacement(recoverab
     reply("ready", fixtures=10, blinds_connected=True)
     state = panel_remote.snapshot(view)
     assert not state["can"]["on"] and view.blind_state()["blocked"]
-    assert view.blind_state()["detail"] == panel_recovery.BLINDS_UNCONFIRMED
+    assert view.blind_state()["reason"] == panel_recovery.BLINDS_UNCONFIRMED
     assert not view.blind_command("open")
 
     view.check_connection(acknowledge_blinds=False)

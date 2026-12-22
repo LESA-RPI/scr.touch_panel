@@ -14,11 +14,11 @@ export function button(action, text, { args = {}, label = text, cls = '', kind =
     ${aria ? `aria-label="${esc(aria)}"` : ''} ${on === null ? '' : `aria-pressed="${on}"`} ${why ? `aria-disabled="true" title="${esc(why)}"` : ''}>${kind ? icon(kind) : ''}${text}</button>`;
 }
 // A slider's value in words, such as "Warm, 2,700 K": the same as say() in app/panel_painter.py.
-export function say({ words = [], unit, shown }, value) {
+export function say({ words = [], unit, shown, per = 1 }, value) {
   const word = words.find(([below]) => value < below);
-  return shown || `${word ? `${word[1]}, ` : ''}${num(value)}${unit}`;
+  return shown || `${word ? `${word[1]}, ` : ''}${num(Math.round(value / per))}${unit}`;
 }
-export const amount = (item) => `<b class="amount" data-shows="${esc(item.name)}" data-say="${json({ words: item.words, unit: item.unit })}">${esc(say(item, item.value))}</b>`;
+export const amount = (item) => `<b class="amount" data-shows="${esc(item.name)}" data-say="${json({ words: item.words, unit: item.unit, per: item.per })}">${esc(say(item, item.value))}</b>`;
 // − slider +. It sends when let go; `args` is the whole command and `field` the part it changes.
 export function slider({ name, low, high, step, nudge, do: action, args, field, value, why, track, colour }) {
   const at = (v) => (Array.isArray(args.values) ? { values: args.values.map((old, i) => (i === field ? v : old)) } : { ...args, [field]: v });

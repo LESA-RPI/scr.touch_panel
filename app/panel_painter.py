@@ -30,7 +30,7 @@ def shape(block):
 def say(item, value):
     """A slider's value in words, such as "Warm, 2,700 K". The website's say() (blocks.js) does the same."""
     word = next((word + ", " for below, word in item["words"] if value < below), "")
-    return item["shown"] or "%s%s%s" % (word, "{:,}".format(value), item["unit"])
+    return item["shown"] or "%s%s%s" % (word, "{:,}".format(round(value / item["per"])), item["unit"])
 
 
 class Painting:

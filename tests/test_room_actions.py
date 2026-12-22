@@ -73,7 +73,7 @@ def test_status_becomes_plain_language_rows(key):
     assert rows["Ceiling lights"]["text"] == "9 of 10 answering" and rows["Ceiling lights"]["state"] == "missing"
     assert rows["Room software"] == {"name": "Room software", "state": "missing",
                                      "text": "Sun/Circ and TV display stopped"}
-    assert "press Restart room services" in rows["Room computer memory"]["text"]
+    assert "press Restart room software" in rows["Room computer memory"]["text"]
     assert rows["Power strip"]["text"] == "Off: TOF sensors"
     assert actions.status_seen == actions.status_at
     assert not actions.due()

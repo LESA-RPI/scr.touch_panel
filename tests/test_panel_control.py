@@ -29,12 +29,12 @@ def envelope(action="off", arguments=None, session="current", id="test-command-0
 @pytest.mark.parametrize("connected", [False, True])
 @pytest.mark.parametrize("busy", [False, True])
 def test_blind_readiness_prioritizes_connection_without_changing_permission(enabled, connected, busy):
-    state = blind_readiness(enabled, connected, busy)
+    state = blind_readiness(enabled, connected, "Wait a moment" if busy else "")
     assert state["enabled"] is enabled and state["connected"] is connected
     assert state["available"] is (enabled and connected and not busy)
     assert state["reason"] == (
         "Not connected" if not connected else "Locked in settings" if not enabled
-        else "Room controls busy" if busy else "Ready"
+        else "Wait a moment" if busy else "Ready"
     )
 
 
@@ -176,11 +176,9 @@ def test_blinds_need_permission_and_a_connection():
     for name in ("lift", "open", "close"):
         assert command(envelope("blind", {"name": name}))
         assert not state.blind_command(name)
-    assert state.blind_state()["detail"] == "Disabled"
     assert state.blind_state()["reason"] == "Not connected"
     state.settings["blinds_enabled"] = True
     assert not state.blind_command("open")
-    assert state.blind_state()["detail"] == "Disabled"
     assert state.blind_state()["reason"] == "Not connected"
     state.blinds_connected = state.worker_ready = True
     state.worker = SimpleNamespace(poll=lambda: None)

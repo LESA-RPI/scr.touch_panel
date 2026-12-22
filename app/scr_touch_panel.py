@@ -362,8 +362,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.body.pack()
         self.render()
 
-    RAIL = (("Home", "home", "home"), ("Lights", "lighting", "lights"),
-            ("Help", "help", "help"), ("Tour", "tour", "tour"), ("Settings", "advanced", "settings"))
+    RAIL = "home", "lights", "help", "tour", "settings"
 
     def build_rail(self):
         """One left rail on every page, with Settings at the bottom."""
@@ -375,11 +374,11 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             brand.config(bg=self.surface, fg=self.accent)
             brand.pack(pady=(18, 18))
         self.rail_buttons = []
-        for text, icon, key in self.RAIL:
+        for key in self.RAIL:
             at_end = {"side": "bottom", "pady": (0, 2 * GAP)} if key == "settings" else {"pady": (0, GAP)}
             place = self.fixed(self.rail, height=100, fill="x", padx=12, **at_end)  # bold text never moves it
-            button = self.button(place, text, lambda key=key: self.go(key))
-            button.config(compound="top", padx=4, pady=0, image=self.icon(icon, self.ink, 30))
+            button = self.button(place, key.capitalize(), lambda key=key: self.go(key))
+            button.config(compound="top", padx=4, pady=0, image=self.icon(key, self.ink, 30))
             button._rail = key
             button.pack(fill="both", expand=True)
             self.rail_buttons.append(button)

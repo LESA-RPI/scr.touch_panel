@@ -36,7 +36,7 @@ def test_visible_binary_choices_and_longer_menus_save_without_room_requests(view
     select(view, "Time format", "12-hour")
     select(view, "Temperature", "Celsius (°C)")
     assert view.settings["clock_format"] == "12" and view.settings["temperature_unit"] == "c"
-    select(view, "Screen saver", "15 minutes")
+    select(view, "Idle clock", "15 minutes")
     select(view, "Blinds on Home", "Hidden")
     assert view.settings["idle_timeout"] == 900 and view.settings["home_blinds"] is False
 
