@@ -5,7 +5,7 @@ import panel_icons
 import tkinter as tk
 from design_tokens import THEMES
 from io import BytesIO
-from panel_common import FONT, GAP, TEXT, TIPS, TOUCH
+from panel_common import FONT, GAP, TEXT, TOUCH
 
 
 class PanelWidgets:
@@ -21,6 +21,9 @@ class PanelWidgets:
             bg=parent.cget("bg"),
             anchor="w",
             justify="left",
+            bd=0,
+            padx=0,
+            pady=0,
         )
 
     def wrap_label(self, label):
@@ -47,12 +50,6 @@ class PanelWidgets:
         """Small muted explanation under a control."""
         return self.text(parent, text, "small", True, pady=(GAP // 2, 0), **pack)
 
-    def link_button(self, parent, text, icon, action):
-        """A row that opens a page or topic: icon, words, and a chevron on the right."""
-        button = self.button(parent, text + "  ›", action)
-        button.config(image=self.icon(icon, self.icon_colour, 24), compound="left", anchor="w")
-        return button
-
     def button(self, parent, text, action, accent=False, size="body"):
         """TOUCH tall in any font: the padding is whatever the text leaves over."""
         button = tk.Button(
@@ -61,7 +58,7 @@ class PanelWidgets:
             command=action,
             font=self.font(size, accent),
             fg=self.ink,
-            bg=self.control,
+            bg=self.bg,  # Tk hatches the picture of a grey button in its first colour
             activebackground=self.pressed_colour(),
             activeforeground=self.ink,
             disabledforeground=self.muted,
@@ -74,28 +71,15 @@ class PanelWidgets:
             pady=0,
             takefocus=True,
         )
-        button.config(pady=max(0, (TOUCH - button.winfo_reqheight()) // 2))
+        button.config(bg=self.control, pady=max(0, (TOUCH - button.winfo_reqheight()) // 2))
         if accent:  # the one main action: LESA blue
             button.config(bg=self.accent, fg=self.selected_ink, activebackground=self.accent_pressed,
                           activeforeground=self.selected_ink, highlightbackground=self.accent,
                           highlightcolor=self.accent)
-        button.bind("<ButtonPress-1>", lambda event: self.show_tip(text), add="+")
         button.bind("<FocusIn>", lambda event: button.config(
             highlightcolor=self.ink if self.keyboard_navigation else button.cget("bg")
         ), add="+")
         return button
-
-    def show_tip(self, text):
-        if (
-            self.settings["hints"]
-            and not self.pending
-            and not self.release_target
-            and not self.closing
-            and self.light_state != "failed"
-        ):
-            tip = TIPS.get(text)
-            if tip:
-                self.status_text.set(tip)
 
     def button_focus(self, keyboard):
         """Show a neutral focus outline for keyboard use, without a touch halo."""
@@ -109,16 +93,6 @@ class PanelWidgets:
     def pressed_colour(self):
         return THEMES[self.theme or "light"]["pressed"]
 
-    def value_row(self, parent, title="", size="body"):
-        """A name on the left, its value on the right; a long value wraps. Returns (row, name, value)."""
-        row = tk.Frame(parent, bg=parent.cget("bg"))
-        row.pack(fill="x")
-        name, value = self.label(row, title, size), self.wrap_label(self.label(row, size=size))
-        value.config(anchor="e", justify="right")
-        name.pack(side="left", anchor="n", padx=(0, 2 * GAP))
-        value.pack(side="left", fill="x", expand=True)
-        return row, name, value
-
     def fixed(self, parent, width=0, height=0, bg=None, **pack):
         """A box that keeps its size whatever goes in it, so nothing around it moves.
         Packed straight away when given pack options."""
@@ -129,35 +103,8 @@ class PanelWidgets:
         return box
 
     def card(self, parent, bg=None):
-        """A bordered panel: a scene, a step, a slider, a dialog. The caller places it."""
-        return tk.Frame(parent, bg=bg or self.surface, highlightthickness=1, highlightbackground=self.border)
-
-    def card_grid(self, parent, count, columns=2, below=0):
-        """Equal-width cards read left to right, 10 px apart; `below` is the space under each."""
-        grid = tk.Frame(parent, bg=parent.cget("bg"))
-        grid.pack(fill="x")
-        cards = []
-        for index in range(count):
-            row, column = divmod(index, columns)
-            grid.columnconfigure(column, weight=1, uniform="cards")
-            card = self.card(grid)
-            card.grid(row=row, column=column, sticky="nsew", pady=(0, below),
-                      padx=(0, 10) if column < columns - 1 else 0)
-            cards.append(card)
-        return cards
-
-    def section(self, parent, title=None, right=None):
-        """A titled group. `right` builds a widget for the header's right side."""
-        frame = tk.Frame(parent, bg=parent.cget("bg"))
-        frame.pack(fill="x", pady=(0, 2 * GAP))
-        if title:
-            header = tk.Frame(frame, bg=frame.cget("bg"))
-            header.pack(fill="x", pady=(0, GAP))
-            self.label(header, title, "heading").pack(side="left")
-            if right:
-                right(header).pack(side="right")
-            frame.header = header
-        return frame
+        """The box a part of a page sits in. The caller places it."""
+        return tk.Frame(parent, bg=bg or self.surface)
 
     def selector(self, parent, labels, current, choose):
         """The one dropdown: current value shown, choices on touch."""
@@ -167,7 +114,7 @@ class PanelWidgets:
         menu.config(
             font=self.font(), bg=self.control, fg=self.ink,
             activebackground=self.pressed_colour(), activeforeground=self.ink,
-            highlightthickness=0, bd=0, padx=2 * GAP, pady=12, width=220,
+            highlightthickness=0, bd=0, padx=2 * GAP, pady=12, width=170,
             image=self.icon("dropdown", self.ink, 24), compound="right", indicatoron=False,
         )
         menu["menu"].config(
@@ -207,19 +154,32 @@ class PanelWidgets:
             self.photo(key, panel_icons.control(kind, colour, size))
         return self.icon_cache[key]
 
-    def tick_box(self, ticked):
-        """A clear 28 px checkbox drawn in the theme colours."""
-        key = ("tick", ticked, self.ink, self.bg)
+    def drawn(self, key, size, draw):
+        """A small smooth shape: drawn four times as large, then made smaller."""
         if key not in self.icon_cache:
             from PIL import Image, ImageDraw
-            image = Image.new("RGBA", (28, 28), (0, 0, 0, 0))
-            draw = ImageDraw.Draw(image)
-            draw.rounded_rectangle((1, 1, 26, 26), 5, outline=self.ink, width=2,
-                                   fill=self.ink if ticked else None)
-            if ticked:
-                draw.line((7, 14, 12, 19, 21, 8), fill=self.bg, width=3, joint="curve")
-            self.photo(key, image)
+            image = Image.new("RGBA", (size * 4, size * 4), (0, 0, 0, 0))
+            draw(ImageDraw.Draw(image))
+            self.photo(key, image.resize((size, size), Image.Resampling.LANCZOS))
         return self.icon_cache[key]
+
+    def tick_box(self, ticked):
+        """A clear 28 px checkbox in the theme colours."""
+        ink, paper = self.ink, self.surface
+
+        def draw(on):
+            on.rounded_rectangle((4, 4, 106, 106), 20, outline=ink, width=8, fill=ink if ticked else None)
+            if ticked:
+                on.line((28, 56, 48, 76, 84, 32), fill=paper, width=12, joint="curve")
+        return self.drawn(("tick", ticked, ink, paper), 28, draw)
+
+    def dot(self, colour):
+        return self.drawn(("dot", colour), 14, lambda on: on.ellipse((2, 2, 53, 53), fill=colour))
+
+    def slider_thumb(self, state):
+        edge, fill = {"off": (self.border, self.bg), "pressed": (self.accent, self.accent),
+                      "focus": (self.accent, self.ink)}.get(state, (self.accent, self.surface if self.theme == "light" else self.ink))
+        return self.drawn(("thumb", edge, fill), 40, lambda on: on.ellipse((3, 3, 156, 156), fill=fill, outline=edge, width=13))
 
     def confirmation_dialog(self, title, text, action, on_confirm, check=None):
         """Every confirmation looks the same: the page is covered, one card says what will
@@ -229,12 +189,12 @@ class PanelWidgets:
         dialog.title(title)
         dialog.geometry("1280x800+0+0")
         dialog.overrideredirect(True)
-        dialog.configure(bg=self.surface)
+        dialog.configure(bg=self.bg)
         dialog.transient(self.root)
         dialog.grab_set()
-        card = self.card(dialog, self.bg)
+        card = self.card(dialog)
         card.place(relx=0.5, rely=0.5, anchor="center", width=720)
-        content = tk.Frame(card, bg=self.bg)
+        content = tk.Frame(card, bg=self.surface)
         content.pack(fill="both", padx=4 * GAP, pady=4 * GAP)
         self.label(content, title, "title").pack(anchor="w", pady=(0, 2 * GAP))
         self.text(content, text)
@@ -257,7 +217,7 @@ class PanelWidgets:
             box = self.button(content, "  " + check, tick)
             box.config(anchor="w", image=self.tick_box(False), compound="left")
             box.pack(fill="x", pady=(3 * GAP, 0))
-        row = tk.Frame(content, bg=self.bg)
+        row = tk.Frame(content, bg=self.surface)
         row.pack(fill="x", pady=(3 * GAP, 0))
         buttons = self.row_buttons(row, [("Cancel", close, False), (action, confirm, True)])
         problem = self.label(content, size="small")  # under the buttons: never moves them

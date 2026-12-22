@@ -6,6 +6,9 @@ Python 3.11+, no installed dependencies.
 Author: Diyanko Bhowmik, with Codex assistance. No control adapter is imported.
 """
 
+import hashlib
+import gzip
+import functools
 import argparse
 import datetime as dt
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,6 +20,7 @@ from pathlib import Path
 import socket
 import sys
 import threading
+from urllib.parse import parse_qs
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
@@ -56,8 +60,17 @@ def client_network(value):
     return network
 
 
+@functools.lru_cache(maxsize=None)
+def asset(filename, changed):
+    """A website file as read once: (its bytes, smaller for sending, its tag)."""
+    data = (ROOT / filename).read_bytes()
+    small = data if filename.endswith((".woff2", ".jpg", ".png")) else gzip.compress(data)
+    return data, small, '"%s"' % hashlib.sha256(data).hexdigest()[:16]
+
+
 class RoomServer(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 64  # a class opening the website together
 
     def __init__(self, *args, **kwargs):
         self.slots = threading.BoundedSemaphore(64)
@@ -119,7 +132,7 @@ class Handler(BaseHTTPRequestHandler):
             flush=True,
         )
 
-    def respond(self, status, data=b"", content_type="text/plain"):
+    def respond(self, status, data=b"", content_type="text/plain", headers=()):
         # Closing with an unread body can reset the connection before the client
         # receives its rejection. Discard only a bounded, explicitly sized body.
         if self.command not in ("GET", "HEAD") and not getattr(
@@ -141,11 +154,8 @@ class Handler(BaseHTTPRequestHandler):
             + ("" if content_type.startswith("image/") else "; charset=utf-8"),
         )
         self.send_header("Content-Length", str(len(data)))
-        # Fonts and artwork rarely change; everything else reflects the live room.
-        cacheable = status == 200 and self.path.startswith(
-            ("/fonts/", "/logo.jpg")
-        )
-        self.send_header("Cache-Control", "max-age=86400" if cacheable else "no-store")
+        for name, value in headers or [("Cache-Control", "no-store")]:
+            self.send_header(name, value)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header(
@@ -168,11 +178,11 @@ class Handler(BaseHTTPRequestHandler):
         ]:
             self.respond(403)
             return
-        path = self.path.partition("?")[0]
+        path, _, query = self.path.partition("?")
         if path == "/api/controller":
             gateway = getattr(self.server, "controller", None)
             value = (
-                gateway.read()
+                gateway.read(parse_qs(query).get("page", ["home"])[0])
                 if gateway
                 else {
                     "available": False,
@@ -186,11 +196,19 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ASSETS:
             filename, content_type = ASSETS[path]
             try:
-                data = (ROOT / filename).read_bytes()
+                data, small, tag = asset(filename, (ROOT / filename).stat().st_mtime_ns)
             except OSError:
                 self.respond(500, b"Website file missing. Ask the room host to reinstall it.")
                 return
-            self.respond(200, data, content_type)
+            # Fonts and artwork rarely change; a browser asks each time whether the rest did.
+            lasting = path.startswith(("/fonts/", "/logo.jpg"))
+            headers = [("Cache-Control", "max-age=86400" if lasting else "no-cache"), ("ETag", tag), ("Vary", "Accept-Encoding")]
+            if self.headers.get("If-None-Match") == tag:
+                self.respond(304, b"", content_type, headers)
+            elif small is not data and "gzip" in self.headers.get("Accept-Encoding", ""):
+                self.respond(200, small, content_type, headers + [("Content-Encoding", "gzip")])
+            else:
+                self.respond(200, data, content_type, headers)
         else:
             self.respond(404)
 
@@ -225,7 +243,7 @@ class Handler(BaseHTTPRequestHandler):
             value = json.loads(self.rfile.read(length))
             if not isinstance(value, dict):
                 raise ValueError("Invalid command")
-            if set(value) != {"id", "revision", "action", "arguments"}:
+            if set(value) != {"id", "session", "action", "arguments"}:
                 raise ValueError("Only browser control commands are accepted")
         except (ValueError, RecursionError):
             self.respond(400, b"Invalid command")

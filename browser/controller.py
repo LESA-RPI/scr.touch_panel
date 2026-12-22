@@ -62,9 +62,9 @@ class Controller:
         return {"available": False, "ok": False, "code": 409,
                 "detail": detail}
 
-    def read(self):
+    def read(self, page="home"):
         try:
-            return self.exchange({"op": "read"})
+            return self.exchange({"op": "read", "page": page})
         except (OSError, ValueError):
             return {
                 "available": False,

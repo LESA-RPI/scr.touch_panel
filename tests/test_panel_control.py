@@ -16,10 +16,10 @@ from room_controls import blind_readiness
 from helpers import bare_panel
 
 
-def envelope(action="off", arguments=None, revision="current", id="test-command-00001"):
+def envelope(action="off", arguments=None, session="current", id="test-command-00001"):
     return {
         "id": id,
-        "revision": revision,
+        "session": session,
         "action": action,
         "arguments": arguments or {},
     }
@@ -62,7 +62,6 @@ def test_stale_expired_and_duplicate_commands_never_dispatch_twice():
     bridge.requests = queue.Queue()
     bridge.receipts = collections.OrderedDict()
     bridge.fingerprints = {}
-    bridge.lock = threading.Lock()
     calls = []
 
     def put(value, expired=False):
@@ -74,12 +73,12 @@ def test_stale_expired_and_duplicate_commands_never_dispatch_twice():
         }
         bridge.requests.put(item)
         bridge.drain(
-            lambda: {"revision": "current"},
+            "current", None,
             lambda value: calls.append(value) or {"ok": True, "code": 202},
         )
         return item["reply"]
 
-    stale = envelope(revision="old", id="stale-command-0001")
+    stale = envelope(session="old", id="stale-command-0001")
     expired = envelope(id="expired-command-0001")
     assert put(stale)["code"] == 409 and not calls
     assert put(expired, True)["code"] == 408 and not calls
@@ -99,7 +98,7 @@ def test_stale_expired_and_duplicate_commands_never_dispatch_twice():
     for key in ("broken-command-0001", "later-command-0001"):
         bridge.requests.put({"value": envelope(id=key), "deadline": time.monotonic() + 2,
                              "cancelled": False, "done": threading.Event()})
-    bridge.drain(lambda: {"revision": "current"}, broken)
+    bridge.drain("current", None, broken)
     assert bridge.receipts["broken-command-0001"]["code"] == 503
     assert bridge.receipts["later-command-0001"]["ok"]
     assert put(envelope(id="broken-command-0001"))["code"] == 503
@@ -127,7 +126,7 @@ def test_remote_light_action_is_blocked_when_owner_busy_uncertain_legacy_or_stud
     assert execute(owner, envelope("on"))["ok"] and sent == ["existing owner"]
 
 
-def test_theme_text_contrast_and_neutral_dark_surfaces():
+def test_theme_text_contrast_and_quiet_dark_surfaces():
     def rgb(value):
         return [int(value[i : i + 2], 16) / 255 for i in (1, 3, 5)]
 
@@ -161,10 +160,8 @@ def test_theme_text_contrast_and_neutral_dark_surfaces():
             ("warning", "bg"),
         ]:
             assert ratio(theme[fg], theme[bg]) >= 4.5, (fg, bg, theme)
-    assert all(
-        len(set(rgb(THEMES["dark"][key]))) == 1
-        for key in ("bg", "surface", "control", "border", "pressed")
-    )
+    assert all(max(rgb(THEMES["dark"][key])) - min(rgb(THEMES["dark"][key])) < 0.04
+               for key in ("bg", "surface", "control", "border", "pressed"))
 
 
 def test_blinds_need_permission_and_a_connection():
@@ -252,7 +249,6 @@ def test_a_website_light_command_wakes_the_idle_clock_to_home(remote_owner):
 
 @pytest.mark.parametrize("field,value", [
     ("page", "legacy"),  # a blank screen does not block the website
-    ("pending", {"request_id":"pending"}), ("queued_intent", {"action":"on"}),
     ("release_target", "legacy"), ("closing", "exit"), ("press_active", True),
     ("light_state", "failed"), ("light_state", "connecting"),
     ("power_busy", lambda: True),
@@ -310,21 +306,17 @@ def test_remote_power_permits_only_reboot(remote_owner):
 
 
 @pytest.mark.parametrize("age, offset, failed", [(43, 0, False), (1801, 0, False), (43, 1, False), (43, 0, True)])
-def test_weather_snapshot_uses_panel_freshness(remote_owner, monkeypatch, age, offset, failed):
+def test_a_forecast_that_is_not_fresh_loses_its_numbers_for_today(remote_owner, monkeypatch, age, offset, failed):
     from datetime import date, timedelta
-    from panel_screensaver import PanelScreensaver
     import panel_screensaver
 
     day = (date.today() - timedelta(days=offset)).isoformat()
-    remote_owner.weather_reading = {name: day + time for name, time in
-                                   (("model_time", "T12:00"), ("sunrise", "T06:00"), ("sunset", "T18:00"))}
-    remote_owner.weather_reading["condition"] = "Clear"
-    remote_owner.weather_good = 5000 - age
-    remote_owner.weather_refresh_failed = failed
-    remote_owner.weather_is_earlier = lambda: PanelScreensaver.weather_is_earlier(remote_owner)
+    remote_owner.weather_reading = {"model_time": day + "T12:00", "sunrise": day + "T06:00", "sunset": day + "T18:00",
+                                    "condition": "Clear", "code": 0, "temperature_f": 60, "high_f": 65, "low_f": 45}
+    remote_owner.weather_good, remote_owner.weather_refresh_failed = 5000 - age, failed
     monkeypatch.setattr(panel_screensaver, "monotonic", lambda: 5000)
-    assert snapshot(remote_owner)["weather"]["daily_current"] is (age < 1800 and offset == 0 and not failed)
-    assert "daily_current" not in remote_owner.weather_reading
+    shown = str(snapshot(remote_owner)["pages"]["home"])
+    assert "60°" in shown and ("Sunset" in shown and "65°" in shown) is (age < 1800 and offset == 0 and not failed)
 
 
 def test_blank_screen_leaves_website_lighting_available(remote_owner):
@@ -345,11 +337,12 @@ def test_a_website_setting_waits_while_someone_uses_a_panel_dialog(remote_owner)
 def test_every_website_command_is_in_the_shared_table(remote_owner):
     """One-to-one: the website can only send what the panel's command table defines."""
     import re
+    from panel_pages import ADDRESSES
     from panel_remote import COMMANDS
     js = "".join(p.read_text(encoding="utf-8") for p in (Path(__file__).resolve().parents[1] / "browser" / "js").glob("*.js"))
     sent = set(re.findall(r"\b(?:button|slider|blocked|why)\('([a-z_]+)'", js)) | {"preset", "blind", "undo"}  # shown only when they can be used
-    described = set(re.findall(r'"do": "([a-z_]+)"', json.dumps([remote_owner.web_pages(), remote_owner.describe("power"),
-                                                                      remote_owner.describe("home")])))
+    described = set(re.findall(r'"do": "([a-z_]+)"', json.dumps([[remote_owner.web_page(address) for address in ADDRESSES],
+                                                                      remote_owner.describe("settings/power")])))
     assert sent | described == set(COMMANDS), (sent | described) ^ set(COMMANDS)
     assert all(entry.run for entry in COMMANDS.values())
 

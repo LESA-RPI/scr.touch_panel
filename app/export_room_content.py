@@ -3,13 +3,11 @@
 import argparse
 import json
 from pathlib import Path
-from panel_guides import DEMO, SUPPORT, GUIDE_SECTIONS
+from panel_pages import START, offline_pages
 from panel_twin import web_twin
 from design_tokens import css
-from help_reference import reference
 from room_controls import DEFAULT_ROOM_NETWORK_NAME
 from panel_version import VERSION
-from panel_common import SETTINGS_PAGES
 import xml.etree.ElementTree as ET
 
 
@@ -66,19 +64,10 @@ def content():
         "app_version": VERSION,
         "icons": icons,
         "network_name": DEFAULT_ROOM_NETWORK_NAME,
-        "settings_pages": SETTINGS_PAGES,
-        "guide": list(DEMO),
-        "guide_sections": GUIDE_SECTIONS,
+        "start": START,
         "twin": web_twin(),
-        "help": [
-            {
-                "title": title,
-                "text": text,
-                "commands": commands,
-                "reference": reference(title),
-            }
-            for title, kind, text, commands in SUPPORT
-        ],
+        # What can still be read while the panel does not answer; otherwise it sends the page itself.
+        "pages": offline_pages(),
     }
 
 

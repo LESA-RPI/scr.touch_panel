@@ -95,72 +95,12 @@ def validate(value):
     return result
 
 
-def details(value, unit="f", earlier=False):
-    """Compact optional forecast details; never present old daily values as today's."""
-    if earlier:
-        return "Earlier weather: " + value["model_time"].replace("T", " ")
-    lines = []
-    if "feels_like_" + unit in value:
-        lines.append(
-            "Feels like %.0f° %s" % (value["feels_like_" + unit], unit.upper())
-        )
-    daily = []
-    for label, key in [("High", "high_"), ("Low", "low_")]:
-        if key + unit in value:
-            daily.append(label + (" %.0f°" % value[key + unit]))
-    if "rain_chance" in value:
-        daily.append("Rain today %.0f%%" % value["rain_chance"])
-    if daily:
-        lines.append(" · ".join(daily))
-    return "\n".join(lines)
-
-
-def measurements(value, unit="f", earlier=False):
-    """Aligned forecast readings; missing values stay distinct from measured zero."""
-    if earlier:
-        return []
-    result = []
-    for label, key in [
-        ("Feels like", "feels_like_" + unit),
-        ("Rain today", "rain_chance"),
-        ("High", "high_" + unit),
-        ("Low", "low_" + unit),
-    ]:
-        number = value.get(key)
-        result.append(
-            (
-                label,
-                (
-                    "—"
-                    if number is None
-                    else ("%.0f%%" if key == "rain_chance" else "%.0f°") % number
-                ),
-            )
-        )
-    return result
-
-
-def daylight(value, now):
-    rise, setting = local_time(value["sunrise"]), local_time(value["sunset"])
-    if now.date() != rise.date():
-        return None
-    fraction = max(
-        0, min(1, (now - rise).total_seconds() / (setting - rise).total_seconds())
-    )
-    if now >= setting:
-        label = "After sunset · night"
-    else:
-        target, event = (rise, "rises") if now < rise else (setting, "sets")
-        minutes = int(math.ceil((target - now).total_seconds() / 60))
-        hours, minutes = divmod(minutes, 60)
-        label = "Sun %s in %s" % (
-            event,
-            ("%d h %02d min" % (hours, minutes)) if hours else "%d min" % minutes,
-        )
-    return {
-        "fraction": fraction,
-        "label": label,
-    }
+def figures(value, unit="f", earlier=False):
+    """(value, name) pairs, only what the forecast gave; an old reading says nothing about today."""
+    return [(form % value[key], name) for name, key, form in (
+        ("Then" if earlier else "Now", "temperature_" + unit, "%.0f°"), ("High", "high_" + unit, "%.0f°"),
+        ("Low", "low_" + unit, "%.0f°"), ("Rain", "rain_chance", "%.0f%%"))
+        if key in value and not (earlier and name != "Then")]
 
 
 def fetch(latitude, longitude, timezone):

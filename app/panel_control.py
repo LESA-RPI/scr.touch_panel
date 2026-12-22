@@ -18,7 +18,7 @@ def command(value):
     """Strict shared command vocabulary; no paths or shell text. Owner guards readiness."""
     if not isinstance(value, dict) or set(value) != {
         "id",
-        "revision",
+        "session",
         "action",
         "arguments",
     }:
@@ -27,8 +27,8 @@ def command(value):
         r"[a-zA-Z0-9-]{16,80}", value["id"]
     ):
         raise ValueError("Invalid command ID")
-    if not isinstance(value["revision"], str) or not 1 <= len(value["revision"]) <= 100:
-        raise ValueError("A current panel revision is required")
+    if not isinstance(value["session"], str) or not 1 <= len(value["session"]) <= 100:
+        raise ValueError("The panel session is required")
     action, args = value["action"], value["arguments"]
     if not isinstance(args, dict):
         raise ValueError("Invalid command arguments")
@@ -40,8 +40,17 @@ def command(value):
     return value
 
 
+def question(value):
+    """A request to read one page: {"op": "read", "page": its address}; Home when none is named."""
+    page = value.get("page", "home")
+    if set(value) - {"op", "page"} or not isinstance(page, str) or len(page) > 100:
+        raise ValueError("Invalid question")
+    return {"op": "read", "page": page}
+
+
 class Bridge:
-    """Socket threads only read cached JSON or enqueue. Tk drains and owns actions."""
+    """Socket threads only pass questions on. The Tk thread answers each one, so an answer is never older
+    than its question and nothing is prepared while nobody asks."""
 
     def __init__(self, path):
         import fcntl
@@ -64,10 +73,7 @@ class Bridge:
                     self.path.unlink()
                 else:
                     raise ValueError("A panel controller is already serving")
-        self.lock = threading.Lock()
-        self.snapshot = None
-        self.at = 0
-        self.requests = queue.Queue(maxsize=8)
+        self.requests = queue.Queue(maxsize=64)
         self.receipts = collections.OrderedDict()
         self.fingerprints = {}
         bridge = self
@@ -80,29 +86,23 @@ class Bridge:
                     if len(raw) > 32768 or not raw.endswith(b"\n"):
                         return
                     request = json.loads(raw)
-                    if request == {"op": "read"}:
-                        with bridge.lock:
-                            reply = dict(bridge.snapshot or {})
-                            reply["available"] = (
-                                bool(reply) and time.monotonic() - bridge.at < 2
-                            )
+                    reading = isinstance(request, dict) and request.get("op") == "read"
+                    item = {
+                        "value": question(request) if reading else command(request),
+                        "deadline": time.monotonic() + 2,
+                        "done": threading.Event(),
+                        "cancelled": False,
+                    }
+                    bridge.requests.put_nowait(item)
+                    if item["done"].wait(2):
+                        reply = item["reply"]
                     else:
-                        item = {
-                            "value": command(request),
-                            "deadline": time.monotonic() + 2,
-                            "done": threading.Event(),
-                            "cancelled": False,
+                        item["cancelled"] = True
+                        reply = {"available": False, "detail": "The panel is not answering."} if reading else {
+                            "ok": False,
+                            "code": 503,
+                            "detail": "Command receipt unknown. Check the panel; do not retry.",
                         }
-                        bridge.requests.put_nowait(item)
-                        if not item["done"].wait(2):
-                            item["cancelled"] = True
-                            reply = {
-                                "ok": False,
-                                "code": 503,
-                                "detail": "Command receipt unknown. Check the panel; do not retry.",
-                            }
-                        else:
-                            reply = item["reply"]
                     self.wfile.write(
                         json.dumps(reply, allow_nan=False).encode() + b"\n"
                     )
@@ -111,7 +111,10 @@ class Bridge:
                         b'{"ok":false,"code":400,"detail":"Invalid or busy command"}\n'
                     )
 
-        self.server = socketserver.ThreadingUnixStreamServer(str(self.path), Handler)
+        class Server(socketserver.ThreadingUnixStreamServer):
+            request_queue_size = 64  # a class opening the website together
+
+        self.server = Server(str(self.path), Handler)
         self.server.daemon_threads = True
         self.path.chmod(0o600)
         self.thread = threading.Thread(
@@ -119,13 +122,22 @@ class Bridge:
         )
         self.thread.start()
 
-    def drain(self, snapshot, execute):
+    def drain(self, session, read, execute):
+        """Answer what was asked since the last time: read(address) and execute(command) are the panel's."""
         for unused in range(8):
             try:
                 item = self.requests.get_nowait()
             except queue.Empty:
                 break
             value = item["value"]
+            if value.get("op") == "read":
+                if not item["cancelled"]:
+                    item["reply"] = {"available": False, "detail": "The panel could not describe this page."}
+                    try:
+                        item["reply"] = dict(read(value["page"]), available=True, receipts=list(self.receipts.values())[-16:])
+                    finally:
+                        item["done"].set()  # an error is logged once by the caller; the next question starts afresh
+                continue
             key = value["id"]
             fingerprint = json.dumps(value, sort_keys=True)
             if key in self.receipts:
@@ -142,11 +154,11 @@ class Bridge:
                             "code": 408,
                             "detail": "Command expired before acceptance. No action was sent.",
                         }
-                    elif value["revision"] != snapshot()["revision"]:
+                    elif value["session"] != session:
                         reply = {
                             "ok": False,
                             "code": 409,
-                            "detail": "Room state changed. Review the current settings.",
+                            "detail": "The panel restarted. Look at the lights and try again.",
                         }
                     else:
                         reply = execute(value)
@@ -165,14 +177,6 @@ class Bridge:
                     self.fingerprints.pop(old, None)
             item["reply"] = reply
             item["done"].set()
-        try:
-            value = snapshot()
-            value["receipts"] = list(self.receipts.values())[-16:]
-        except Exception:
-            return  # Keep the previous sample dated; the next Tk drain can recover.
-        with self.lock:
-            self.snapshot = value
-            self.at = time.monotonic()
 
     def close(self):
         # Called before the Tk owner begins releasing hardware; no new requests.

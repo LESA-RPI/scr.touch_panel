@@ -10,7 +10,6 @@ from controller import Controller
 from test_browser_status import request, server
 from panel_control import Bridge
 from panel_remote import execute
-import panel_remote
 
 
 @pytest.fixture
@@ -18,11 +17,11 @@ def owner_socket(tmp_path, monkeypatch, remote_owner):
     pytest.importorskip("fcntl")
     bridge = Bridge(str(tmp_path / "owner.sock"))
     calls = []
-    current = {"revision": "current", "can": {"on": ""}}
+    current = {"session": "current", "can": {"on": ""}}
 
     def preset(name):
         calls.append(name)
-        current["revision"] = "after-write"
+        current["session"] = "after-write"
         # Model a lost controller response: future writes stay blocked.
         current["can"] = {"on": "Lighting unavailable."}
         remote_owner.light_state = "failed"
@@ -30,14 +29,13 @@ def owner_socket(tmp_path, monkeypatch, remote_owner):
     owner = remote_owner
     owner.activity = lambda *a: None
     owner.preset = preset
-    monkeypatch.setattr(panel_remote, "snapshot", lambda panel: dict(current))
     stopped = threading.Event()
     paused = threading.Event()
 
     def drain():
         while not stopped.wait(0.01):
             if not paused.is_set():
-                bridge.drain(lambda: dict(current), lambda value: execute(owner, value))
+                bridge.drain(current["session"], lambda page: dict(current, pages={page: []}), lambda value: execute(owner, value))
 
     worker = threading.Thread(target=drain, daemon=True)
     worker.start()
@@ -59,7 +57,7 @@ def test_http_socket_duplicate_stale_and_uncertain_results(server, owner_socket)
     }
     value = {
         "id": "socket-command-00001",
-        "revision": "current",
+        "session": "current",
         "action": "preset",
         "arguments": {"name": "Sat"},
     }
@@ -76,12 +74,12 @@ def test_http_socket_duplicate_stale_and_uncertain_results(server, owner_socket)
     assert send(dict(value, arguments={"name": "Dul"}))[0] == 409
     assert send(dict(value, id="socket-command-00002"))[0] == 409
     assert (
-        send(dict(value, id="socket-command-00003", revision="after-write"))[0] == 409
+        send(dict(value, id="socket-command-00003", session="after-write"))[0] == 409
     )
     assert calls == ["Sat"]
-    code, raw, _ = request(server, "GET", "/api/controller")
+    code, raw, _ = request(server, "GET", "/api/controller?page=help%2FBlinds")
     snapshot = json.loads(raw)
-    assert code == 200 and snapshot["can"]["on"]
+    assert code == 200 and snapshot["available"] and snapshot["can"]["on"] and list(snapshot["pages"]) == ["help/Blinds"]
     assert any(
         r["id"] == value["id"] and r["code"] == 202 for r in snapshot["receipts"]
     )
@@ -100,7 +98,7 @@ def test_socket_timeout_expires_without_late_write_or_automatic_retry(
     }
     value = {
         "id": "expired-socket-command-01",
-        "revision": "current",
+        "session": "current",
         "action": "preset",
         "arguments": {"name": "Sat"},
     }
@@ -118,7 +116,6 @@ def test_power_replay_keeps_original_receipt_after_owner_state_changes():
     import queue
 
     bridge = Bridge.__new__(Bridge)
-    bridge.lock = threading.Lock()
     bridge.requests = queue.Queue()
     bridge.receipts = collections.OrderedDict()
     bridge.fingerprints = {}
@@ -126,7 +123,7 @@ def test_power_replay_keeps_original_receipt_after_owner_state_changes():
     revision = ["current"]
     value = {
         "id": "confirmed-power-replay-01",
-        "revision": "current",
+        "session": "current",
         "action": "power",
         "arguments": {"operation": "reboot", "confirmed": True, "acknowledged": True},
     }
@@ -144,6 +141,6 @@ def test_power_replay_keeps_original_receipt_after_owner_state_changes():
             "done": threading.Event(),
         }
         bridge.requests.put(item)
-        bridge.drain(lambda: {"revision": revision[0]}, execute_power)
+        bridge.drain(revision[0], None, execute_power)
         assert item["reply"]["code"] == 202
     assert calls == [value]

@@ -32,10 +32,10 @@ def test_saved_settings_come_back_and_unknown_keys_are_ignored(tmp_path):
 def test_every_setting_is_valid_as_shipped_and_shown_where_it_belongs():
     assert all(preferences.valid(key, value) for key, value in DEFAULTS.items())
     assert DEFAULTS["blinds_enabled"] is True  # blind movement is allowed unless someone locks it
-    assert "blinds_enabled" in preferences.shown(DEFAULTS, "screen", True)
-    assert "blinds_enabled" not in preferences.shown(DEFAULTS, "screen", False)
-    assert "light_at" in preferences.shown(dict(DEFAULTS, theme="auto"), "appearance", True)
-    assert "light_at" not in preferences.shown(dict(DEFAULTS, theme="dark"), "appearance", True)
+    assert "blinds_enabled" in preferences.shown(DEFAULTS, "blinds", True)
+    assert "blinds_enabled" not in preferences.shown(DEFAULTS, "blinds", False)
+    assert "light_at" in preferences.shown(dict(DEFAULTS, theme="auto"), "screen", True)
+    assert "light_at" not in preferences.shown(dict(DEFAULTS, theme="dark"), "screen", True)
 
 
 def test_settled_waits_for_directory_sync_and_newest_pending_snapshot(

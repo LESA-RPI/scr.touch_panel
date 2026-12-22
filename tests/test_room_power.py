@@ -49,7 +49,7 @@ def ready(view, status=STATUS):
     view.room_actions = fake_room_actions(status=status, reachable=True, clock=panel_recovery.monotonic, status_at=1.0,
                                           status_observation=(panel_recovery.monotonic(), "now"),
                                           start=lambda verb: started.append(verb) or True)
-    view.open_page("power")
+    view.go("settings/power")
     view.root.update()
     return started
 
@@ -93,7 +93,7 @@ def test_the_room_computer_restart_waits_for_a_tick_and_needs_setup(view):
     dialog = confirm(view, "Restart room computer")
     view.root.update()
     assert dialog._buttons[1].cget("state") == "disabled"
-    button(view, "  " + QUIET).invoke()
+    button(view, QUIET).invoke()
     dialog._buttons[1].invoke()
     assert asked == ["restart-computer"]
     view.room_actions.status = dict(STATUS, can_restart_computer=False)
@@ -141,14 +141,14 @@ def test_both_front_ends_show_the_same_power_page(view):
 
 @pytest.mark.parametrize("air, unit, text", [
     ({"temperatures_c": [16.29, 23.6, 24.3, 23.4, 15.4], "humidity": 2.35, "co2_ppm": 400.0}, "f",
-     "Room 74 °F · CO₂ 400 ppm"),
-    ({"temperatures_c": [23.6, 24.3, 23.4], "humidity": 41.0, "co2_ppm": None}, "c", "Room 24 °C · 41% humidity"),
-    ({"temperatures_c": [15.4, 19.0, 24.3], "humidity": 0.0, "co2_ppm": 0.0}, "f", ""),
-    (None, "f", "")])
+     [("74°", "Temp °F"), ("400", "CO₂ ppm")]),
+    ({"temperatures_c": [23.6, 24.3, 23.4], "humidity": 41.0, "co2_ppm": None}, "c", [("24°", "Temp °C"), ("41%", "Humidity")]),
+    ({"temperatures_c": [15.4, 19.0, 24.3], "humidity": 0.0, "co2_ppm": 0.0}, "f", []),
+    (None, "f", [])])
 def test_climate_shows_only_what_can_be_believed(remote_owner, air, unit, text):
     remote_owner.settings["temperature_unit"] = unit
     remote_owner.room_actions = SimpleNamespace(reachable=True, status={"climate": air})
-    assert remote_owner.climate_text() == text
+    assert remote_owner.climate() == text
 
 
 def test_after_a_power_cut_the_room_software_is_started_once(remote_owner, monkeypatch):

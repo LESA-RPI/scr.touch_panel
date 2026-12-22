@@ -25,24 +25,6 @@ CHANNEL_COLOURS = (
     "#ba6052",
     "#a84658",
 )
-# Settings pages, in the website's order and wording; Lights is its own rail item.
-SETTINGS_PAGES = [
-    ("Screen", "screen"),
-    ("Appearance", "appearance"),
-    ("Date & weather", "clock"),
-    ("System", "system"),
-    ("Power", "power"),
-    ("About", "about"),
-]
-SETTINGS = [name for _, name in SETTINGS_PAGES]
-TIPS = {
-    "Lights on": "Applies the everyday Fid scene to all lights. Warm white is under Lights → White light.",
-    "Lights off": "Turns every ceiling light off. This screen stays on.",
-    "System": "How the panel and the room are doing, and what to press when something is stuck.",
-    "Legacy": "Opens the original room app, keeping current lighting. Its Home button returns here.",
-    "Blank screen": "Shows black pixels. Hold still for 2 seconds to return; the backlight remains on.",
-    "Settings": "Appearance, date/time and screen options. Appearance choices can be saved on this device.",
-}
 
 
 def set_changed(variable, value):
@@ -166,19 +148,27 @@ WRITES = LIGHT_WRITES + ("blind",)  # change the room: blocked by the restart in
 def light_selection(action, arguments):
     """The chosen light in a few words: a setting, never a measurement."""
     if action == "gradient":
-        return "Gradient scene"
+        return "Gradient"
     if action == "programme":
         return "Stop programmes" if arguments["name"] == "Stop" else arguments["name"] + " programme"
     if action == "blind":
-        return dict(BLIND_ACTIONS)[arguments["name"]]
+        return "Blinds: " + dict(BLIND_ACTIONS)[arguments["name"]]
     if action == "cct":
-        return "%d K white · %d%%" % (arguments["cct"], round(light_level((action, arguments))))
+        return "{:,} K white · {}%".format(arguments["cct"], round(light_level((action, arguments))))
     if not any(arguments["values"]):
-        return "Off scene"
+        return "Off"
     scene = scene_level(arguments["values"])
     if scene:
-        return scene[0] + (" scene" if scene[1] == 100 else " · %d%%" % scene[1])
+        return scene[0] + ("" if scene[1] == 100 else " · %d%%" % scene[1])
     return "Own colour mix"
+
+
+def light_change(action, arguments):
+    """The same as something under way: what a person sees after pressing."""
+    name = light_selection(action, arguments)
+    return {"Fid": "Turning on…", "Off": "Turning off…"}.get(name) or (
+        "Changing to %s…" % name if action != "cct" and scene_level(arguments.get("values", [0])) or action == "gradient"
+        else "Changing the lights…")
 
 
 def clock_time(when, style):
@@ -209,7 +199,7 @@ def light_problem(response, previous=""):
 
     fixture = position(response.get("fixture")) if response.get("state") == "failed" else None
     if fixture:
-        return "Light %s did not answer. Check its power and network cable." % fixture
+        return "Light %s is not answering" % fixture
     silent = response.get("silent")
     if not isinstance(silent, list):
         return previous
@@ -217,9 +207,9 @@ def light_problem(response, previous=""):
     if not names or None in names:
         return ""
     if len(names) == 1:
-        return "Light %s is not answering. Check its power and network cable." % names[0]
+        return "Light %s is not answering" % names[0]
     which = "%d lights" % len(names) if len(names) > 3 else "Lights " + " and ".join(names)
-    return which + " are not answering. Check their power and network cable."
+    return which + " are not answering"
 
 
 def confirmed(response):

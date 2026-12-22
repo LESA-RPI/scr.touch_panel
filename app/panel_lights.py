@@ -1,9 +1,11 @@
 """Lights, blinds and programmes as the buttons see them: what may change now, what was chosen, what was confirmed."""
 
 import json
-from panel_common import UNDOABLE, ago, confirmed_power, confirmed_scene, light_selection
+from panel_common import UNDOABLE, ago, confirmed_power, confirmed_scene, light_change, light_selection
 from panel_recovery import BLINDS_UNCONFIRMED
-from room_controls import BLIND_ACTIONS, PREVIOUS_ON, UNAVAILABLE_LIGHTING, blind_readiness, light_level, nudged
+from room_controls import (
+    BLIND_ACTIONS, BRIGHTNESS, PREVIOUS_ON, UNAVAILABLE_LIGHTING, WARMTH, blind_readiness, dimmed, light_level, warmed,
+)
 from scr_touch_panel_lights import PRESETS
 from time import monotonic
 
@@ -13,9 +15,9 @@ ROUTINE = "Light settings confirmed.", "Lighting ready.", "Current light setting
 class PanelLights:
     def lights_blocker(self):
         """Why the lights cannot be changed now, or "": for the buttons, apply() and the website."""
-        if (self.page == "legacy" or self.ownership_blocked() or self.release_target or self.closing
+        if (self.page == "legacy" or self.ownership_blocked() or self.handoff_busy()
                 or self.light_state not in ("ready", "applying")):
-            return "Lighting unavailable. Open Settings → System."
+            return "The lights are not ready. See Help → Lights don't respond."
         return ""
 
     def apply(self, action, immediate=False, **arguments):
@@ -44,17 +46,11 @@ class PanelLights:
         self.intent_timer = None
         if immediate:
             if self.pending:
-                self.lighting_feedback(
-                    "Selected: "
-                    + light_selection(action, arguments)
-                    + " · next, after the current change"
-                )
+                self.lighting_feedback(light_change(action, arguments))
             self.dispatch_intent()
             return
         self.intent_timer = self.root.after(250, self.dispatch_intent)
-        self.lighting_feedback(
-            "Selected: " + light_selection(action, arguments)
-        )
+        self.lighting_feedback(light_change(action, arguments))
 
     def cancel_intent(self):
         cancelled = self.queued_intent is not None
@@ -65,7 +61,6 @@ class PanelLights:
         if (
             cancelled and not self.pending and self.light_state == "ready"
             and not self.ownership_blocked()
-            and self.light_message.startswith("Selected: ")
         ):
             self.lighting_feedback("That change was not sent.")
 
@@ -83,15 +78,12 @@ class PanelLights:
             return
         action, arguments = intent[:2]
         self.light_state = "applying"
-        self.lighting_feedback(
-            "Sending: " + light_selection(action, arguments)
-        )
-        self.status_text.set("Waiting for the lights to confirm…")
+        self.lighting_feedback(light_change(action, arguments))
         if not self.request(action, arguments):
             self.light_state = "failed"
             self.cancel_intent()
             self.lighting_feedback(
-                "The lights cannot be reached. Open Settings → System."
+                "The lights cannot be reached. See Help → Lights don't respond."
             )
         self.refresh_page()
 
@@ -111,6 +103,10 @@ class PanelLights:
     def apply_sliders(self, action):
         if action == "channels":
             self.apply("channels", values=[value.get() for value in self.channel_values])
+        elif action == "level":
+            self.set_level(self.percent.get())
+        elif action == "warmth":
+            self.set_warmth(self.kelvin.get())
         else:
             self.apply("cct", cct=self.cct.get(), intensity=self.intensity.get())
 
@@ -119,31 +115,43 @@ class PanelLights:
         value.set(max(item["low"], min(item["high"], value.get() + sign * item["nudge"])))
         self.apply_sliders(item["do"])
 
-    def level_change(self, step):
-        """What Dimmer or Brighter would send now, or why it cannot; from the newest light asked for."""
-        blocker = self.lights_blocker()
-        if blocker:
-            return blocker
-        pending = self.pending or {}
-        asked = self.queued_intent or (pending.get("action"), pending.get("arguments"))
-        return nudged(asked[:2] if asked[0] in UNDOABLE and asked[1] else self.room_intent, step, self.level_mix)
+    def asked_light(self):
+        """The newest light asked for, or the one the room confirmed: what Home's sliders change."""
+        for asked in (self.queued_intent, self.pending and (self.pending["action"], self.pending.get("arguments"))):
+            if asked and asked[0] in UNDOABLE and asked[1]:
+                return asked[:2]
+        return self.room_intent
 
-    def level_blocker(self, step):
-        change = self.level_change(step)
-        return change if isinstance(change, str) else ""
+    def home_slider_blocker(self, change):
+        """Why `change` (dimmed or warmed) cannot be made to the present light, or ""."""
+        return self.lights_blocker() or (change if isinstance(change, str) else "")
 
-    def nudge_level(self, step):
-        change = self.level_change(step)
-        if isinstance(change, str):
-            self.status_text.set(change)
-            return
+    def set_level(self, percent, immediate=False):
+        change = dimmed(self.asked_light(), percent, self.level_mix)
+        why = self.home_slider_blocker(change)
+        if why:
+            return self.status_text.set(why)
         (action, arguments), self.level_mix = change
-        self.apply(action, immediate=True, **arguments)
+        self.apply(action, immediate, **arguments)
 
-    def level_text(self):
-        """The confirmed light level, shown between Dimmer and Brighter on both front ends."""
-        level = light_level(self.room_intent) if self.lights_now() else None
-        return "–" if level is None else "%d%%" % round(level) if level else "Off"
+    def set_warmth(self, kelvin, immediate=False):
+        change = warmed(self.asked_light(), kelvin)
+        why = self.home_slider_blocker(change)
+        if why:
+            return self.status_text.set(why)
+        self.apply(change[0], immediate, **change[1])
+
+    def brightness_now(self):
+        """(where Home's brightness slider stands, the words when there is no single level)"""
+        level = light_level(self.asked_light()) if self.confirmed_power else None
+        return (max(BRIGHTNESS["low"], round(level or 0)), "–" if level is None else "" if level else "Off")
+
+    def warmth_now(self):
+        """(where Home's warmth slider stands, the words when the light is not a plain white)"""
+        light = self.asked_light() if self.confirmed_power else None
+        if light and light[0] == "cct":
+            return min(WARMTH["high"], max(WARMTH["low"], light[1]["cct"])), ""
+        return self.kelvin.get(), "–" if light is None else light_selection(*light).split(" ·")[0].replace("Fid", "Everyday")
 
     def bind_slider(self, scale, action):
         scale.on_start = lambda: self.slider_pressed(scale, action)
@@ -153,12 +161,6 @@ class PanelLights:
     def slider_pressed(self, scale, action):
         if scale.cget("state") != "disabled":
             self.slider_drag = (scale, action, self.view_generation)
-            if self.settings["hints"]:
-                self.status_text.set(
-                    "Low kelvin is warm light, high kelvin is cool light."
-                    if action == "cct"
-                    else "Each slider is one colour. Changes apply by themselves."
-                )
 
     def slider_changed(self, scale, action):
         if self.slider_drag == (scale, action, self.view_generation):
@@ -166,8 +168,11 @@ class PanelLights:
 
     def slider_released(self, event):
         drag, self.slider_drag = self.slider_drag, None
-        if drag and drag[2] == self.view_generation and self.page == "lights":
+        if drag and drag[2] == self.view_generation:
             self.apply_sliders(drag[1])
+            if self.intent_timer is not None:  # the finger is up: nothing more to wait for
+                self.root.after_cancel(self.intent_timer)
+                self.dispatch_intent()
 
     def sliders_follow(self, action, arguments, response):
         """The sliders show the light the room confirmed, so the next nudge starts from there."""
@@ -263,7 +268,7 @@ class PanelLights:
                 or self.pending or self.handoff_busy() or self.page == "legacy" or self.ownership_blocked()
                 or self.light_state == "disconnected"
                 or self.light_state == "failed" and (self.light_changes_requested or name != "Stop")):
-            return "Programmes are unavailable right now. Open Settings → System."
+            return "Programmes are not available now. See Help → Lights don't respond."
         return ""
 
     def programme_command(self, name):
@@ -289,8 +294,7 @@ class PanelLights:
         return self.confirmed_power if known else None
 
     def lighting_feedback(self, message):
-        problem = self.light_problem
-        self.light_message = message + (" " + problem if problem else "")
+        self.light_message = message
         self.refresh_page()
 
     def lights_in_trouble(self):
@@ -303,17 +307,27 @@ class PanelLights:
         """What the lights are doing, for both front ends: (title, more, tone)."""
         state = self.recovery_snapshot(ignore_touch=True) if self.args.live_lights else {"status": "normal"}
         age = "" if self.confirmed_at is None else ago(monotonic() - self.confirmed_at)
-        name = self.confirmed_light.replace(" scene", "")
+        name, trouble = self.confirmed_light, self.lights_in_trouble()
         last = "Lights off" if self.confirmed_power == "off" else "Lights on · " + name if self.confirmed_power else name
         if state["status"] not in ("normal", "writing"):
             title = state["title"]
+        elif self.light_problem:
+            title = self.light_problem
+        elif self.programme and self.light_state == "ready" and not self.pending:
+            known = self.programme in ("Sun", "Circ")
+            return "%s is changing the lights" % self.programme if known else "The lights are changing", "Press On or Off to stop it.", ""
         elif self.light_message.startswith(ROUTINE) and age and self.light_state == "ready" and not (
                 self.pending or self.queued_intent or self.release_target or self.closing):
             title = last
         else:
             title = self.light_message
-        words = [self.problem_text()] if self.lights_in_trouble() else []
-        if age:
+        words = [self.problem_text()] if trouble else []
+        if age and not trouble:
             words.append("Confirmed %s." % age if title == last else "Last confirmed: %s, %s." % (last, age))
         warning = self.light_state == "failed" or self.light_problem or state.get("needs_staff")
         return title, " ".join(words).strip(), "warning" if warning else ""
+
+    def lights_brief(self):
+        """The same in a few words, for beside the title on Home, where the controls already show the light."""
+        title, words, _ = self.lights_said()
+        return words.rstrip(".") if words.startswith("Confirmed ") else title if not self.programme else title + ". " + words

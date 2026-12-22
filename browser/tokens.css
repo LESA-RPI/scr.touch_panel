@@ -1,15 +1,15 @@
 /* Generated from app/design_tokens.py by app/export_room_content.py. Do not edit. */
 :root{
-  --bg:#ffffff;
-  --surface:#f5f6f7;
+  --bg:#f0f2f4;
+  --surface:#ffffff;
   --ink:#24292d;
-  --muted:#596269;
-  --control:#e0e5e8;
-  --border:#c9ced2;
+  --muted:#566067;
+  --control:#d9e0e4;
+  --border:#dce1e4;
   --accent:#1f5f99;
   --selected-ink:#ffffff;
   --accent-pressed:#2a72b3;
-  --pressed:#d2d9dd;
+  --pressed:#c6cfd4;
   --icon-colour:#515d65;
   --good:#1d6f44;
   --warning:#875709;
@@ -25,16 +25,16 @@
   --space:20px;
 }
 [data-theme=dark]{
-  --bg:#171717;
-  --surface:#202020;
+  --bg:#141516;
+  --surface:#202224;
   --ink:#f2f2f2;
   --muted:#bdbdbd;
-  --control:#303030;
-  --border:#4d4d4d;
+  --control:#34373a;
+  --border:#3a3d40;
   --accent:#2e6eaa;
   --selected-ink:#ffffff;
   --accent-pressed:#255d94;
-  --pressed:#414141;
+  --pressed:#46494d;
   --icon-colour:#c7cbce;
   --good:#89caa2;
   --warning:#e8b86a;
@@ -43,16 +43,16 @@
 }
 @media (prefers-color-scheme: dark){
 :root:not([data-theme=light]){
-  --bg:#171717;
-  --surface:#202020;
+  --bg:#141516;
+  --surface:#202224;
   --ink:#f2f2f2;
   --muted:#bdbdbd;
-  --control:#303030;
-  --border:#4d4d4d;
+  --control:#34373a;
+  --border:#3a3d40;
   --accent:#2e6eaa;
   --selected-ink:#ffffff;
   --accent-pressed:#255d94;
-  --pressed:#414141;
+  --pressed:#46494d;
   --icon-colour:#c7cbce;
   --good:#89caa2;
   --warning:#e8b86a;

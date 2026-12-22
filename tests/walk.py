@@ -4,6 +4,7 @@
     python tests/walk.py poke [SECONDS] [SEED]   tap at random while things break, then it must recover
     python tests/walk.py compare OLD NEW    which pictures changed; before | after goes into NEW/changed
 """
+from datetime import datetime
 import faulthandler
 import json
 import os
@@ -17,10 +18,10 @@ import fake_room  # noqa: E402
 from room import CUT_OFF  # noqa: E402
 import scr_touch_panel as panel  # noqa: E402
 import weather  # noqa: E402
-from panel_common import SETTINGS_PAGES, light_problem  # noqa: E402
-from panel_guides import DEMO, SUPPORT  # noqa: E402
-from panel_pages import Page  # noqa: E402
-from room_controls import LIGHTING_TABS  # noqa: E402
+from help_reference import reference  # noqa: E402
+from panel_common import light_problem  # noqa: E402
+from panel_guides import SUPPORT  # noqa: E402
+from panel_pages import ADDRESSES, Page  # noqa: E402
 
 tk = panel.tk
 PASSED = []  # set only by a walk that reached its end
@@ -96,27 +97,17 @@ class Pictures(Walk):
             raise AssertionError("Text is cut off:\n" + "\n".join(cut))
 
     def pages(self):
-        def lights(tab):
-            return lambda: (self.open_lighting(), self.choose_lighting_tab(tab))
-
-        def topic(index):
-            return lambda: self.choose_guide(index)
-
-        def support(index, commands):
-            return lambda: (self.open_page("system"), self.choose_support(index),
-                            commands and self.toggle_support_commands())
+        def show(address):
+            return address.replace("/", "-").replace(" ", "-").replace("'", "").lower(), lambda: self.go(address)
 
         # From the app's own lists: a page added there is drawn and measured here without another word.
-        everyday = [("home", self.open_home), ("clock", lambda: self.show("saver"))]
-        everyday += [("lights-" + tab, lights(tab)) for _, tab in LIGHTING_TABS]
-        everyday += [("settings-" + page, lambda page=page: self.open_page(page)) for _, page in SETTINGS_PAGES]
-        everyday += [("help", self.open_guide)]
-        once = [("%s-%02d" % ("tour" if t["section"] == "room" else "help", i), topic(i)) for i, t in enumerate(DEMO)]
-        once += [("support-%d%s" % (i, "-commands" if commands else ""), support(i, commands))
-                 for i, page in enumerate(SUPPORT) for commands in ((False, True) if page[3] else (False,))]
-        yield from everyday + once
+        everyday = [show(address) for address in ADDRESSES if not address.startswith("tour")] + [("clock", lambda: self.show("saver"))]
+        yield from everyday + [show(address) for address in ADDRESSES if address.startswith("tour")]
+        for title, _, _, commands in SUPPORT:
+            guide = "settings/system/" + title
+            yield from [show(guide)] + [show(guide + "/%d" % (step + 1)) for step in range(len(reference(title)["steps"]) if commands else 0)]
         yield from [
-            ("system-back", self.close_support),
+            show("settings/system"),
             ("confirm", lambda: self.press(Page(self).restart("restart-lights", ""))),
             ("confirm-cancelled", self.cancel_dialogs),
         ]
@@ -128,8 +119,7 @@ class Pictures(Walk):
         yield "home-longest", self.open_home
         self.light_problem = light_problem({"silent": [[0, 0], [0, 2]]})
         self.recovery.state["status"] = "uncertain"
-        yield from [("problem-home", self.open_home), ("problem-lights", lights("white")),
-                    ("problem-system", lambda: self.open_page("system"))]
+        yield from [("problem-" + name, open_it) for name, open_it in map(show, ("home", "lights", "settings/system"))]
 
     def sample_weather(self):
         today = time.strftime("%Y-%m-%d")
@@ -143,8 +133,7 @@ class Pictures(Walk):
         from PIL import ImageGrab
 
         # The same moment in every picture, so two versions can be compared.
-        self.visitor_time.set("10:30 AM")
-        self.visitor_date.set("Wednesday, 30 September" if name.endswith("longest") else "Monday, 01 June")
+        self.now = lambda: datetime(2026, 9, 30, 10, 30) if name.endswith("longest") else datetime(2026, 6, 1, 10, 30)
         if self.room_actions.status_observation:
             self.room_actions.status_observation = time.monotonic(), "now"
         self.refresh_page()

@@ -1,4 +1,4 @@
-"""Flat touch slider with the same geometry and feedback in both themes."""
+"""Flat touch slider: a line with a round handle, or, upright, a bar as high as its value."""
 
 import tkinter as tk
 
@@ -7,6 +7,13 @@ def selected_value(fraction, start, end, step):
     low, high = sorted((start, end))
     raw = start + max(0, min(1, fraction)) * (end - start)
     return max(low, min(high, low + int((raw - low) / step + 0.5) * step))
+
+
+def along(colours, fraction):
+    """The colour this far along a row of colours."""
+    at = fraction * (len(colours) - 1)
+    first, second = colours[int(at)], colours[min(int(at) + 1, len(colours) - 1)]
+    return "#" + "".join("%02x" % round(int(first[i:i + 2], 16) * (1 - at % 1) + int(second[i:i + 2], 16) * (at % 1)) for i in (1, 3, 5))
 
 
 class TouchSlider(tk.Canvas):
@@ -21,8 +28,9 @@ class TouchSlider(tk.Canvas):
         background,
         track,
         accent,
-        border,
-        ink,
+        thumb,
+        colours=(),
+        edge="black",
         length=200,
     ):
         vertical = orient == "vertical"
@@ -37,10 +45,10 @@ class TouchSlider(tk.Canvas):
         )
         self.variable, self.start, self.end, self.step = variable, from_, to, resolution
         self.vertical, self.track, self.accent = vertical, track, accent
-        self.border, self.ink = border, ink
+        self.thumb, self.colours = thumb, colours  # thumb(state) is a picture; colours are drawn along the line
+        self.edge = edge
         self.command = self.on_start = self.on_end = lambda *args: None
         self.pressed = False
-        self.items = None
         self.drawn = None
         self.trace = variable.trace_add("write", lambda *args: self.draw())
         self.bind("<Configure>", lambda event: self.draw())
@@ -69,73 +77,42 @@ class TouchSlider(tk.Canvas):
         if min(width, height) < 2:
             return
         disabled = self.cget("state") == "disabled"
-        focused = self.focus_get() == self
-        state = (
-            width,
-            height,
-            self.variable.get(),
-            disabled,
-            focused,
-            self.pressed,
-            self.track,
-            self.accent,
-            self.border,
-            self.ink,
-            self.cget("bg"),
-        )
-        if state == self.drawn:
+        state = "off" if disabled else "pressed" if self.pressed else "focus" if self.focus_get() == self else ""
+        now = (width, height, self.variable.get(), state, self.cget("bg"))
+        if now == self.drawn:
             return
-        self.drawn = state
-        if self.items is None:
-            self.items = (
-                self.create_line(0, 0, 0, 0, width=6, capstyle="round"),
-                self.create_line(0, 0, 0, 0, width=6, capstyle="round"),
-                self.create_rectangle(0, 0, 0, 0),
-                self.create_line(0, 0, 0, 0),
-                self.create_line(0, 0, 0, 0),
-            )
-        track, fill, thumb, *grips = self.items
-        fraction = (self.variable.get() - self.start) / float(self.end - self.start)
-        fraction = max(0, min(1, fraction))
+        moved_only = self.drawn is not None and self.drawn[:2] == now[:2] and self.drawn[4] == now[4]
+        self.drawn = now
+        fraction = max(0, min(1, (self.variable.get() - self.start) / float(self.end - self.start)))
         low, high = 26, max(27, (height if self.vertical else width) - 26)
         position = low + (high - low) * fraction
-        cross = (width if self.vertical else height) / 2
+        if self.vertical:
+            return self.draw_bar(position, state)
 
-        def coords(a, b):
-            return (cross, a, cross, b) if self.vertical else (a, cross, b, cross)
+        def line(a, b, colour):
+            return self.create_line(a, height / 2, b, height / 2, fill=colour, width=8)
 
-        self.coords(track, *coords(low, high))
-        self.itemconfigure(track, fill=self.track)
-        # Fill from the lowest value, whichever end of the track that is.
-        origin = low if self.start <= self.end else high
-        self.coords(fill, *coords(origin, position))
-        self.itemconfigure(
-            fill,
-            fill=self.accent,
-            state="normal" if not disabled and position != origin else "hidden",
-        )
-        x, y = (cross, position) if self.vertical else (position, cross)
-        edge = (
-            self.border
-            if disabled
-            else self.accent if self.pressed or focused else self.ink
-        )
-        # A 44px grip remains inside the 48px touch area, including at either endpoint.
-        self.coords(thumb, x - 22, y - 18, x + 22, y + 18)
-        self.itemconfigure(
-            thumb,
-            fill=self.track if not self.pressed or disabled else self.accent,
-            outline=edge,
-            width=2 if self.pressed or focused else 1,
-        )
-        grip = (
-            self.cget("bg")
-            if self.pressed and not disabled
-            else self.border if disabled else self.ink
-        )
-        for item, offset in zip(grips, (-3, 3)):
-            self.coords(item, x + offset, y - 6, x + offset, y + 6)
-            self.itemconfigure(item, fill=grip)
+        if not moved_only:
+            self.delete("all")
+            line(low, high, self.track)
+            parts = 40 if self.colours else 0
+            for index in range(parts):
+                line(low + (high - low) * index / parts, low + (high - low) * (index + 1) / parts + 1,
+                     along(self.colours, (index + 0.5) / parts))
+        self.delete("moving")
+        if not (disabled or self.colours) and position != low:
+            self.itemconfigure(line(low, position, self.accent), tags="moving")
+        self.create_image(position, height / 2, image=self.thumb(state), tags="moving")
+
+    def draw_bar(self, top, state):
+        """The bar is the value: it stands on the bottom and its white grip is what a finger pulls."""
+        width, height = self.winfo_width(), self.winfo_height()
+        fill, grip, edge = (self.track, self.track, self.cget("bg")) if state == "off" else (
+            self.accent, self.cget("bg") if state != "pressed" else self.accent, self.edge)
+        self.delete("all")
+        self.create_rectangle(0, 14, width, height - 14, fill=self.track, width=0)
+        self.create_rectangle(0, top, width, height - 14, fill=fill, width=0)
+        self.create_rectangle(2, top - 10, width - 2, top + 10, fill=grip, outline=edge, width=4 if state == "focus" else 3)
 
     def set_pointer(self, event):
         length = self.winfo_height() if self.vertical else self.winfo_width()

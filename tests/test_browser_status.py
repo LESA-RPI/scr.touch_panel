@@ -1,5 +1,6 @@
 """Read-only boundary and freshness checks; no room hardware is used."""
 
+import gzip
 import http.client
 import importlib.util
 import json
@@ -50,6 +51,10 @@ def test_http_boundary_and_cache(server):
     code, image, headers = request(server, "GET", "/logo.jpg")
     assert code == 200 and image.startswith(b"\xff\xd8")
     assert headers["Content-Type"] == "image/jpeg"
+    _, plain, headers = request(server, "GET", "/app.css")
+    assert request(server, "GET", "/app.css", {"If-None-Match": headers["ETag"]})[:2] == (304, b"")  # unchanged: no download
+    _, packed, headers = request(server, "GET", "/app.css", {"Accept-Encoding": "gzip"})
+    assert headers["Content-Encoding"] == "gzip" and gzip.decompress(packed) == plain and len(packed) < len(plain) / 2
     for script in re.findall(r"from '\./(\w+\.js)'", request(server, "GET", "/js/main.js")[1].decode()):
         assert request(server, "GET", "/js/" + script)[0] == 200, script
     assert request(server, "GET", "/?theme=dark")[0] == 200
@@ -133,8 +138,8 @@ def test_gateway_requires_exact_origin_nonce_and_bounded_json_without_polling_de
         def __init__(self):
             self.calls = []
 
-        def read(self):
-            return {"available": True, "revision": "one"}
+        def read(self, page):
+            return {"available": True, "session": "one"}
 
         def exchange(self, value):
             self.calls.append(value)
@@ -150,7 +155,7 @@ def test_gateway_requires_exact_origin_nonce_and_bounded_json_without_polling_de
     payload = json.dumps(
         {
             "id": "known-command-0001",
-            "revision": "one",
+            "session": "one",
             "action": "off",
             "arguments": {},
         }
@@ -271,7 +276,7 @@ def test_gateway_relays_confirmed_panel_power_to_its_existing_owner(server, oper
     server.control_nonce = "power-test-nonce"
     value = {
         "id": "confirmed-panel-power-0001",
-        "revision": "current-owner-revision",
+        "session": "current-owner-revision",
         "action": "power",
         "arguments": {"operation": operation, "confirmed": True, "acknowledged": True},
     }
@@ -292,14 +297,14 @@ def test_unreadable_panel_reply_is_reported_as_unknown_not_rejected(server):
     server.controller=Owner();server.control_nonce='reply-test-nonce'
     headers={'Origin':'http://'+server.expected_host,'X-SCR-Token':'reply-test-nonce',
              'Content-Type':'application/json'}
-    value={'id':'unreadable-reply-0001','revision':'one','action':'off','arguments':{}}
+    value={'id':'unreadable-reply-0001','session':'one','action':'off','arguments':{}}
     code,body,_=request(server,'POST','/api/command',headers,json.dumps(value))
     assert code==503 and b'receipt unknown' in body
 
 
 def test_static_artwork_is_cached_but_live_pages_are_not(server):
     assert request(server,'GET','/fonts/Cantarell-Regular.otf')[2]['Cache-Control']=='max-age=86400'
-    assert request(server,'GET','/js/api.js')[2]['Cache-Control']=='no-store'
+    assert request(server,'GET','/js/api.js')[2]['Cache-Control']=='no-cache'  # asks each time
     for path in ('/tools','/guide','/diagnostics','/room.js'):
         code,body,_=request(server,'GET',path)
         assert code==404

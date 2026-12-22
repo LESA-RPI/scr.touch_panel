@@ -14,6 +14,7 @@ from pathlib import Path
 import tkinter as tk
 
 from panel_common import CHANNEL_COLOURS, alive
+from scr_touch_panel_lights import GRADIENT
 
 TWIN = json.loads(Path(__file__).with_name("room_twin.json").read_text(encoding="utf-8"))
 LAYER_COLOURS = {"combo": "#f08a3c", "irma": "#b779e0", "colour": "#39c0b0", "kinects": "#5aa2ea", "air": "#8fd14f"}
@@ -201,6 +202,11 @@ def kelvin(cct, level):
     warm = max(0.0, min(1.0, (cct - 2000) / 5000))
     k = 0.45 + 0.55 * min(1.0, level / 1900)
     return "#%02x%02x%02x" % (int(255 * k), int((190 + 55 * warm) * k), int((120 + 135 * warm) * k))
+
+
+def gradient_colours():
+    """The colour of each light in the Gradient scene."""
+    return [mix(values) for _, values in sorted(GRADIENT.items())]
 
 
 class PanelTwin:

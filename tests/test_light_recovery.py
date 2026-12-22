@@ -733,10 +733,10 @@ def test_a_hanging_light_is_named_and_still_uncertain():
 def test_light_problem_wording():
     from panel_common import light_problem
     assert light_problem({"state": "ready", "silent": [[2, 0]]}) == (
-        "Light 2,0 is not answering. Check its power and network cable.")
+        "Light 2,0 is not answering")
     assert light_problem({"state": "ready", "silent": [[n, 0] for n in range(9)]}).startswith("9 lights are not")
     assert light_problem({"state": "failed", "fixture": [2, 0], "silent": []}) == (
-        "Light 2,0 did not answer. Check its power and network cable.")
+        "Light 2,0 is not answering")
     assert light_problem({"state": "ready", "silent": []}, "old") == ""
     assert light_problem({"state": "failed"}, "old") == "old"
     assert light_problem({"state": "ready", "silent": [["x", 0]]}) == ""

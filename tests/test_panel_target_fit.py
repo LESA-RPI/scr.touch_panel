@@ -1,10 +1,9 @@
 """Keep recovery and guide touch targets usable with the cabinet's font metrics."""
 
 import pytest
-from tkinter.font import Font
 from types import SimpleNamespace
 
-from panel_guides import DEMO
+from panel_pages import ADDRESSES
 from helpers import panel, shown, widgets, words
 
 
@@ -14,45 +13,28 @@ def visible_buttons(view):
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
-def test_guide_and_home_recovery_keep_full_touch_targets(view, theme):
+def test_everything_to_press_is_large_enough_on_every_page(view, theme):
     view.choose("theme", theme)
-    view.choose_guide(-1)
-    view.root.update()
-    for button in visible_buttons(view):
-        assert button.winfo_height() >= 44, button.cget("text")
-        if "\n" in button.cget("text"):
-            font = Font(root=view.root, font=button.cget("font"))
-            width = max(font.measure(line) for line in button.cget("text").splitlines())
-            assert width <= button.winfo_width(), button.cget("text")
-    for index in range(len(DEMO)):
-        view.choose_guide(index)
+    for address in ADDRESSES:
+        view.go(address)
         view.root.update()
-        assert all(button.winfo_height() >= 44 for button in visible_buttons(view))
+        for button in visible_buttons(view):
+            assert button.winfo_height() >= 44, (address, button.cget("text"))
+
+
+def test_home_says_why_the_blinds_cannot_move_and_always_offers_the_check(view):
     view.args.live_lights = True
     view.light_state = "disconnected"
-    view.confirmed_light, view.confirmed_at = "Fid scene", panel.monotonic()
-    view.open_home()
-    for enabled in (False, True):
-        view.settings["blinds_enabled"] = enabled
-        view.refresh_page()
-        view.root.update()
-        shown(view, "Check connection")
+    view.confirmed_light, view.confirmed_at = "Fid", panel.monotonic()
     view.recovery.mark_uncertain("A previous test result was not confirmed")
     view.light_state = "failed"
-    for enabled, controller, reason in (
-        (False, None, "Not connected"),
-        (True, None, "Not connected"),
-        (True, SimpleNamespace(connected=True), "Room controls busy"),
-    ):
+    for enabled, connected, reason in ((False, False, "Not connected"), (True, False, "Not connected"),
+                                       (True, True, "Room controls busy")):
         view.settings["blinds_enabled"] = enabled
-        view.blinds_connected = view.worker_ready = controller is not None
-        view.worker = SimpleNamespace(poll=lambda: None, stdin=SimpleNamespace(closed=False)) if controller else None
+        view.blinds_connected = view.worker_ready = connected
+        view.worker = SimpleNamespace(poll=lambda: None, stdin=SimpleNamespace(closed=False)) if connected else None
         view.refresh_page()
         view.root.update()
         assert reason in words(view)
         shown(view, "Check connection")
-    view.choose_guide(next(i for i, topic in enumerate(DEMO) if topic.get("actions")))
-    view.root.update()
-    assert all(button.winfo_height() >= 44 for button in visible_buttons(view))
-    # The tour's Try buttons are blocked while the lights need attention; repair lives on Lights.
-    assert all(button.cget("state") == "disabled" for button in shown(view, "Lights on (Fid)", "Show Gradient"))
+    view.worker = None

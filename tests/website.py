@@ -4,6 +4,7 @@
 
 No room and no panel window: the real panel rules and command table answer the real website server.
 """
+import datetime
 import json
 import os
 import shutil
@@ -58,6 +59,7 @@ class Room:
             "model_time": today + "T10:00", "sunrise": today + "T05:20", "sunset": today + "T20:25"}
         panel.weather_good = time.monotonic()
         panel.weather_is_earlier = lambda: False
+        panel.now = lambda: datetime.datetime(2026, 6, 1, 10, 30)  # the same moment in every picture
 
     def apply(self, action, immediate=False, **values):
         if action == "channels":
@@ -70,11 +72,10 @@ class Room:
         self.panel.remember_for_undo(action, values, reply)
         self.panel.sliders_follow(action, values, reply)
 
-    def read(self):
+    def read(self, page):
         if not self.available:
             return {"available": False, "detail": "Panel controller unavailable. Controls are disabled."}
-        value = dict(panel_remote.snapshot(self.panel), available=True, receipts=[])
-        value["lights"]["confirmed_age_s"] = value["room_diagnostics"]["age_s"] = value["weather_age_s"] = 2
+        value = dict(panel_remote.snapshot(self.panel, page), available=True, receipts=[])
         return value
 
     def exchange(self, value):

@@ -3,37 +3,36 @@
 from scr_touch_panel_lights import PRESETS
 import os
 
-LIGHTING_TABS = (
-    ("White light", "white"),
-    ("Scenes", "scenes"),
-    ("Programmes", "programmes"),
-    ("Channels", "channels"),
-)
 PREVIOUS_ON = {
     "label": "Warm white",
-    "detail": "3500 K, level 1000.",
+    "detail": "Ordinary office light: 3,500 K, 1,000 of 1,900.",
     "arguments": {"cct": 3500, "intensity": 1000},
 }
-# White light's two sliders; both front ends draw them and the website's requests are held to them.
+# The sliders of Home and of White light; both front ends draw them and the website's requests are held to them.
+WARM_TO_COOL = ["#f0a04b", "#f6dfb8", "#a9c8f0"]
+WARMTH_WORDS = [[3700, "Warm"], [5000, "Neutral"], [99999, "Cool"]]  # what that many kelvin looks like
+BRIGHTNESS = {"id": "percent", "label": "Brightness", "low": 10, "high": 100, "step": 5, "unit": "%"}
+WARMTH = {"id": "kelvin", "label": "Warmth", "low": 2700, "high": 6500, "step": 100, "unit": " K",
+          "words": WARMTH_WORDS, "track": WARM_TO_COOL}
 WHITE_LIGHT = (
-    {"id": "cct", "label": "Colour temperature", "low": 1600, "high": 10000, "step": 100, "unit": "K"},
-    {"id": "intensity", "label": "Light level", "low": 0, "high": 1900, "step": 50, "unit": "of 1,900"},
+    {"id": "cct", "label": "Warmth", "low": 1600, "high": 10000, "step": 100, "unit": " K",
+     "words": WARMTH_WORDS, "track": WARM_TO_COOL},
+    {"id": "intensity", "label": "Brightness", "low": 0, "high": 1900, "step": 50, "unit": " of 1,900"},
 )
 SCENES = tuple(
     {"id": name, "label": name,
-     "detail": "Everyday lighting. Same as Lights on." if name == "Fid" else "Room-wide colour mixture."}
+     "detail": "Everyday light, as with On." if name == "Fid" else "Room-wide colour mixture."}
     for name in PRESETS
     if name != "Off"
 )
 GRADIENT = {"id": "Gradient", "label": "Gradient",
-            "detail": "Colour pattern across the room lights."}
+            "detail": "Colours across the room."}
 PROGRAMMES = (
     {"id": "Sun", "label": "Sun",
      "detail": "Colour and light-level curve, staggered across the room."},
     {"id": "Circ", "label": "Circ",
      "detail": "Colour and light-level curve across the whole room."},
 )
-DIM_STEP = 10  # percent of full, for Dimmer and Brighter
 
 
 def scaled(mix, level):
@@ -56,33 +55,38 @@ def light_level(light):
     return max(arguments["values"]) if action == "channels" else None
 
 
-def nudged(light, step, mix=None):
-    """One step dimmer (-1) or brighter (+1) than `light`, an (action, arguments) pair.
-    Returns (new light, colour mix) or the reason there is none. The mix is kept between
-    steps, so dimming down and back up ends at the same colour."""
+def dimmed(light, percent, mix=None):
+    """`light`, an (action, arguments) pair, at `percent` of full. Returns (new light, colour mix) or the
+    reason there is none. The mix is kept between changes, so dimming down and back up ends at the same colour."""
     now = light_level(light)
     if now is None:
         return "This light has no single level to change."
     if not now:
         return "Turn the lights on first."
-    level = min(100, now // DIM_STEP * DIM_STEP + DIM_STEP) if step > 0 else max(DIM_STEP, -(-now // DIM_STEP) * DIM_STEP - DIM_STEP)
-    if (level - now) * step <= 0:
-        return "The lights are already at their %s." % ("brightest" if step > 0 else "dimmest")
     action, arguments = light
     if action == "cct":
-        return ("cct", dict(arguments, intensity=round(level * WHITE_LIGHT[1]["high"] / 100))), None
+        return ("cct", dict(arguments, intensity=round(percent * WHITE_LIGHT[1]["high"] / 100))), None
     values = arguments["values"]
     if not mix or scaled(mix, now) != list(values):
         scene = scene_level(values)
         mix = list(PRESETS[scene[0]] if scene else values)
-    return ("channels", {"values": scaled(mix, int(level))}), mix
+    return ("channels", {"values": scaled(mix, percent)}), mix
+
+
+def warmed(light, kelvin):
+    """Plain white of this warmth, as bright as `light` is, or the reason there is none."""
+    now = light_level(light)
+    if now == 0:
+        return "Turn the lights on first."
+    level = PREVIOUS_ON["arguments"]["intensity"] if now is None else round(now * WHITE_LIGHT[1]["high"] / 100)
+    return "cct", {"cct": kelvin, "intensity": level}
 
 
 UNAVAILABLE_LIGHTING = "Lighting programmes are unavailable while the room connection is not configured."
 BLIND_ACTIONS = (
-    ("lift", "Lift blinds"),
+    ("lift", "Lift"),
     ("open", "Open slats"),
-    ("close", "Close & lower"),
+    ("close", "Close"),
 )
 
 

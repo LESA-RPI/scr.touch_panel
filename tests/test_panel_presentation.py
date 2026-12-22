@@ -98,15 +98,17 @@ def slider_canvas(monkeypatch):
         def create_rectangle(self, *coords, **options):
             return self.create_shape(coords, options)
 
+        def create_image(self, *coords, **options):
+            return self.create_shape(coords, options)
+
+        def delete(self, tag):
+            self.shapes = {} if tag == "all" else {key: shape for key, shape in self.shapes.items() if shape.get("tags") != tag}
+
         def create_shape(self, coords, options):
-            key = len(self.shapes) + 1
+            key = max(self.shapes, default=0) + 1
             self.shapes[key] = {"coords": coords, **options}
             self.mutations.append(("create", key))
             return key
-
-        def coords(self, key, *coords):
-            self.shapes[key]["coords"] = coords
-            self.mutations.append(("coords", key))
 
         def itemconfigure(self, key, **options):
             self.shapes[key].update(options)
@@ -127,8 +129,7 @@ def slider_canvas(monkeypatch):
             "background",
             "track",
             "accent",
-            "border",
-            "ink",
+            lambda state: "thumb " + state,
         )
         created.append(slider)
         return slider
@@ -146,25 +147,18 @@ def slider_canvas(monkeypatch):
 
 
 @pytest.mark.parametrize("vertical", [False, True])
-def test_slider_retains_canvas_items_and_skips_unchanged_repaints(
-    slider_canvas, vertical
-):
+def test_a_slider_is_only_drawn_again_when_something_changed(slider_canvas, vertical):
     slider = slider_canvas(vertical)
     slider.draw()
-    items = slider.items
-    assert len(items) == len(slider.shapes) == 5
-    slider.mutations.clear()
+    drawn, slider.mutations[:] = dict(slider.shapes), []
     slider.draw()
     slider.variable.set(50)
     slider.bindings["<Configure>"](SimpleNamespace())
     slider.configure(command=lambda value: None)
     slider.configure(state="normal")
-    assert slider.mutations == []
+    assert slider.mutations == [] and slider.shapes == drawn
     slider.variable.set(75)
-    assert slider.items == items and len(slider.shapes) == 5
-    assert slider.mutations and not any(
-        kind == "create" for kind, key in slider.mutations
-    )
+    assert slider.mutations and len(slider.shapes) == len(drawn) and slider.shapes != drawn
 
 
 def test_slider_destroy_removes_its_variable_trace(slider_canvas):

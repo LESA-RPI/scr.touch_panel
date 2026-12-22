@@ -1,36 +1,42 @@
 """What the panel believes about the lights, from the answers the real light process gives."""
 
-from helpers import RoomLights, button, panel, set_clock, widgets
+from helpers import RoomLights, button, panel, set_clock
 from scr_touch_panel_lights import PRESETS, setter_words
 
 
+def level(view):
+    percent, words = view.brightness_now()
+    return words or percent
+
+
 def said(view):
-    return view.level_text(), view.lights_said()[0], view.undo_available()
+    return level(view), view.lights_said()[0], view.undo_available()
 
 
 def test_the_first_reading_gives_the_level_and_the_first_change_can_be_undone(view):
     room = RoomLights(view)
-    assert said(view) == ("100%", "Lights on · Fid", False)  # a reading is not a change
-    view.nudge_level(-1)
+    assert said(view) == (100, "Lights on · Fid", False)  # a reading is not a change
+    view.set_level(90, True)
     room.answer()
-    level, title, undo = said(view)
-    assert level != "100%" and undo
+    percent, title, undo = said(view)
+    assert percent == 90 and undo
     view.open_home()
     view.root.update()
-    row, = [w for w in widgets(view.body) if w.winfo_class() == "Label" and w.cget("text") == title]
-    control, at = button(view, "Undo"), (row.winfo_rootx(), row.winfo_rooty())
+    link, control = button(view, "Scenes, programmes and colours"), button(view, "Undo")
+    at = link.winfo_rootx(), link.winfo_rooty()
     control.invoke()
     room.answer()
-    assert said(view) == ("100%", "Lights on · Fid", False)  # undoing an undo is not offered
+    assert said(view) == (100, "Lights on · Fid", False)  # undoing an undo is not offered
     view.root.update()
-    assert not control.winfo_exists() and (row.winfo_rootx(), row.winfo_rooty()) == at  # nothing moves for it
+    link = button(view, "Scenes, programmes and colours")
+    assert not control.winfo_exists() and (link.winfo_rootx(), link.winfo_rooty()) == at  # nothing moves for it
 
 
 def test_undo_stays_until_the_next_change_or_a_new_connection(view, monkeypatch):
     room = RoomLights(view)
     view.apply("cct", immediate=True, cct=4000, intensity=950)
     room.answer()
-    level = view.level_text()
+    percent = level(view)
     now = panel.monotonic()
     set_clock(monkeypatch, lambda: now + 5)
     view.worker_started = view.last_heartbeat = now + 5
@@ -41,11 +47,11 @@ def test_undo_stays_until_the_next_change_or_a_new_connection(view, monkeypatch)
     view.settings["blinds_enabled"] = True
     view.request("blind", {"name": "open"})
     room.answer()
-    assert view.undo_available() and view.level_text() == level  # nor is moving the blinds
+    assert view.undo_available() and level(view) == percent  # nor is moving the blinds
     room.offline = True
     view.request("programme", {"name": "Sun"})
     room.answer()
-    assert view.undo_available() and view.level_text() == level  # nor is a Sun that never started
+    assert view.undo_available() and level(view) == percent  # nor is a Sun that never started
     room.lights.baseline = None
     view.request("acquire")
     room.answer()
@@ -54,7 +60,7 @@ def test_undo_stays_until_the_next_change_or_a_new_connection(view, monkeypatch)
 
 def test_undo_is_not_offered_while_the_lights_need_a_check(view):
     room = RoomLights(view)
-    view.nudge_level(-1)
+    view.set_level(90, True)
     room.answer()
     assert view.undo_available()
     view.recovery.mark_uncertain("Not confirmed")
@@ -79,11 +85,11 @@ def test_a_programme_ends_undo_and_stop_reads_the_lights_again(view):
     room.answer()
     view.request("programme", {"name": "Sun"})
     room.answer()
-    assert not view.undo_available() and view.level_text() == "–" and view.programme == "Sun"
+    assert not view.undo_available() and level(view) == "–" and view.programme == "Sun"
     assert view.confirmed_at is None
     view.request("programme", {"name": "Stop"})
     room.answer()
-    assert view.programme is None and view.level_text() != "–" and view.confirmed_at is not None
+    assert view.programme is None and level(view) != "–" and view.confirmed_at is not None
     assert view.lights_said()[0].startswith("Lights on")
 
 
@@ -100,5 +106,5 @@ def test_two_readings_that_differ_confirm_nothing(view):
     room.lights.call = changing
     view.request("acquire")
     room.answer()
-    assert view.confirmed_at is None and view.confirmed_power is None and view.level_text() == "–"
+    assert view.confirmed_at is None and view.confirmed_power is None and level(view) == "–"
     assert view.lights_said()[0].startswith("Lights are changing")

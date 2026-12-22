@@ -38,7 +38,7 @@ def pi(tmp_path, monkeypatch):
     monkeypatch.setattr(deploy, "read_panel", lambda: room.state)
     monkeypatch.setattr(deploy, "running", lambda script: (1, {}))
 
-    def switch(release, environment):
+    def switch(release, environment, stuck=False):
         room.switched.append(release.name)
         return room.works or release != room.new
 

@@ -1,20 +1,19 @@
 """Shared presentation/state and actions, always called on the panel's Tk thread."""
 
 import collections
-import time
 import preferences
 from room_actions import WEBSITE_RESTARTS
 from panel_version import VERSION, BUILD_COMMIT
-from room_controls import BLIND_ACTIONS, PRESETS, PROGRAMMES, ROOM_NETWORK_NAME, WHITE_LIGHT
+from room_controls import BLIND_ACTIONS, BRIGHTNESS, PRESETS, PROGRAMMES, WARMTH, WHITE_LIGHT, dimmed, warmed
 
 
 def blockers(panel, touch=False):
     """Why each kind of command cannot run now ("" means it can). Both front ends draw their buttons from
     this and check it again when pressed. A `touch` at the panel does not wait for itself or for its own dialog."""
-    busy = ("The panel is busy. Wait for the current touch or command to finish."
-            if panel.light_busy() or panel.press_active and not touch else "")
-    waits = "" if touch else busy  # a touch may choose the next light while one is on its way: apply() keeps the newest
-    lights = waits or panel.lights_blocker()
+    finger = "Someone is touching the panel. Try again in a moment." if panel.press_active and not touch else ""
+    busy = "Wait for the current change to finish." if panel.light_busy() else finger
+    # The next light may be chosen while one is on its way: apply() keeps the newest.
+    lights = finger or panel.lights_blocker()
     dialog = "Someone is using a dialog on the touch panel." if panel.dialog_open() and not touch else ""
     blinds, power = panel.blind_state(), panel.power_snapshot()
     return {
@@ -23,8 +22,8 @@ def blockers(panel, touch=False):
         "gradient": lights or ("" if panel.light_capabilities.get("gradient")
                                else "Gradient is not available right now."),
         "undo": lights or ("" if panel.undo_available() else "Nothing to undo."),
-        "dimmer": waits or panel.level_blocker(-1),
-        "brighter": waits or panel.level_blocker(1),
+        "level": finger or panel.home_slider_blocker(dimmed(panel.asked_light(), 100)),
+        "warmth": finger or panel.home_slider_blocker(warmed(panel.asked_light(), WARMTH["low"])),
         "restart": busy or dialog or panel.restart_lights_blocker() or "",
         "programme": busy or panel.programme_blocker("Sun"),
         "stop": busy or panel.programme_blocker("Stop"),
@@ -40,68 +39,38 @@ def blockers(panel, touch=False):
     }
 
 
-def snapshot(panel):
+def snapshot(panel, address="home"):
+    """What the website needs to draw one page, the deploy check to choose its moment and tests/room.py to judge."""
     why = blockers(panel)
-    lighting = not why["lights"]
+    trusted = not why["lights"]
     return {
-        "version": 1,
         "app_version": VERSION,
         "build_commit": BUILD_COMMIT,
-        "network_name": ROOM_NETWORK_NAME,
-        "power": panel.power_snapshot(),
         "session": panel.run_id,
-        "timezone": panel.args.timezone,
-        "place": panel.args.weather_name,
-        "revision": "%s:%s:%s" % (panel.run_id, panel.control_sequence, panel.view_generation),
         "page": panel.page,
         "busy": bool(why["idle"]),
         "status": panel.room_status(),
         "can": {name: why[entry.needs] for name, entry in COMMANDS.items()},  # "" or the reason not
         # The room tour's live picture: the same colours and status line the panel draws.
-        "twin": {"lights": panel.twin_colours(),
-                 "live": panel.twin_live()},
+        "twin": {"lights": panel.twin_colours(), "live": panel.twin_live()},
         "lights": {
-            "capabilities": panel.light_capabilities,
-            "undo": panel.undo_available(),
-            "level": panel.level_text(),
-            "programme": panel.programme,
             "state": panel.light_state,
-            "power": panel.confirmed_power if lighting else None,
+            "programme": panel.programme,
+            "power": panel.confirmed_power if trusted else None,
+            "scene": panel.confirmed_scene if trusted else None,
             "confirmed_power": panel.confirmed_power,
             "fixture_words": panel.confirmed_fixture_words,
-            "scene": panel.confirmed_scene if lighting else None,
-            "cct": panel.cct.get(),
-            "intensity": panel.intensity.get(),
-            "channels": [v.get() for v in panel.channel_values],
-            "message": panel.light_message,
-            "problem": panel.light_problem,
-            "recent": panel.confirmed_light,
-            "confirmed_age_s": (
-                None
-                if panel.confirmed_at is None
-                else max(0, time.monotonic() - panel.confirmed_at)
-            ),
         },
-        "preferences": dict(panel.settings, resolved_theme=panel.theme),
-        "weather": (dict(panel.weather_reading, daily_current=not panel.weather_is_earlier())
-                    if panel.weather_reading else None),
-        "weather_age_s": (
-            None
-            if not panel.weather_good
-            else max(0, time.monotonic() - panel.weather_good)
-        ),
-        "health": panel.health_cache,
-        "room_diagnostics": panel.room_diagnostics(),
-        "room_power": panel.room_power(),
-        "climate": panel.climate_text(),
-        "fault": panel.fault_text(),
-        "blinds": panel.blind_state(),
-        "pages": panel.web_pages(),
+        "pages": {address: panel.web_page(address)},
     }
 
 
 def _whole(value, low, high):
     return type(value) is int and low <= value <= high
+
+
+def _within(slider):
+    return lambda a: _whole(a[slider["id"]], slider["low"], slider["high"])
 
 
 def _one_of(key, values):
@@ -152,8 +121,8 @@ COMMANDS = {
                         and all(_whole(v, 0, 100) for v in a["values"]), "lights", _channels),
     "gradient": Command((), None, "gradient", lambda p, a: p.apply("gradient", immediate=True)),
     "undo": Command((), None, "undo", lambda p, a: p.undo_light_change()),
-    "dimmer": Command((), None, "dimmer", lambda p, a: p.nudge_level(-1)),
-    "brighter": Command((), None, "brighter", lambda p, a: p.nudge_level(1)),
+    "level": Command(("percent",), _within(BRIGHTNESS), "level", lambda p, a: p.set_level(a["percent"], True)),
+    "warmth": Command(("kelvin",), _within(WARMTH), "warmth", lambda p, a: p.set_warmth(a["kelvin"], True)),
     "programme": Command(("name",), _one_of("name", tuple(item["id"] for item in PROGRAMMES)), "programme",
                          lambda p, a: _programme(p, a["name"])),
     "stop": Command((), None, "stop", lambda p, a: _programme(p, "Stop")),
@@ -177,7 +146,7 @@ def execute(panel, request):
     why = blockers(panel)[entry.needs]
     if why:
         raise RuntimeError(why)
-    if entry.needs in ("lights", "gradient", "undo", "dimmer", "brighter") and panel.page == "saver":
+    if entry.needs in ("lights", "gradient", "undo", "level", "warmth") and panel.page == "saver":
         panel.return_from_idle()
     entry.run(panel, args)
     panel.emit(

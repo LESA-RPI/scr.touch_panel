@@ -22,8 +22,8 @@ from design_tokens import THEMES
 from event_journal import EventJournal
 from io import BytesIO
 from panel_common import (
-    GAP, SETTINGS, Job, alive, boot_identity, clock_time, enabled, health,
-    scheduled_theme, set_changed, update,
+    GAP, Job, boot_identity, enabled, health,
+    scheduled_theme, update,
 )
 from panel_guidance import PanelGuidance
 from panel_helper import PanelHelper
@@ -82,22 +82,18 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     power_deadline = power_sequence = None
     power_cleanup_confirmed = power_checkpoint_saved = False
     # Where the panel is.
-    page, settings_page, blank_return, lighting_tab, guide_page = "home", "screen", "home", "white", -1
+    page, blank_return, parts = "home", "home", {}  # parts: the tab last open on each page
     theme = hold = hold_origin = None
-    support_page, support_step, support_open, support_commands_visible = 0, 0, False, False
     press_active = keyboard_navigation = False
-    sequence = control_sequence = 0
+    sequence = 0
     # Weather and this Pi.
     weather_good = None
-    weather_reading = weather_rendered_minute = None
+    weather_reading = None
     weather_checked, weather_refresh_failed = -900, False
     health_at, health_cache = -10, {}
     # Widgets of the page on screen. update() and alive() ignore those of a page that is gone.
-    root = page_title = legacy_home = guide_footer_navigation = footer_status = connection_badge = None
-    idle_lights = twin_canvas = None
-    weather_symbol = weather_symbol_size = weather_symbol_key = weather_symbol_item = weather_notice = None
-    daylight_label = daylight_canvas = daylight_drawn = None
-    weather_metric_cells = weather_metric_values = ()
+    root = page_title = legacy_home = footer_status = connection_badge = None
+    twin_canvas = None
     navigation_buttons = rail_buttons = ()
 
     def __init__(self, args):
@@ -165,14 +161,11 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.root.bind_class(
             "PanelWake", "<KeyPress>", lambda event: self.wake_idle(False)
         )
+        # What the sliders show; named by the field of the command each one changes.
         self.cct, self.intensity = tk.IntVar(value=3500), tk.IntVar(value=1000)
+        self.percent, self.kelvin = tk.IntVar(value=100), tk.IntVar(value=4000)
         self.channel_values = [tk.IntVar(value=value) for value in PRESETS["Fid"]]
         self.status_text = tk.StringVar()
-        self.visitor_time, self.visitor_date = tk.StringVar(), tk.StringVar()
-        self.idle_digits, self.idle_period = tk.StringVar(), tk.StringVar()
-        self.visitor_time.trace_add("write", self.sync_idle_clock)
-        self.weather_temperature = tk.StringVar(value="—")
-        self.weather_condition = tk.StringVar(value="Weather unavailable")
         self.artwork = None
         if args.logo:
             from PIL import Image
@@ -245,15 +238,13 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
 
         self.refresh_resources()
         self.control_bridge.drain(
-            lambda: panel_remote.snapshot(self),
+            self.run_id,
+            lambda address: panel_remote.snapshot(self, address),
             lambda request: panel_remote.execute(self, request),
         )
 
     def emit(self, event, **values):
         self.sequence += 1
-        # Timing logs must not invalidate an otherwise current control command.
-        if event != "slow_ui_callback":
-            self.control_sequence += 1
         values.update(
             version=1,
             event=event,
@@ -330,7 +321,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.activity(False)
         self.show("home")
         if destination == "tour":
-            self.open_tour()
+            self.go("tour")
 
     def set_theme(self):
         if (
@@ -360,24 +351,20 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.main = tk.Frame(self.root, bg=self.bg)
         self.main.pack(side="left", fill="both", expand=True)
         # Slim page header: what this page is, and the one room status chip.
-        self.banner = self.fixed(self.main, height=72, fill="x", padx=28, pady=(12, 4))
+        self.banner = self.fixed(self.main, height=64, fill="x", padx=24, pady=(8, 4))
         self.page_title = self.label(self.banner, "Smart Conference Room", "title")
         self.page_title.pack(side="left", anchor="w")
         badge = self.label(self.banner, "Beta", "small")
-        badge.config(fg=self.icon_colour, bg=self.control, padx=8, pady=2)
-        badge.pack(side="left", padx=(14, 0))
-        chip = self.fixed(self.banner, 230, 56, side="right")
-        self.connection_badge = self.button(chip, "", self.open_lighting_help)
-        self.connection_badge.config(
-            padx=10, pady=0, compound="left",
-            bg=self.bg, activebackground=self.pressed_colour(),
-            highlightbackground=self.border, highlightcolor=self.border,
-        )
+        badge.config(fg=self.muted)
+        badge.pack(side="left", padx=(12, 0), pady=(8, 0))
+        chip = self.fixed(self.banner, 260, 56, side="right")
+        self.connection_badge = self.button(chip, "", lambda: self.go(self.room_status()["go"]))
+        self.connection_badge.config(padx=0, compound="left", anchor="e", bg=self.bg, highlightbackground=self.bg)
         self.connection_badge.pack(fill="both", expand=True)
         self.navigation_buttons.append(self.connection_badge)
         self.update_connection_badges()
-        self.footer = self.fixed(self.main, height=64, side="bottom", fill="x", padx=28, pady=(0, 6))
-        status = self.label(self.footer, muted=True)
+        self.footer = self.fixed(self.main, height=48, side="bottom", fill="x", padx=24)
+        status = self.label(self.footer, size="small", muted=True)
         self.footer_status = status
         status.config(textvariable=self.status_text)
         self.wrap_label(status)
@@ -390,10 +377,8 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             ("Help", "help", "help"), ("Tour", "tour", "tour"), ("Settings", "advanced", "settings"))
 
     def build_rail(self):
-        """One left rail on every page: Home, Lights, Guide at the top, Settings at the bottom."""
-        self.rail = self.fixed(self.root, 148, bg=self.surface, side="left", fill="y")
-        self.rail_edge = tk.Frame(self.root, bg=self.border, width=1)
-        self.rail_edge.pack(side="left", fill="y")
+        """One left rail on every page, with Settings at the bottom."""
+        self.rail = self.fixed(self.root, 140, bg=self.surface, side="left", fill="y")
         if self.artwork:
             tk.Label(self.rail, image=self.artwork, bg="white", bd=0, padx=6, pady=4).pack(pady=(16, 18))
         else:
@@ -401,19 +386,12 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             brand.config(bg=self.surface, fg=self.accent)
             brand.pack(pady=(18, 18))
         self.rail_buttons = []
-        targets = {
-            "home": self.open_home,
-            "lights": lambda: self.open_page("lights"),
-            "help": self.open_guide,
-            "tour": self.open_tour,
-            "settings": self.open_settings,
-        }
         for text, icon, key in self.RAIL:
             at_end = {"side": "bottom", "pady": (0, 2 * GAP)} if key == "settings" else {"pady": (0, GAP)}
             place = self.fixed(self.rail, height=100, fill="x", padx=12, **at_end)  # bold text never moves it
-            button = self.button(place, text, targets[key])
+            button = self.button(place, text, lambda key=key: self.go(key))
             button.config(compound="top", padx=4, pady=0, image=self.icon(icon, self.ink, 30))
-            button._rail = (key, icon)
+            button._rail = key
             button.pack(fill="both", expand=True)
             self.rail_buttons.append(button)
             self.navigation_buttons.append(button)
@@ -440,14 +418,14 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
 
     def update_connection_badges(self):
         status, button = self.room_status(), self.connection_badge
-        if button.cget("text") != status["label"]:
+        if button.cget("text").strip() != status["label"]:
             theme = THEMES[self.theme]
             ink = {"good": theme["good"], "warning": theme["warning"],
                    "busy": self.icon_colour}.get(status["tone"], self.muted)
-            button.config(text=status["label"], fg=ink, activeforeground=ink, image=self.icon(status["icon"], ink))
+            button.config(text="  " + status["label"], fg=ink, activeforeground=ink, image=self.dot(ink))
 
     def show(self, page):
-        """Go to a page: home, lights, help, tour, a settings page, saver, blank or legacy."""
+        """Go to a page: home, lights, help, tour, settings, saver, blank or legacy."""
         if self.handoff_busy():
             return
         recovery = self.recovery
@@ -483,10 +461,6 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
                 return
         if page == "blank" and self.page != "blank":
             self.blank_return = "home" if self.page == "legacy" else self.page
-        if page == "system" and self.page != "system":
-            self.support_open = self.support_commands_visible = False
-        if page in SETTINGS:
-            self.settings_page = page
         self.cancel_hold()
         self.page = page
         if self.light_state != "failed" and not self.pending:
@@ -501,19 +475,13 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         free = not self.handoff_busy()
         for button in (*self.navigation_buttons, self.legacy_home):
             update(button, state=enabled(free))
-        section = "settings" if self.page in SETTINGS else self.page
         for button in self.rail_buttons:
-            key, icon = button._rail
-            current = key == section
+            current = button._rail == self.page
             if button.winfo_exists() and getattr(button, "_nav_current", None) != current:
-                # Current page: filled dark, like the website; no edge strips.
                 button._nav_current = current
-                fg, bg = (self.selected_ink, self.accent) if current else (self.ink, self.surface)
-                button.config(font=self.font(bold=current), fg=fg, bg=bg,
-                              activeforeground=fg, highlightbackground=bg,
-                              image=self.icon(icon, fg, 30))
+                self.mark_place(button, current, self.control, self.surface)
         update(self.page_title, text={"lights": "Lights", "help": "Help", "tour": "Room tour",
-                                      "settings": "Settings"}.get(section, "Smart Conference Room"))
+                                      "settings": "Settings"}.get(self.page, "Smart Conference Room"))
 
     def render(self):
         """Draw the current page afresh. Nothing is kept, so a page can never show old values."""
@@ -526,29 +494,24 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         if self.root.state() == "withdrawn":
             self.root.deiconify()
             self.root.lift()
-        if alive(self.guide_footer_navigation):
-            self.guide_footer_navigation.destroy()
-        self.footer_status.pack(side="left", fill="both", expand=True)
         blank, saver = self.page == "blank", self.page == "saver"
         if blank or saver:
-            for part in (self.rail, self.rail_edge, self.banner, self.footer):
+            for part in (self.rail, self.banner, self.footer):
                 part.pack_forget()
         elif not self.rail.winfo_manager():
             self.rail.pack(side="left", fill="y", before=self.main)
-            self.rail_edge.pack(side="left", fill="y", before=self.main)
-            self.banner.pack(fill="x", padx=28, pady=(12, 4), before=self.body)
-            self.footer.pack(side="bottom", fill="x", padx=28, pady=(0, 6), before=self.body)
+            self.banner.pack(fill="x", padx=24, pady=(8, 4), before=self.body)
+            self.footer.pack(side="bottom", fill="x", padx=24, before=self.body)
         previous, self.body = self.body, tk.Frame(self.main, bg="black" if blank else self.bg)
         self.painting = None
         try:
-            getattr(self, "settings_view" if self.page in SETTINGS else self.page + "_view")()
+            getattr(self, self.page + "_view", self.page_view)()
         except Exception:
             self.body.destroy()
             self.body = previous
             raise
         previous.destroy()
-        self.body.pack(fill="both", expand=True, padx=0 if blank else 28,
-                       pady=(10 if self.page == "lights" or self.page in SETTINGS else 0, 0))
+        self.body.pack(fill="both", expand=True, padx=0 if blank or saver else 24)
         self.root.focus_set()
         if saver:
             self.install_wake_bindings()
@@ -629,15 +592,9 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         if self.closed:
             return False
         self.set_theme()
-        set_changed(
-            self.visitor_time,
-            clock_time(datetime.datetime.now(), self.settings["clock_format"]),
-        )
-        set_changed(self.visitor_date, time.strftime("%A, %d %B"))
         self.twin_refresh()
         self.update_idle()
         self.start_weather()
-        self.update_weather()
         self.refresh_resources()
         self.refresh_page()
 

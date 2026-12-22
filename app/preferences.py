@@ -40,35 +40,33 @@ def write_json(path, value, prefix):
 
 
 def hourly(first, last):
-    return tuple(("%02d:00" % hour, hour * 60) for hour in range(first, last + 1))
+    return tuple(("%d %s" % (hour if hour < 13 else hour - 12, "am" if hour < 12 else "pm"), hour * 60)
+                 for hour in range(first, last + 1))
 
 
-# Every saved setting, once: its default, the Settings page and title it appears under,
+# Every saved setting, once: its default, the group and title it appears under in Settings,
 # its choices as (label, value), a note, and when it is shown ("auto_theme", "blinds" or
 # None for always). The panel's pages, the website's pages, the saved file and the
 # website's "setting" command all come from this table, so a new setting is added here only.
 Setting = collections.namedtuple("Setting", "default page title choices note needs")
-ON_OFF = (("On", True), ("Off", False))
 SETTINGS = {
     "idle_timeout": Setting(300, "screen", "Screen saver", (
         ("Off", 0), ("1 minute", 60), ("5 minutes", 300), ("15 minutes", 900)),
-        "First touch opens Home. Pauses during commands.", None),
-    "blinds_enabled": Setting(True, "screen", "Blind movement", (("Allowed", True), ("Locked", False)),
-                              "Locked keeps the blind buttons from moving anything.", "blinds"),
-    "home_blinds": Setting(True, "screen", "Blinds on Home", (("Shown", True), ("Hidden", False)), "", None),
+        "Touch it to come back to Home.", None),
     "weekly_restart": Setting(True, "power", "Weekly restart", (("Allowed", True), ("Paused", False)),
                               "Room services restart once a week at 4 am when nobody is here. "
                               "Pause it for long recordings.", None),
-    "theme": Setting("auto", "appearance", "Theme", (
+    "theme": Setting("auto", "screen", "Theme", (
         ("Light", "light"), ("Dark", "dark"), ("Automatic", "auto")),
-        "Automatic changes between light and dark at the times you choose.", None),
-    "light_at": Setting(7 * 60, "appearance", "Light from", hourly(5, 11), "", "auto_theme"),
-    "dark_at": Setting(19 * 60, "appearance", "Dark from", hourly(16, 22), "", "auto_theme"),
-    "hints": Setting(True, "appearance", "Touch explanations", ON_OFF,
-                     "Short hints at the bottom of the touch panel.", None),
+        "Automatic: dark in the evening.", None),
+    "light_at": Setting(7 * 60, "screen", "Light from", hourly(5, 11), "", "auto_theme"),
+    "dark_at": Setting(19 * 60, "screen", "Dark from", hourly(16, 22), "", "auto_theme"),
+    "blinds_enabled": Setting(True, "blinds", "Blind movement", (("Allowed", True), ("Locked", False)),
+                              "Locked: the buttons do nothing.", "blinds"),
+    "home_blinds": Setting(True, "blinds", "Blinds on Home", (("Shown", True), ("Hidden", False)), "", None),
     "clock_format": Setting("12", "clock", "Time format", (("12-hour", "12"), ("24-hour", "24")), "", None),
     "temperature_unit": Setting("f", "clock", "Temperature", (("Celsius (°C)", "c"), ("Fahrenheit (°F)", "f")),
-                                "Display only; the room is not changed.", None),
+                                "Only how it is shown.", None),
 }
 
 

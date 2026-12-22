@@ -31,7 +31,7 @@ def test_private_key_is_omitted_from_generated_and_checked_in_browser_content():
 def test_private_key_is_omitted_from_public_controller_state(remote_owner, monkeypatch):
     monkeypatch.setattr(room_controls, "ROOM_NETWORK_PASSWORD", TEST_KEY)
     monkeypatch.setattr(panel_pages, "ROOM_NETWORK_PASSWORD", TEST_KEY)
-    assert TEST_KEY in json.dumps(remote_owner.describe("about"))  # only on the panel itself
+    assert TEST_KEY in json.dumps(remote_owner.describe("help/Everyday use"))  # only on the panel itself
     value = snapshot(remote_owner)
     assert TEST_KEY not in json.dumps(value)
     assert "network_password" not in value
@@ -41,7 +41,7 @@ def test_private_key_is_omitted_from_public_controller_state(remote_owner, monke
 def test_native_network_card_shows_configured_key_or_host_help(view, monkeypatch, key):
     monkeypatch.setattr(panel_pages, "ROOM_NETWORK_NAME", "SCR_AP")
     monkeypatch.setattr(panel_pages, "ROOM_NETWORK_PASSWORD", key)
-    view.open_page("about")
+    view.go("help/Everyday use")
     view.root.update()
 
     def labels(widget):
@@ -51,5 +51,5 @@ def test_native_network_card_shows_configured_key_or_host_help(view, monkeypatch
             yield from labels(child)
 
     text = list(labels(view.body))
-    assert "1. Join Wi-Fi: SCR_AP" in text
-    assert ("Wi-Fi key: " + key if key else "Need the Wi-Fi key? Ask at the CSCMS Suite (CII 7015).") in text
+    assert "1. Join the Wi-Fi: SCR_AP" in text
+    assert ("Wi-Fi key: " + key if key else "Need the key? Ask at the CSCMS Suite (CII 7015).") in text

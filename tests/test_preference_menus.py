@@ -4,33 +4,13 @@ import pytest
 from helpers import panel, shared_worker, widgets
 
 
-
 def select(view, title, label):
-    row, = [w.master for w in widgets(view.body) if isinstance(w, panel.tk.Label)
-            and w.cget("text") == title]
-    buttons = [w for w in widgets(row) if isinstance(w, panel.tk.Button)]
-    if buttons:
-        assert len(buttons) == 2
-        assert all(button.winfo_ismapped() and button.winfo_height() >= 44 for button in buttons)
-        assert all(button.winfo_width() >= button.winfo_reqwidth() for button in buttons)
-        assert all(button.winfo_rootx() >= row.winfo_rootx()
-                   and button.winfo_rootx() + button.winfo_width() <= row.winfo_rootx() + row.winfo_width()
-                   for button in buttons)
-        assert len([button for button in buttons if button.cget("text").startswith("✓ ")]) == 1
-        button, = [button for button in buttons if button.cget("text").removeprefix("✓ ") == label]
-        button.invoke()
-        view.root.update()
-        saved, = [w for w in widgets(view.body) if isinstance(w, panel.tk.Button)
-                  and w.cget("text") == "✓ " + label]
-        assert saved.winfo_ismapped()
-        return
-    menu, = [w for w in widgets(view.body) if isinstance(w, panel.tk.OptionMenu)
-             and any(isinstance(c, panel.tk.Label) and c.cget("text") == title
-                     for c in w.master.winfo_children())]
+    """Open the menu beside this title and choose."""
+    words, = [w for w in widgets(view.body) if isinstance(w, panel.tk.Label) and w.cget("text") == title]
+    menu, = [w for w in widgets(words.master.master) if isinstance(w, panel.tk.Menubutton)]
     assert menu.winfo_ismapped() and menu.winfo_height() >= 44
-    options = menu["menu"]
-    index, = [i for i in range(options.index("end") + 1)
-              if options.entrycget(i, "label") == label]
+    options = menu["menu"] if isinstance(menu["menu"], panel.tk.Menu) else menu.nametowidget(menu["menu"])
+    index, = [i for i in range(options.index("end") + 1) if options.entrycget(i, "label") == label]
     options.invoke(index)
     view.root.update()
 
@@ -46,22 +26,16 @@ def test_visible_binary_choices_and_longer_menus_save_without_room_requests(view
 
     view.request = view.start_worker = blocked
     view.choose("theme", theme)
-    view.open_page("appearance")
+    view.go("settings/preferences")
     view.root.update()
     assert "Light from" not in texts(view)
     select(view, "Theme", "Automatic")
     assert view.settings["theme"] == "auto" and "Light from" in texts(view)
     select(view, "Theme", "Light")
     assert view.settings["theme"] == "light" and "Light from" not in texts(view)
-    select(view, "Touch explanations", "Off")
-    assert not view.settings["hints"]
-    view.open_page("clock")
-    view.root.update()
     select(view, "Time format", "12-hour")
     select(view, "Temperature", "Celsius (°C)")
     assert view.settings["clock_format"] == "12" and view.settings["temperature_unit"] == "c"
-    view.open_page("screen")
-    view.root.update()
     select(view, "Screen saver", "15 minutes")
     select(view, "Blinds on Home", "Hidden")
     assert view.settings["idle_timeout"] == 900 and view.settings["home_blinds"] is False
@@ -71,7 +45,7 @@ def test_explicit_blind_permission_action_requires_a_connected_adapter(view):
     shared_worker(view)
     requests = []
     view.request = lambda *args: requests.append(args)
-    view.open_page("screen")
+    view.go("settings/preferences")
     view.root.update()
 
     def shown():

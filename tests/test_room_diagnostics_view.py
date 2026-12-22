@@ -1,5 +1,6 @@
 """Room diagnostics reuses the System tool and the existing read-only check."""
 
+from panel_guides import LIGHTS_HELP
 from panel_recovery import BLINDS_UNCONFIRMED
 from types import SimpleNamespace
 
@@ -18,7 +19,7 @@ def test_restart_lights_dialog_requires_confirmation_and_rechecks_the_slot(view)
     view.recovery.path = None
     started = []
     view.room_actions.start = lambda verb: started.append(verb) or True
-    view.open_page("system")
+    view.go(LIGHTS_HELP)
 
     def open_dialog():
         button(view, "Restart lights").invoke()
@@ -36,8 +37,9 @@ def test_restart_lights_dialog_requires_confirmation_and_rechecks_the_slot(view)
     view.room_actions.running = "status"
     confirm.invoke()
     assert started == [] and not view.recovery.restart_pending
-    assert any("room computer is busy" in text for text in words(view))
-    view.root.grab_current()._buttons[0].invoke()
+    dialog = view.root.grab_current()
+    assert any(isinstance(w, panel.tk.Label) and "room computer is busy" in w.cget("text") for w in widgets(dialog))
+    dialog._buttons[0].invoke()
     view.room_actions.running = None
     view.refresh_page()
     open_dialog()["Restart lights"].invoke()
@@ -50,50 +52,40 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
     view.choose("theme", theme)
     view.room_actions = fake_room_actions(configured=True, running="status", progress="",
                                         result=None, rows=list)
-    view.open_page("system")
+    view.go(LIGHTS_HELP)
     view.root.update()
     assert (view.root.winfo_width(), view.root.winfo_height()) == (1280, 800)
     assert button(view, "Restart lights").cget("state") == "disabled"
-    assert any("room computer is busy" in text for text in words(view))
-    assert button(view, "Legacy").cget("state") == "normal"
+    button(view, "Restart lights").event_generate("<ButtonPress-1>")
+    assert "room computer is busy" in view.status_text.get()
+    assert button(view, "Open Legacy").cget("state") == "normal"
 
     view.room_actions.running = "restart-lights"
     view.refresh_page()
-    assert view.connection_badge.cget("text") == "Restarting"
+    assert view.connection_badge.cget("text").strip() == "Restarting"
     assert button(view, "Restarting…").cget("state") == "disabled"
-    assert button(view, "Legacy").cget("state") == "disabled"
+    assert button(view, "Open Legacy").cget("state") == "disabled"
 
     view.room_actions.running = None
     view.recovery.begin_restart()
     view.refresh_page()
-    assert view.connection_badge.cget("text") == "Check needed"
-    assert button(view, "Legacy").cget("state") == "disabled"
+    assert view.connection_badge.cget("text").strip() == "Check needed"
+    assert button(view, "Open Legacy").cget("state") == "disabled"
 
 
-@pytest.mark.parametrize("origin,remembered", [("home", "topic"), ("system", "commands")])
-def test_contextual_status_opens_visible_lighting_recovery_without_a_room_action(view, origin, remembered):
+def test_the_status_word_opens_what_helps(view):
     worker = shared_worker(view)
-    view.open_page("system")
-    view.choose_support(3)
-    if remembered == "commands":
-        view.support_step, view.support_commands_visible = 1, True
-        view.render()
-    assert view.support_open
-    if origin == "home":
-        view.open_home()
+    view.go("settings/system/Start services/1")
+    view.open_home()
     view.recovery.mark_uncertain("An earlier result needs checking")
     assert view.recovery.settled.wait(2)
     view.light_state = "failed"
     view.update_connection_badges()
     view.connection_badge.invoke()
     view.root.update()
-    assert view.page == "system"
-    assert not view.support_open and not view.support_commands_visible
-    assert (view.support_page, view.support_step) == (0, 0)
+    assert view.address() == LIGHTS_HELP
+    shown(view, "Check connection", "Restart lights", "Restart room services", "Power-cycle lights", "Open Legacy")
     assert button(view, "Check connection").cget("state") == "normal"
-    assert button(view, "Restart panel").winfo_ismapped()
-    assert button(view, "Shut down panel").winfo_ismapped()
-    assert button(view, "Power-cycle lights").winfo_ismapped()
     assert not worker.stdin.getvalue()
     view.worker = None
 
@@ -101,7 +93,7 @@ def test_contextual_status_opens_visible_lighting_recovery_without_a_room_action
 def blind_buttons(view):
     view.root.update()
     names = [label for _, label in BLIND_ACTIONS]
-    return [w for w in widgets(view.body) if isinstance(w, panel.tk.Button) and w.winfo_ismapped() and w.cget("text") in names]
+    return [w for w in widgets(view.body) if isinstance(w, panel.tk.Button) and w.winfo_ismapped() and w.cget("text").strip() in names]
 
 
 def test_home_and_system_blind_status_follow_connection_permission_and_busy_state(view):
@@ -111,7 +103,7 @@ def test_home_and_system_blind_status_follow_connection_permission_and_busy_stat
     assert "Not connected" in words(view)
     view.root.update()
     assert not blind_buttons(view), "one line, no dead buttons"
-    view.open_page("system")
+    view.go("settings/system")
     assert "Not connected" in words(view)
     view.adapter_metadata({"blinds_connected": True})
     view.tick()
@@ -139,8 +131,8 @@ def test_home_and_system_blind_status_follow_connection_permission_and_busy_stat
     view.root.update()
     assert (view.root.winfo_width(), view.root.winfo_height()) == (1280, 800)
     assert any(BLINDS_UNCONFIRMED in text for text in words(view))
-    assert all(control.cget("state") == "normal" for control in shown(view, "Check connection", "Lights on", "Lights off"))
-    view.open_page("system")
+    assert all(control.cget("state") == "normal" for control in shown(view, "Check connection", "On", "Off"))
+    view.go("settings/system")
     view.root.update()
     assert BLINDS_UNCONFIRMED in words(view)
     assert not worker.stdin.getvalue()
@@ -168,7 +160,7 @@ def test_system_shows_room_health_inline_and_checks_without_room_requests(view):
     view.room_diagnostics = lambda: data
     view.refresh_status = refresh
     view.request = view.start_worker = blocked
-    view.open_page("system")
+    view.go("settings/system")
     view.root.update()
     texts = words(view)
     assert texts[texts.index("Room services"):][:4] == ["Room services", "Not found: Blinds, TOF", "Ceiling lights", "10 of 10 answering"]
@@ -176,14 +168,14 @@ def test_system_shows_room_health_inline_and_checks_without_room_requests(view):
     data.update(state="unavailable", detail="The room computer did not answer.")
     view.refresh_page()
     assert "The room computer did not answer." in words(view)
-    button(view, "Check now").invoke()
+    button(view, "Refresh").invoke()
     assert checks == ["check"] and "Checking now" in words(view)
-    assert button(view, "Check now").cget("state") == "disabled"
-    button(view, "Check now").invoke()
+    assert button(view, "Refresh").cget("state") == "disabled"
+    button(view, "Refresh").invoke()
     assert checks == ["check"]
     data.update(checking=False, can_check=True)
     view.refresh_page()
-    assert button(view, "Check now").cget("state") == "normal"
+    assert button(view, "Refresh").cget("state") == "normal"
     view.open_home()
     view.refresh_page()  # nothing of the closed page may be touched
 
@@ -194,31 +186,30 @@ def test_unobserved_room_health_never_invents_missing_services(view):
         "detail": "No approved room master is configured.",
         "observed_at": None, "age_s": None, "services": [],
     }
-    view.open_page("system")
+    view.go("settings/system")
     view.root.update()
     assert "No approved room master is configured." in words(view) and "Room services" not in words(view)
-    assert button(view, "Check now").cget("state") == "disabled"
+    assert button(view, "Refresh").cget("state") == "disabled"
 
 
 def test_help_topic_opens_on_its_own_and_returns_to_system(view):
-    view.open_page("system")
-    view.choose_support(1)
+    view.go("settings/system/Start services")
     view.root.update()
-    assert view.support_open and "Room health" not in words(view)
+    assert "Room health" not in words(view)
     view.refresh_page()  # The overview is gone; the tick must not touch it.
-    button(view, "‹  Back to System").invoke()
+    [control for control in widgets(view.body) if control.winfo_class() == "Button" and control.cget("text") == "System"][-1].invoke()
     view.root.update()
-    assert not view.support_open and "Room health" in words(view)
+    assert view.address() == "settings/system" and "Room health" in words(view)
 
 
-def test_restart_room_services_is_on_system_and_runs_weekly_only_when_quiet(view, monkeypatch):
+def test_restart_room_services_is_in_help_and_runs_weekly_only_when_quiet(view, monkeypatch):
     shared_worker(view)
     started = []
     view.room_actions = fake_room_actions(configured=True, running=None, result=None, rows=list,
                                         status={"services_age_days": 8}, progress="", reachable=True,
                                         start=lambda verb: started.append(verb) or True)
     view.recovery.path = None
-    view.open_page("system")
+    view.go(LIGHTS_HELP)
     view.root.update()
     assert button(view, "Restart room services").cget("state") == "normal"
 

@@ -1,19 +1,17 @@
 // Routing, drawing and input. Pages are pure markup; app.css alone fits them to the screen.
 import { store, onChange, poll, send, notify } from './api.js';
 import { esc, icon, applyStyles, progress, num, morph } from './ui.js';
-import { button, chip, status } from './blocks.js';
-import { help, topic } from './help.js';
-import { tour, spotAt } from './tour.js';
-import { settings, settingsTitle } from './settings.js';
-import { page as described, question } from './painter.js';
+import { button, chip, say, status } from './blocks.js';
+import { spotAt } from './tour.js';
+import { view, question } from './painter.js';
 
-// page: [icon, name in the menu, heading, markup, title of an opened subpage]
+// page: [icon, name in the menu, heading]
 const PAGES = {
-  home: ['home', 'Home', '<span class="long">Smart </span>Conference Room', () => described('home')],
-  lights: ['lighting', 'Lights', 'Lights', (rest) => described(`lights/${rest || 'white'}`)],
-  guide: ['help', 'Help', 'Help', (rest) => help(rest && Number(rest)), (rest) => topic(rest)?.title],
-  tour: ['tour', 'Tour', 'Room tour', (rest) => tour(Number(rest))],
-  settings: ['tools', 'Settings', 'Settings', (rest) => settings(rest), (rest) => rest && settingsTitle(rest)],
+  home: ['home', 'Home', '<span class="long">Smart </span>Conference Room'],
+  lights: ['lighting', 'Lights', 'Lights'],
+  help: ['help', 'Help', 'Help'],
+  tour: ['tour', 'Tour', 'Room tour'],
+  settings: ['tools', 'Settings', 'Settings'],
 };
 const $ = (id) => document.getElementById(id);
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -23,8 +21,8 @@ let ticked = false; // the box in that dialog
 let interacting = false; // a finger is down: don't redraw under it
 
 function route() {
-  const [page, ...rest] = location.hash.slice(1).split('/');
-  return PAGES[page] ? [page, rest.join('/')] : ['home', ''];
+  const address = decodeURIComponent(location.hash.slice(1)), page = address.split('/')[0];
+  return PAGES[page] ? [page, address] : ['home', 'home'];
 }
 const drawn = new Map();
 function draw(element, html) {
@@ -37,20 +35,23 @@ function draw(element, html) {
 function render() {
   document.documentElement.dataset.theme = theme || (dark.matches ? 'dark' : 'light');
   if (interacting) return;
-  const [page, rest] = route(), [, , heading, body, subtitle] = PAGES[page];
-  const sub = store.content && rest && subtitle?.(rest);
+  const [page, address] = route();
   const menu = Object.entries(PAGES).map(([id, [kind, name]]) =>
     `<a href="#${id}" ${id === page ? 'aria-current="page"' : ''}>${icon(kind)}<span>${name}</span></a>`).join('');
   draw($('rail'), `<a class="brand" href="#home"><img src="/logo.jpg" alt="LESA"></a>${menu}`);
   draw($('tabbar'), menu);
   const legacy = store.reachable && store.state?.page === 'legacy'
     ? `<div class="notice"><p>The original app is open on the touch panel.</p>${button('home', 'Return panel to Home')}</div>` : '';
-  const now = status(), { text, warn } = store.notice || {};
+  const now = status();
   const away = store.lastOk && !(store.reachable && store.state?.available) ? `<p class="notice"><b>${esc(now.label)}</b> ${esc(now.detail)}</p>` : '';
-  draw($('page'), `${legacy}${text ? `<p class="notice ${warn ? 'warn-text' : ''}" role="alert">${esc(text)} <button class="link" data-dismiss>Dismiss</button></p>` : ''}
-    <header class="pagehead ${sub ? 'sub' : ''}">${sub ? `<a class="back" href="#${page}" aria-label="Back">${icon('chevron-left')}</a>` : ''}
-      <h1><span class="main">${heading} <small class="beta">Beta</small></span>${sub ? `<span class="subtitle">${esc(sub)}</span>` : ''}</h1>${chip()}</header>${away}
-    ${store.content && store.lastOk ? body(rest) : '<p class="muted">Connecting to the touch panel…</p>'}`);
+  // Answers stay in one place at the bottom, wherever the page is scrolled to.
+  const { text, warn } = store.notice || {};
+  draw($('answer'), text ? `<p class="${warn ? 'warn-text' : ''}">${esc(text)}</p><button class="link" data-dismiss>Dismiss</button>` : '');
+  const body = store.content && store.lastOk ? view(address) : '<p class="muted">Connecting to the touch panel…</p>';
+  // The page before stays until the panel has described this one: a moment, and nothing jumps.
+  if (body !== null) draw($('page'), `${legacy}
+    <header class="pagehead"><h1>${PAGES[page][2]} <small class="beta">Beta</small></h1>${chip()}</header>${away}
+    ${body}`);
   if (asked) {
     draw($('sheet').firstElementChild, question(asked, ticked));
     if (!$('sheet').open) $('sheet').showModal();
@@ -61,8 +62,9 @@ function render() {
 document.addEventListener('click', async ({ target }) => {
   const el = target.closest('[data-cmd],[data-ask],[data-dismiss],[data-close],[data-spot],#sheet a');
   if (target === $('sheet')) asked = null; // outside the dialog
-  if (!el || el.disabled) return render();
+  if (!el) return render();
   interacting = false;
+  if (el.getAttribute('aria-disabled')) return notify(el.title);
   const { cmd, args, label } = el.dataset;
   if (el.dataset.ask) [asked, ticked] = [JSON.parse(el.dataset.ask), false];
   else if (cmd) {
@@ -85,7 +87,7 @@ document.addEventListener('input', ({ target }) => {
   if (!target.dataset.slide) return;
   interacting = true;
   progress(target);
-  document.querySelectorAll(`[data-shows="${target.dataset.name}"]`).forEach((shown) => (shown.textContent = num(target.value)));
+  document.querySelectorAll(`[data-shows="${target.dataset.name}"]`).forEach((shown) => (shown.textContent = say(JSON.parse(shown.dataset.say), Number(target.value))));
 });
 document.addEventListener('change', async ({ target }) => {
   if (target.matches('[data-tick]')) ticked = target.checked;
@@ -109,8 +111,11 @@ document.addEventListener('pointerdown', () => (interacting = true));
 
 // ---------- Loop ----------
 let page = route()[0];
+store.address = route()[1];
 addEventListener('hashchange', () => {
   const next = route()[0];
+  store.address = route()[1];
+  poll();
   // A new page starts at the top; on a phone every opened topic is a new page too.
   if (next !== page || !$('rail').offsetParent) scrollTo(0, 0);
   page = next;
@@ -120,8 +125,5 @@ addEventListener('hashchange', () => {
 dark.addEventListener('change', render);
 onChange(render);
 render();
-(async function loop() {
-  await poll();
-  setTimeout(loop, store.pending || store.awaiting ? 500 : document.hidden ? 5000 : 1500);
-})();
+poll();
 document.addEventListener('visibilitychange', () => !document.hidden && poll());

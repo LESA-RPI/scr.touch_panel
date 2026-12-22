@@ -6,8 +6,8 @@ def test_primary_navigation_keeps_its_touch_positions(view):
     view.root.update()
     buttons = (view.home_button, view.lights_button, view.guide_button, view.settings_button)
     positions = [(b.winfo_rootx(), b.winfo_rooty(), b.winfo_width(), b.winfo_height()) for b in buttons]
-    for action in (view.open_guide, view.open_lighting, view.open_settings, view.open_home):
-        action()
+    for page in ("help", "lights", "settings", "home"):
+        view.go(page)
         view.root.update()
         assert all(b.winfo_ismapped() for b in buttons)
         assert [(b.winfo_rootx(), b.winfo_rooty(), b.winfo_width(), b.winfo_height()) for b in buttons] == positions

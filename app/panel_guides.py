@@ -2,153 +2,106 @@
 
 from help_reference import commands as reference_commands
 
-GUIDE_SECTIONS = (("How to", "use"), ("Something wrong?", "help"), ("Room tour", "room"))
+# (what, how, the page its button opens)
+EVERYDAY = (
+    ("Lights", "On, Off, Brightness and Warmth are on Home. The words beside Lights there say when the room "
+     "confirmed the change.", "home"),
+    ("Scenes and colours", "Ready-made scenes, programmes that change the light by themselves, and a slider for each colour "
+     "are on Lights.", "lights"),
+    ("Blinds", "The buttons are on Home. The panel cannot see the blinds, so look at them before pressing again. "
+     "Buttons grey or missing? Look in Preferences.", "preferences"),
+    ("About this room", "What the sensors and cameras in the ceiling are for.", "tour"),
+)
 
-# Help topics are numbered steps. A step's action is a page or a fixed panel action,
+LIGHTS_HELP = "help/Lights don't respond"  # the words at the top right open this when the lights need someone
+
+# When something is wrong: numbered steps. A step's action is a page or a fixed panel action,
 # so the button next to it does exactly that step.
-DEMO = (
+HELP = (
     {
-        "section": "use",
-        "title": "Turn the lights on or off",
-        "icon": "on",
-        "steps": [
-            ["Go to Home.", "home"],
-            ["Tap Lights on for everyday lighting, or Lights off.", None],
-            ["The line under the buttons says when the lights confirmed it.", None],
-        ],
-    },
-    {
-        "section": "use",
-        "title": "Change colour or brightness",
-        "icon": "scenes",
-        "steps": [
-            ["Go to Lights.", "lights"],
-            ["White light: drag warmth and brightness. The lights change when you let go.", None],
-            ["Scenes: tap one. Fid is everyday light; Gradient spreads colour across the room.", None],
-            ["Programmes such as Sun change the lights slowly until you press Stop.", None],
-        ],
-    },
-    {
-        "section": "use",
-        "title": "Move the blinds",
-        "icon": "blinds",
-        "steps": [
-            ["Go to Home and use the blind buttons.", "home"],
-            ["The panel cannot see the blinds. Look at them before pressing again.", None],
-            ["Buttons grey or missing? Look at Blind movement and Blinds on Home in Settings → Screen.", "screen"],
-        ],
-    },
-    {
-        "section": "use",
-        "title": "Use your phone",
-        "icon": "about",
-        "steps": [
-            ["Join the room Wi-Fi. Its name is in Settings → About; the CSCMS Suite (CII 7015) has the key.", "about"],
-            ["Scan the code there. The website controls the same lights.", None],
-        ],
-    },
-    {
-        "section": "help",
-        "title": "Lights don't respond",
-        "icon": "health",
+        "title": LIGHTS_HELP.split("/")[1],
+        "lights": True,  # what the lights are doing now, above the steps
         "steps": [
             ["Top right says Checking or Sending? Wait a few seconds.", None],
             ["Check connection reads the lights again. Light levels stay.", "check"],
-            ["Restart the light software. Lights stay on, 30 seconds.", "restart-lights"],
-            ["Restart all room software. About 2 minutes.", "restart-services"],
+            ["Restart the light software, 30 seconds. If a light is out, the room is dark for 1 minute.", "restart-lights"],
+            ["Restart all room software: lights, blinds and sensors. 2 minutes.", "restart-services"],
             ["A light still missing? Switch them off and on. Dark for 1 minute.", "power-cycle-lights"],
             ["Still stuck? Open Legacy, the original app, or ask at the CSCMS Suite (CII 7015).", "legacy"],
         ],
     },
     {
-        "section": "help",
         "title": "Screen black or stuck",
-        "icon": "screen",
         "steps": [
             ["Black screen? It is resting. Touch and hold for 2 seconds.", None],
-            ["Screen ignores touches? On a phone, open the room website and press Restart panel.", None],
-            ["Here, the same button is in Settings → System.", "system"],
+            ["Screen ignores touches? Press Restart panel in Settings → System, here or on the room website.", "system"],
             ["Nothing works? Ask at the CSCMS Suite (CII 7015) to unplug the panel for 10 seconds.", None],
         ],
     },
     {
-        "section": "help",
         "title": "Website not working",
-        "icon": "link-off",
         "steps": [
-            ["Check your phone is on the room Wi-Fi.", "about"],
-            ["Website says Offline? The panel may be restarting. Wait a minute and reload.", None],
+            ["Check your phone is on the room Wi-Fi.", "phone"],
+            ["Website says Panel offline? It may be restarting. The page comes back by itself, wait 2 minutes.", None],
             ["Still offline? Restart the panel in Settings → System.", "system"],
         ],
     },
+)
+
+# The stops of the room tour.
+TOUR = (
     {
-        "section": "room",
         "title": "A room that senses itself",
         "chip": "Overview",
-        "icon": "home",
         "twin": None,
         "text": "A working meeting room at LESA, the Lighting Enabled Systems & Applications Center at Rensselaer. "
         "Its lights, sensors and cameras come together in one living picture of the room.",
     },
     {
-        "section": "room",
         "title": "Light you can tune",
         "chip": "Lights",
-        "icon": "on",
         "twin": "lights",
         "actions": True,
         "text": "Ten ceiling lights mix eight colours into any white or colour, shown here as they are now.",
     },
     {
-        "section": "room",
         "title": "Combo sensors",
         "chip": "Combo",
-        "icon": "sensors",
         "twin": "combo",
         "text": "Forty small boards in the ceiling time pulses of invisible light to measure distance across an 8 × 8 grid, "
         "and read the light's colour. Their views overlap, so each seat is seen several times. Shapes, never faces.",
     },
     {
-        "section": "room",
         "title": "IRMA depth sensors",
         "chip": "IRMA",
-        "icon": "sensors",
         "twin": "irma",
         "text": "Eighteen IRMA depth sensors give a finer, wider view of where people sit and stand. "
         "Together with the combo boards they let researchers compare cheap and better sensors in the same room.",
     },
     {
-        "section": "room",
         "title": "The colour of light",
         "chip": "Colour",
-        "icon": "scenes",
         "twin": "colour",
         "text": "A colour sensor above almost every ceiling tile follows the room's light through the day. "
         "Since 2015 they have shown how daylight and the lights mix, and helped cut lighting energy by about half."
     },
     {
-        "section": "room",
         "title": "Kinect cameras as teachers",
         "chip": "Kinect",
-        "icon": "screen",
         "twin": "kinects",
         "text": "Four Azure Kinect depth cameras high in the corners see the room from different angles. "
         "They track people precisely, as teachers for the simpler ceiling sensors."
     },
     {
-        "section": "room",
         "title": "Air and comfort",
         "chip": "Air",
-        "icon": "health",
         "twin": "air",
         "text": "Six wall monitors read CO₂, temperature and humidity, and vents in the ceiling bring in fresh air. "
                 "Motion sensors, door sensors and the power supply complete the picture.",
     },
     {
-        "section": "room",
         "title": "The big question",
         "chip": "Why",
-        "icon": "about",
         "twin": None,
         "text": "Can small, low-cost sensors in the ceiling understand how a room is used, and light it better, "
         "while respecting the people in it? Everything here helps answer that.",

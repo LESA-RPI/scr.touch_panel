@@ -4,15 +4,12 @@ import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { store, blocked } from '../browser/js/api.js';
-import { weather } from '../browser/js/weather.js';
-import { settings } from '../browser/js/settings.js';
-import { page, question } from '../browser/js/painter.js';
-import { tour, spotAt } from '../browser/js/tour.js';
-import { help } from '../browser/js/help.js';
+import { view, question } from '../browser/js/painter.js';
+import { twin, spotAt } from '../browser/js/tour.js';
 
 const content = JSON.parse(await readFile(new URL('../browser/room-content.json', import.meta.url), 'utf8'));
 const can = new Proxy({}, { get: () => '' });
-beforeEach(() => Object.assign(store, { content, reachable: true, pending: null, awaiting: null, spot: null, state: { available: true, can } }));
+beforeEach(() => Object.assign(store, { content, reachable: true, pending: null, spot: null, state: { available: true, can } }));
 
 async function freshApi(t) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
@@ -21,76 +18,77 @@ async function freshApi(t) {
 }
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-test('commands are sent once and unknown receipts eventually release', async (t) => {
-  const api = await freshApi(t);
-  let state = { available: true, session: 'one', revision: 'one:1', can: { off: '' }, lights: { state: 'ready' } };
-  const commands = [];
-  let offline = false;
+async function fakePanel(t) {
+  const api = await freshApi(t), panel = { state: { available: true, session: 'one', can: { off: '', undo: '' } }, commands: [], reply: null, offline: false };
   t.mock.method(globalThis, 'fetch', async (url, options) => {
-    if (url === '/api/command') {
-      commands.push(JSON.parse(options.body));
-      throw new Error('Reply lost');
+    if (url !== '/api/command') {
+      if (panel.offline) throw new Error('Offline');
+      return { json: async () => panel.state };
     }
-    if (offline) throw new Error('Offline');
-    return { json: async () => state };
+    panel.commands.push(JSON.parse(options.body));
+    if (!panel.reply) throw new Error('Reply lost');
+    return { status: 202, json: async () => panel.reply };
   });
   await api.poll();
+  return { api, panel };
+}
 
+test('a lost answer is looked up, never sent again', async (t) => {
+  const { api, panel } = await fakePanel(t);
   await api.send('off');
-  await flush();
   assert.equal(api.store.pending.status, 'unknown');
   assert.equal(await api.send('off'), false);
-  assert.match(api.store.notice.text, /^Not sent\./);
+  assert.match(api.store.notice.text, /^Not sent\. Waiting to hear back/);
+  panel.state = { ...panel.state, receipts: [{ id: panel.commands[0].id, ok: true, code: 202 }] };
   await api.poll();
-  assert.equal(commands.length, 1);
-  t.mock.timers.tick(19999);
-  await api.poll();
-  assert.ok(api.store.pending);
-  offline = true;
-  t.mock.timers.tick(2);
-  await api.poll();
-  assert.equal(api.store.pending, null);
-  assert.equal(commands.length, 1);
-
-  offline = false;
-  await api.poll();
-  await api.send('off');
-  await flush();
-  state = { ...state, receipts: [{ id: commands[1].id, ok: true, code: 202 }] };
-  await api.poll();
-  assert.equal(api.store.pending, null);
-  await api.poll();
-  assert.equal(api.store.awaiting, null);
+  assert.equal(api.store.pending, null); // it had arrived
 
   await api.send('off');
   await flush();
-  state = { ...state, session: 'two' };
+  t.mock.timers.tick(8001);
   await api.poll();
   assert.equal(api.store.pending, null);
-  assert.equal(commands.length, 3);
-  assert.equal(new Set(commands.map((command) => command.id)).size, 3);
+  assert.match(api.store.notice.text, /did not reach the panel/);
+
+  await api.send('off');
+  await flush();
+  panel.offline = true;
+  t.mock.timers.tick(20001);
+  await api.poll();
+  assert.match(api.store.notice.text, /Couldn't confirm/);
+
+  panel.offline = false;
+  await api.poll();
+  await api.send('off');
+  await flush();
+  panel.state = { ...panel.state, session: 'two' };
+  await api.poll();
+  assert.match(api.store.notice.text, /The panel restarted/);
+  assert.equal(new Set(panel.commands.map((command) => command.id)).size, 4);
 });
 
-test('an accepted change waits for a reading asked for after it', async (t) => {
-  const api = await freshApi(t);
-  const ready = { available: true, can: { undo: '' }, lights: { state: 'ready' } };
-  let answer, slow = false;
-  t.mock.method(globalThis, 'fetch', async (url) => {
-    if (url === '/api/command') return { status: 202, json: async () => ({ ok: true }) };
-    if (slow && url === '/api/controller') await new Promise((resolve) => (answer = resolve));
-    return { json: async () => ready };
-  });
-  await api.poll();
-  slow = true;
-  const older = api.poll();
-  t.mock.timers.tick(10);
-  await api.send('undo', {}, 'Undo');
-  answer();
+test('quick presses go out one after another, and none waits for the lights', async (t) => {
+  const { api, panel } = await fakePanel(t);
+  panel.reply = { ok: true };
+  panel.state = { ...panel.state, busy: true };
+  assert.deepEqual(await Promise.all([api.send('off'), api.send('undo')]), [true, true]);
+  assert.deepEqual(panel.commands.map((command) => [command.action, command.session]), [['off', 'one'], ['undo', 'one']]);
+  assert.equal(api.blocked('off'), '');
+});
+
+test('only the newest question counts, and a page that cannot be drawn does not stop the next', async (t) => {
+  const api = await freshApi(t), answers = [];
+  t.mock.method(globalThis, 'fetch', (url) => (url.startsWith('/api') ? new Promise((resolve) => answers.push(resolve)) : Promise.reject(new Error('Offline'))));
+  t.mock.method(console, 'error', () => {});
+  api.onChange(() => { throw new Error('Unknown block'); });
+  const older = api.poll(), newer = api.poll();
+  answers[1]({ json: async () => ({ available: true, session: 'new' }) });
+  await newer;
+  answers[0]({ json: async () => ({ available: true, session: 'old' }) });
   await older;
-  assert.equal(api.store.awaiting.label, 'Undo'); // the older reading says nothing about Undo
-  slow = false;
-  await api.poll();
-  assert.equal(api.store.awaiting, null);
+  assert.equal(api.store.state.session, 'new');
+  t.mock.timers.tick(1500);
+  assert.equal(answers.length, 3);
 });
 
 test('the panel decides what each button may do, and says why not', () => {
@@ -98,66 +96,53 @@ test('the panel decides what each button may do, and says why not', () => {
   assert.equal(blocked('on'), '');
   assert.match(blocked('gradient'), /Gradient is unavailable/);
   assert.match(blocked('anything new'), /not available/);
-  store.awaiting = { label: 'Fid', since: 0 };
-  assert.match(blocked('on'), /Wait/);
+  store.pending = { label: 'Fid', status: 'unknown' };
+  assert.match(blocked('on'), /Waiting to hear back about Fid/);
   store.reachable = false;
   assert.match(blocked('on'), /not connected/);
-});
-
-test('daily weather details disappear for a stale reading', () => {
-  store.state.weather = { temperature_f: 60, high_f: 65, low_f: 45, rain_chance: 20,
-    sunrise: '2026-10-30T06:00', sunset: '2026-10-30T18:00', daily_current: true };
-  assert.match(weather(), /Rain today.*20%/);
-  assert.match(weather(), /Sunrise 6:00 AM/);
-  store.state.weather.daily_current = false;
-  assert.match(weather(), /60°/);
-  assert.doesNotMatch(weather(), /Rain today|Sunrise|Sunset|<dt>High<\/dt>|<dt>Low<\/dt>/);
 });
 
 const press = (values) => ({ is: 'button', text: 'Go', do: 'on', args: {}, why: '', note: '', tone: 'muted', touch_only: false, ask: null, ...values });
 
 test('a page the panel describes is drawn as it says', () => {
   store.state.can = { on: '', restart: '' };
-  store.state.pages = { system: [
-    { is: 'group', title: 'Room <health>', side: [press({ text: 'Check now', do: 'on' })], blocks: [
+  store.state.pages = { 'settings/system': [
+    { is: 'card', title: 'Room <health>', side: [press({ text: 'Check now', do: 'on' })], blocks: [
       { is: 'values', items: [{ name: 'Ceiling lights', value: '9 of 10', tone: 'warning' }] },
       { is: 'buttons', columns: 3, items: [press({ text: 'Restart lights', do: 'restart', args: { verb: 'x' }, ask: { title: 'Restart lights', text: 'Sure', tick: '' } }),
         press({ text: 'Shut down', touch_only: true })] }] }] };
-  const html = settings('system');
+  const html = view('settings/system');
   assert.match(html, /Room &lt;health&gt;/);
   assert.match(html, /data-cmd="on"[^>]*>Check now/);
   assert.match(html, /warn-text">9 of 10/);
   assert.match(html, /data-ask="[^"]*"\s*>Restart lights/);
   assert.match(html, /Only on the touch panel: Shut down\./);
-  store.state.pages.system = [press({ why: 'Wait for the restart to finish.' })];
-  assert.match(settings('system'), /disabled title="Wait for the restart to finish\."/);
+  store.state.pages['settings/system'] = [press({ why: 'Wait for the restart to finish.' })];
+  assert.match(view('settings/system'), /aria-disabled="true" title="Wait for the restart to finish\."/);
 });
 
 test('what the lights do gives way to what this page just sent, and is never told as current when offline', () => {
   store.state.can = { on: '', off: '' };
   store.state.pages = { home: [
-    { is: 'buttons', big: true, items: [press({ text: 'Lights on', current: true }), press({ text: 'Lights off', do: 'off', current: false })] },
+    { is: 'buttons', big: true, items: [press({ text: 'On', label: 'Lights on', current: true }), press({ text: 'Off', label: 'Lights off', do: 'off', current: false })] },
     { is: 'row', live: true, title: 'Lights on · Fid', text: 'Confirmed just now.', tone: '', items: [] }] };
-  assert.match(page('home'), /aria-pressed="true"[^>]*>Lights on/);
-  assert.match(page('home'), /Lights on · Fid.*Confirmed just now/s);
-  store.pending = { label: 'Lights off', status: 'sending' };
-  assert.match(page('home'), /Sending Lights off…/);
+  assert.match(view('home'), /aria-pressed="true"[^>]*>On/);
+  assert.match(view('home'), /Lights on · Fid.*Confirmed just now/s);
+  store.pending = { label: 'Lights off', status: 'sending', slow: true };
+  assert.match(view('home'), /Sending Lights off…/);
   store.pending = null;
-  store.awaiting = { label: 'Lights off', since: 0 };
-  assert.match(page('home'), /Lights off sent.*Waiting for the lights/s);
-  store.awaiting = null;
   store.reachable = false;
-  assert.doesNotMatch(page('home'), /aria-pressed="true"|Confirmed just now/);
+  assert.doesNotMatch(view('home'), /aria-pressed="true"|Confirmed just now/);
 });
 
 test('a slider sends the whole setting with only its own part changed', () => {
   store.state.can = { channels: '' };
-  const slider = { is: 'slider', name: 'Blue 1', unit: '%', low: 0, high: 100, step: 1, nudge: 5, do: 'channels', args: { values: [98, 7] }, field: 0, value: 98, why: '' };
-  store.state.pages = { 'lights/channels': [slider] };
-  const html = page('lights/channels');
+  const slider = { is: 'slider', name: 'Blue 1', unit: '%', low: 0, high: 100, step: 1, nudge: 5, track: [], colour: '', words: [], shown: '', do: 'channels', args: { values: [98, 7] }, field: 0, value: 98, why: '' };
+  store.state.pages = { 'lights': [slider] };
+  const html = view('lights');
   assert.ok(html.includes('{&quot;values&quot;:[93,7]}') && html.includes('{&quot;values&quot;:[100,7]}')); // held to its limits
   slider.why = 'Not now.';
-  assert.match(page('lights/channels'), /<input[^>]*disabled/);
+  assert.match(view('lights'), /<input[^>]*disabled/);
 });
 
 test('a question with a box waits for the tick, a choice marks the current one', () => {
@@ -171,27 +156,31 @@ test('a question with a box waits for the tick, a choice marks the current one',
   assert.match(html, /data-label="Theme: Light"/);
 });
 
-test('every tour stop draws the live room, and nothing stale when offline', () => {
-  const stops = content.guide.map((topic, i) => [topic, i]).filter(([topic]) => topic.section === 'room');
+test('every tour picture shows the live room, and nothing stale when offline', () => {
   store.state.twin = { lights: Array(10).fill('#ffdca8'), live: 'Lights on · Fid' };
-  for (const [topic, i] of stops) {
-    const html = tour(i);
-    assert.ok(html.includes('#ffdca8') && html.includes('Live ·') && html.includes(topic.title), topic.title);
-    assert.doesNotMatch(html, /NaN|undefined|%d/, topic.title);
+  for (const focus of [null, ...Object.keys(content.twin.scenes).filter((name) => name !== 'overview')]) {
+    const html = twin(focus);
+    assert.ok(html.includes('#ffdca8') && html.includes('Live ·'), focus);
+    assert.doesNotMatch(html, /NaN|undefined|%d/, focus);
   }
   store.reachable = false;
-  const html = tour(stops[0][1]);
+  const html = twin(null);
   assert.ok(html.includes('Not connected to the panel') && !html.includes('#ffdca8') && !html.includes('Live ·'));
 });
 
 test('touching the floor asks about that spot', () => {
-  const combo = content.guide.findIndex((topic) => topic.chip === 'Combo');
   store.spot = spotAt(2000, -100);
-  assert.match(tour(combo), /seen by \d+ of 40 combo sensors/);
+  assert.match(twin('combo'), /seen by \d+ of 40 combo sensors/);
   store.spot = spotAt(1e6, 1e6); // outside: kept inside the room
-  assert.match(tour(combo), /seen by \d+ of 40/);
+  assert.match(twin('combo'), /seen by \d+ of 40/);
 });
 
-test('every help topic opens', () => {
-  content.guide.forEach((topic, i) => topic.steps && assert.ok(help(i).includes('class="steps"'), topic.title));
+test('a page waits for the panel to describe it; without a panel Help and Tour can still be read', () => {
+  store.state.pages = { home: [] };
+  assert.equal(view('lights'), null);
+  store.reachable = false;
+  assert.equal(view('lights'), '');
+  for (const address of Object.keys(content.pages)) assert.doesNotMatch(view(address), /undefined|NaN/, address);
+  assert.match(view('help'), /In this room/);
+  assert.match(view("help/Lights don't respond"), /aria-disabled="true"[^>]*>Restart lights/);
 });

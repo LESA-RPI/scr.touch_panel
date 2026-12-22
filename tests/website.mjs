@@ -33,7 +33,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // The same moment in every picture, so two versions can be compared.
 const CLOCK = `{ const Real = Date, now = Real.parse('2026-06-01T14:30:00Z');
   window.Date = class extends Real { constructor(...a) { a.length ? super(...a) : super(now); } static now() { return now; } }; }`;
-const BUTTON = (label) => `[...document.querySelectorAll('button')].find((b) => !b.disabled
+const BUTTON = (label) => `[...document.querySelectorAll('button')].find((b) => !b.getAttribute('aria-disabled')
   && (b.dataset.label === ${JSON.stringify(label)} || b.innerText.trim().startsWith(${JSON.stringify(label)})))`;
 
 // Text that sticks out of its button, card or picture, or off the side of the screen.
@@ -45,6 +45,10 @@ const CUT_OFF = `(() => {
     const r = range.getBoundingClientRect();
     if (!node.data.trim() || r.width < 2 || node.parentElement.closest('option, script, style, .sr')) continue;
     if (r.left < -1 || r.right > innerWidth + 1) { found.push(node.data.trim().slice(0, 60)); continue; }
+    // Something else lies on its first or last letter (what is fixed to the screen may).
+    const covered = [r.left + 2, r.right - 2].map((x) => document.elementFromPoint(x, (r.top + r.bottom) / 2))
+      .some((e) => e && !e.contains(node) && !node.parentElement.contains(e) && !e.closest('.tabbar, .pagehead, .foot, .answer, svg, dialog'));
+    if (covered) { found.push('covered: ' + node.data.trim().slice(0, 60)); continue; }
     for (let e = node.parentElement; e && e !== document.body; e = e.parentElement) {
       const style = getComputedStyle(e), b = e.getBoundingClientRect();
       if (/auto|scroll/.test(style.overflowX + style.overflowY)) break;
@@ -102,11 +106,11 @@ class Tab {
 let failed = 0;
 try {
   // Every page there is, found by following the links from Home: a new page needs nothing here.
-  const pages = ['home'], finder = await Tab.start('desktop');
+  const pages = ["home", "lights", "help/Everyday%20use", "tour/Overview", "settings/preferences"], finder = await Tab.start('desktop');
   for (const page of pages) {
     await finder.open(urls.ready, page);
     for (const link of await finder.run("[...document.querySelectorAll('a[href^=\"#\"]')].map((a) => a.getAttribute('href').slice(1))")) {
-      if (link && !pages.includes(link)) pages.push(link);
+      if (link.includes('/') && !pages.includes(link)) pages.push(link); // "help" is its first tab
     }
   }
   const everyPage = async (device, theme, some = pages) => {
@@ -119,9 +123,9 @@ try {
   const trouble = async () => {
     for (const [room, device] of [['problem', 'phone'], ['problem', 'desktop'], ['offline', 'phone']]) {
       const tab = await Tab.start(device);
-      for (const page of ['home', 'settings/system']) {
+      for (const page of ['home', 'lights', "help/Lights%20don't%20respond", 'settings/system']) {
         await tab.open(urls[room], page);
-        await tab.picture(`${room}-${device}-${page.split('/').pop()}`);
+        await tab.picture(`${room}-${device}-${decodeURIComponent(page).split('/').pop().replace(/[^a-z]+/gi, '-').toLowerCase()}`);
       }
     }
   };
@@ -131,26 +135,27 @@ try {
     await tab.open(urls.pressed, 'home');
     const lit = (label) => tab.until(label, `document.querySelector('[aria-pressed=true]')?.innerText.trim() === '${label}'`);
     await tab.press('Lights off');
-    await lit('Lights off');
+    await lit('Off');
     await tab.press('Lights on');
-    await lit('Lights on');
-    await tab.open(urls.pressed, 'lights/scenes');
-    await tab.press('Apply Sat', 'Lights on · Sat');
-    await tab.open(urls.pressed, 'settings/clock');
+    await lit('On');
+    await tab.open(urls.pressed, 'lights');
+    await tab.press('Sat', 'Lights on · Sat');
+    await tab.open(urls.pressed, 'settings/preferences');
     await tab.press('Time format');
     await tab.press('24-hour');
-    await tab.until('the saved choice', "document.querySelector('.list .v').innerText === '24-hour'");
+    await tab.until('the saved choice', "[...document.querySelectorAll('.choice b')].some((b) => b.innerText === '24-hour')");
     await tab.open(urls.pressed, 'home');
-    await tab.press('Dimmer', '· 90%');
+    await tab.press('Brightness 90', '90%');
     await tab.press('Undo');
     await tab.until('the light before', "!document.body.innerText.includes('90%')");
-    await tab.open(urls.pressed, 'settings/system');
+    await tab.press('Warmth 4,500', '4,500 K');
+    await tab.open(urls.pressed, "help/Lights%20don't%20respond");
     await tab.press('Restart lights', 'Restart lights?');
     await tab.picture('phone-question');
   };
   await Promise.all([everyPage('phone', 'light'), everyPage('phone', 'dark'), everyPage('tablet', 'light'),
     everyPage('desktop', 'light'), everyPage('desktop', 'dark'),
-    everyPage('wide', 'light', ['home', 'lights/white', 'tour', 'settings/system']).then(trouble), visitor()]);
+    everyPage('wide', 'light', ['home', 'lights', 'tour/Combo', 'settings/system']).then(trouble), visitor()]);
 } catch (error) {
   problems.push(error.stack);
 } finally {

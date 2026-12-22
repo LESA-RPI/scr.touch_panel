@@ -1,8 +1,7 @@
 // The room tour: the panel's own scenes (app/panel_twin.py), drawn as SVG.
 import { store } from './api.js';
-import { esc, icon } from './ui.js';
-import { S, content, tabs } from './blocks.js';
-import { paint } from './painter.js';
+import { esc } from './ui.js';
+import { S, content } from './blocks.js';
 
 const K = 100; // drawing units per metre
 const project = ([x, y, z]) => {
@@ -22,7 +21,7 @@ export function spotAt(u, v) {
   return [Math.min(Math.max(x, 0), length - step), Math.min(Math.max(y, 0), width - step)];
 }
 
-function picture(focus) {
+export function twin(focus) {
   const T = content().twin, live = (store.reachable && S().twin) || {};
   const lights = live.lights || [], layer = T.colours[focus], dim = focus && focus !== 'lights';
   const patches = (spots, colours, radius) => `<g clip-path="url(#floor)"><g transform="matrix(${K} 0 ${K * T.projection[0]} ${-K * T.projection[1]} 0 0)">${
@@ -62,14 +61,4 @@ function picture(focus) {
     <svg viewBox="-12 ${(top - 12).toFixed(0)} ${(right + 24).toFixed(0)} ${(54 - top).toFixed(0)}" role="img" aria-label="The room in 3D" ${sentence ? 'data-spot' : ''}>
     <defs>${gradients}<clipPath id="floor"><polygon points="${points([[0, 0, 0], [length, 0, 0], [length, width, 0], [0, width, 0]])}"/></clipPath></defs>${out}</svg>
     <p class="sentence" aria-live="polite">${esc(sentence)}</p></figure>`;
-}
-
-// One page, like the panel: the live room, a tab for each stop, one short story.
-export function tour(index) {
-  const stops = (content().guide || []).map((topic, i) => [topic, i]).filter(([topic]) => topic.section === 'room');
-  if (!stops.length) return '';
-  const [topic, at] = stops.find(([, i]) => i === index) || stops[0];
-  return `${picture(topic.twin)}${tabs(stops.map(([stop, i]) => [`#tour/${i}`, stop.chip]), `#tour/${at}`, 'Tour stops')}
-    <article class="stack"><h2>${icon(topic.icon)}${esc(topic.title)}</h2><p>${esc(topic.text)}</p>
-    ${topic.actions ? paint(S().pages?.tour) : ''}</article>`;
 }

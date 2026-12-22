@@ -1,6 +1,6 @@
 """Press buttons on the real panel, in an empty room, and bring back pictures.
 
-    python tests/room.py HOST "Tour > Combo" "Lights > Scenes"    press these, one picture each -> room-pictures/
+    python tests/room.py HOST "Tour > Combo" "Settings > Power"    press these, one picture each -> room-pictures/
     python tests/room.py HOST --fit                               open every page and list text that is cut off
     python tests/room.py HOST --lights                            try every light control, then put the lights back
 
@@ -15,7 +15,7 @@ import tarfile
 import time
 
 FIND = r"""proc find_text {w text} {
-  if {[winfo ismapped $w] && ![catch {$w cget -text} t] && $t eq $text && [winfo class $w] eq "Button"} {
+  if {[winfo ismapped $w] && ![catch {$w cget -text} t] && [string trim $t] eq $text && [winfo class $w] eq "Button"} {
     return [list [expr {[winfo rootx $w]+[winfo width $w]/2}] [expr {[winfo rooty $w]+[winfo height $w]/2}] [$w cget -state]]}
   foreach c [lreverse [winfo children $w]] { set f [find_text $c $text]; if {$f ne ""} {return $f} }
   return ""}"""
@@ -24,8 +24,12 @@ CUT_OFF = r"""proc cut_off {w box} {
   set class [winfo class $w]; set text ""
   if {$class in {Label Button Menubutton}} {set text [string range [string map {\n " "} [$w cget -text]] 0 59]}
   if {![winfo ismapped $w]} {
-    if {$text ne "" && [winfo manager $w] in {pack grid}} {return [list "no room: $text"]}
-    return {}}
+    # Placed on the page but not shown: no space was left for it, or for the part it is in.
+    if {[winfo manager $w] eq "" || [winfo manager $w] eq "wm"} {return {}}
+    if {$text ne ""} {return [list "no room: $text"]}
+    set found {}
+    foreach c [winfo children $w] {lappend found {*}[cut_off $c $box]}
+    return $found}
   lassign $box left top right bottom
   set x [winfo rootx $w]; set y [winfo rooty $w]; set x2 [expr {$x+[winfo width $w]}]; set y2 [expr {$y+[winfo height $w]}]
   set scrolls [expr {$class eq "Canvas" && [$w cget -yscrollcommand] ne ""}]
@@ -99,12 +103,11 @@ def lights_settled(read, seconds=40):
 def try_lights(finger, read):
     """Every light control by touch, each confirmed by the room; ends with the lights as they were."""
     found, failures = lights_settled(read), []
-    steps = [("Home > Lights on", "on", "Fid"), ("Dimmer", "on", None), ("Dimmer", "on", None), ("Brighter", "on", None),
-             ("Brighter", "on", "Fid"), ("Home > Lights off", "off", "Off"), ("Undo", "on", None),
-             ("Lights > Scenes", None, None)]
-    steps += [("Apply " + name, "on", name) for name in ("Fid", "Sat", "Dul", "Gradient")]
-    steps += [("Programmes > Start Sun", None, None), ("Stop programmes", "any", None), ("Start Circ", None, None),
-              ("Stop programmes", "any", None), ("Home > Lights off", "off", "Off")]
+    steps = [("Home > On", "on", "Fid"), ("−", "on", None), ("−", "on", None), ("+", "on", None),
+             ("+", "on", "Fid"), ("Off", "off", "Off"), ("Undo", "on", None), ("Lights > Warm white", "on", None)]
+    steps += [(name, "on", name) for name in ("Sat", "Dul", "Gradient", "Fid")]
+    steps += [("Sun", None, None), ("Stop", "any", None), ("Circ", None, None), ("Stop", "any", None),
+              ("Home > Off", "off", "Off")]
     for step, power, scene in steps:
         started = time.monotonic()
         for label in step.split(" > "):
@@ -116,7 +119,7 @@ def try_lights(finger, read):
                                             lights["scene"], time.monotonic() - started, "  WRONG" if wrong else ""), flush=True)
         failures += [step] if wrong else []
     if found["confirmed_power"] == "on":
-        finger.press("Lights on")
+        finger.press("On")
         print("Lights were on when we came; Fid now.")
     return failures
 
@@ -124,11 +127,9 @@ def try_lights(finger, read):
 def try_fit(finger):
     """Every page in the app's own lists, on this screen and in its font."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
-    from panel_common import SETTINGS_PAGES
-    from room_controls import LIGHTING_TABS
+    from panel_pages import TABS
     found = 0
-    for label in (["Home", "Lights"] + [label for label, _ in LIGHTING_TABS] + ["Help", "Tour", "Settings"]
-                  + [label for label, _ in SETTINGS_PAGES] + ["Home"]):
+    for label in ["Home", "Lights"] + [label for page, tabs in TABS.items() for label in [page.capitalize()] + [tab[0] for tab in tabs]] + ["Home"]:
         finger.press(label)
         time.sleep(0.6)
         problems = finger.tk.tk.splitlist(finger.tk.tk.call("send", "tk", "all_cut_off"))

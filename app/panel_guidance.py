@@ -1,61 +1,12 @@
-"""Room guide and read-only system/help presentation."""
+"""Terminal commands to read, and how this Pi and the room are doing."""
 
 from time import monotonic
-from panel_guides import DEMO, GUIDE_SECTIONS
-from panel_guides import SUPPORT
 from command_reference import command_tokens
-from help_reference import reference
-from panel_pages import Page
-from panel_common import GAP, enabled
 import sys
 import tkinter as tk
 
 
 class PanelGuidance:
-    def support_topic_contents(self):
-        """One help topic at a time, with an obvious way back to System."""
-        self.button(self.body, "‹  Back to System", self.close_support).pack(anchor="w", pady=(0, 10))
-        title, kind, text, commands = SUPPORT[self.support_page]
-        self.label(self.body, title, "heading").pack(anchor="w", pady=(0, 6))
-        card = self.card(self.body, self.bg)
-        card.pack(fill="x", pady=(6, 0))
-        content = tk.Frame(card, bg=self.bg)
-        content.pack(fill="x", padx=20, pady=14)
-        show_commands = commands and self.support_commands_visible
-        if not show_commands:
-            for index, paragraph in enumerate(text.split("\n\n")):
-                self.text(content, paragraph, pady=(4 if index else 0, 0))
-        else:
-            guide = reference(title)
-            steps = guide["steps"]
-            self.support_step = max(0, min(self.support_step, len(steps) - 1))
-            step = steps[self.support_step]
-            context = self.label(content, guide["machine"] + " · " + guide["effect"], "small", True)
-            if title in ("Start services", "Restart computer"):
-                context.config(fg=self.warning)
-            context.pack(anchor="w", pady=(4, 8))
-            self.label(content, step["title"], "heading").pack(anchor="w", pady=(0, 8))
-            self.text(content, step["why"], pady=(0, 12))
-            self.command_block(content, step["commands"])
-            self.label(content, "What to expect", bold=True).pack(anchor="w", pady=(12, 4))
-            self.text(content, step["expect"], muted=True, pady=(0, 8))
-            if len(steps) > 1:
-                self.label(content, "Step %d of %d · use the same Terminal" % (self.support_step + 1, len(steps)),
-                           "small", True).pack(anchor="w")
-            self.label(content, "Reference only · nothing is executed by this panel", "small", True
-                       ).pack(anchor="w", pady=(4, 0))
-            if len(steps) > 1:
-                nav = self.row_buttons(content, [
-                    ("Back to guidance", self.toggle_support_commands, False),
-                    ("Previous step", lambda: self.change_support_step(-1), False),
-                    ("Next step", lambda: self.change_support_step(1), False),
-                ])
-                nav[1].config(state=enabled(self.support_step))
-                nav[2].config(state=enabled(self.support_step < len(steps) - 1))
-        if commands and (not show_commands or len(steps) == 1):
-            self.row_buttons(content, [("Back to guidance" if show_commands else "View command steps",
-                                        self.toggle_support_commands, False)])
-
     def command_block(self, parent, commands):
         """Terminal commands, coloured like the website's, read only."""
         mono = "Consolas" if sys.platform == "win32" else "DejaVu Sans Mono"
@@ -73,150 +24,12 @@ class PanelGuidance:
         code.config(state="disabled")
         code.pack(fill="x")
 
-    FAMILIES = {"help": ("use", "help"), "tour": ("room",)}
-
-    def open_guide(self, page="help"):
-        """Back to the topic last read here; a second press goes to the start."""
-        kept = self.guide_page >= 0 and DEMO[self.guide_page]["section"] in self.FAMILIES[page]
-        if self.page == page or not kept:
-            self.guide_page = -1
-        self.show(page)
-
-    def open_tour(self):
-        self.open_guide("tour")
-
-    def choose_guide(self, index):
-        self.guide_page = index
-        self.show("tour" if index >= 0 and DEMO[index]["section"] == "room" else "help")
-
-    def step_action(self, name):
-        """The button beside a help step: (its words, what it does)."""
-        return Page(self).step(name)["text"], lambda: self.press(Page(self).step(name))
-
-    def help_view(self):
-        sections = [(title, key) for title, key in GUIDE_SECTIONS if key in self.FAMILIES["help"]]
-        if self.guide_page < 0:
-            hub = tk.Frame(self.body, bg=self.bg)
-            hub.pack(fill="x")
-            for column, (title, section) in enumerate(sections):
-                hub.columnconfigure(column, weight=1, uniform="guide")
-                group = tk.Frame(hub, bg=self.bg)
-                group.grid(row=0, column=column, sticky="new", padx=(0 if column == 0 else 3 * GAP, 0))
-                group = self.section(group, title)
-                for index, topic in enumerate(DEMO):
-                    if topic["section"] == section:
-                        self.link_button(group, topic["title"], topic["icon"],
-                                         lambda index=index: self.choose_guide(index)).pack(fill="x", pady=(0, GAP))
-            return
-        topic = DEMO[self.guide_page]
-        indices = [i for i, other in enumerate(DEMO) if other["section"] == topic["section"]]
-        position = indices.index(self.guide_page)
-        section = dict((key, label) for label, key in GUIDE_SECTIONS)[topic["section"]]
-        heading = tk.Frame(self.body, bg=self.bg)
-        heading.pack(fill="x", pady=(0, 2 * GAP))
-        tk.Label(heading, image=self.icon(topic["icon"], self.icon_colour), bg=self.bg).pack(
-            side="left", padx=(0, 2 * GAP))
-        self.label(heading, topic["title"], "title").pack(side="left")
-        self.label(heading, "%s · %d of %d" % (section, position + 1, len(indices)), "small", True).pack(side="right")
-        if topic.get("steps"):
-            # One card per step: number, what to do, and a button that does it.
-            for number, (text, action) in enumerate(topic["steps"], 1):
-                card = self.card(self.body)
-                card.pack(fill="x", pady=(0, GAP))
-                badge = self.label(card, str(number), "heading")
-                badge.config(width=2)
-                badge.pack(side="left", padx=(2 * GAP, GAP), pady=GAP)
-                if action:
-                    text_, command = self.step_action(action)
-                    button = self.button(card, text_, command)
-                    button.config(width=16)
-                    button.pack(side="right", padx=GAP, pady=GAP)
-                self.text(card, text, side="left", expand=True, pady=GAP + 4)
-            self.guide_footer(indices, position)
-            return
-        self.guide_footer(indices, position)
-
-    def tour_view(self):
-        """One page: the live room on top, chips to explore it, one short story."""
-        stops = [i for i, topic in enumerate(DEMO) if topic["section"] == "room"]
-        if self.guide_page not in stops:
-            self.guide_page = stops[0]
-        topic = DEMO[self.guide_page]
-        self.twin_view(self.body, topic["twin"], 404)  # same on every stop: nothing moves
-        chips = self.row_buttons(self.body, [(DEMO[i]["chip"], lambda i=i: self.choose_guide(i), i == self.guide_page)
-                                             for i in stops])
-        chips[0].master.pack_configure(pady=(GAP, 2 * GAP))
-        self.label(self.body, topic["title"], "heading").pack(anchor="w")
-        self.text(self.body, topic["text"], muted=True, pady=(GAP // 2, GAP))
-        if topic.get("actions"):
-            self.painting = self.paint(self.body, self.describe("tour"))
-            self.painting.frame.pack(fill="x")
-
-    def guide_footer(self, indices, position):
-        buttons = self.row_buttons(self.footer, [
-            ("All help topics", lambda: self.choose_guide(-1), False),
-            ("Previous", lambda: self.choose_guide(indices[position - 1]), False),
-            ("Next", lambda: self.choose_guide(indices[position + 1]), False)])
-        self.footer_status.pack_forget()
-        self.guide_footer_navigation = buttons[0].master
-        self.guide_footer_navigation.pack_configure(pady=GAP // 2)
-        previous, following = buttons[-2:]
-        previous.config(state=enabled(position))
-        following.config(state=enabled(position < len(indices) - 1))
-        for button, kind in zip(buttons, ["chevron-left"] * (len(buttons) - 1) + ["chevron-right"]):
-            colour = self.muted if button.cget("state") == "disabled" else self.ink
-            button.config(image=self.icon(kind, colour, 24), compound="left")
-
-    def go(self, path):
-        """Open a page by the same address the website uses: lights/scenes, settings/power, settings/help/Start services."""
-        page, _, rest = path.partition("/")
-        if rest.startswith("help/"):
-            self.choose_support([title for title, *_ in SUPPORT].index(rest[5:]))
-        elif page == "lights":
-            self.open_lighting(rest or "white")
-        else:
-            self.open_page(rest or page)
-
-    def choose_support(self, index):
-        self.support_page = index
-        self.support_step = 0
-        self.support_commands_visible = False
-        self.support_open = True
-        self.render()
-
-    def close_support(self):
-        self.support_open = self.support_commands_visible = False
-        self.support_step = 0
-        self.render()
-
-    def toggle_support_commands(self):
-        self.support_commands_visible = not self.support_commands_visible
-        self.render()
-
-    def change_support_step(self, delta):
-        steps = reference(SUPPORT[self.support_page][0])["steps"]
-        self.support_step = max(0, min(len(steps) - 1, self.support_step + delta))
-        self.render()
-
-    def open_lighting_help(self):
-        if self.handoff_busy():
-            return
-        changed = (self.support_open
-                   or self.support_commands_visible or self.support_page != 0 or self.support_step != 0)
-        self.support_page = 0
-        self.support_step = 0
-        self.support_commands_visible = self.support_open = False
-        if self.page != "system":
-            self.show("system")
-        elif changed:
-            self.render()
-
     def refresh_resources(self):
         """Memory, disk, temperature and power supply of this Pi: often while someone looks, otherwise now and then."""
         answer = self.resources.take()
         if answer:
             self.health_cache = answer[0] or {"error": answer[1]}
-        if monotonic() - self.health_at >= (5 if self.page == "system" else 60):
+        if monotonic() - self.health_at >= (5 if self.showing("settings/system") else 60):
             self.health_at = monotonic()
             self.resources.start()
 

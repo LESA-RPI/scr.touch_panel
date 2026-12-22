@@ -1,18 +1,18 @@
-"""Room signage: calm neutrals; one LESA blue marks where you are and the main action;
-green and amber only for status."""
+"""Room signage: white cards on light grey. One LESA blue marks what is on or chosen and the main action
+of a dialog; where you are is neutral. Green and amber only for status."""
 
 THEMES = {
     "light": {
-        "bg": "#ffffff",
-        "surface": "#f5f6f7",
+        "bg": "#f0f2f4",
+        "surface": "#ffffff",
         "ink": "#24292d",
-        "muted": "#596269",
-        "control": "#e0e5e8",
-        "border": "#c9ced2",
+        "muted": "#566067",
+        "control": "#d9e0e4",
+        "border": "#dce1e4",
         "accent": "#1f5f99",
         "selected_ink": "#ffffff",
         "accent_pressed": "#2a72b3",
-        "pressed": "#d2d9dd",
+        "pressed": "#c6cfd4",
         "icon_colour": "#515d65",
         "good": "#1d6f44",
         "warning": "#875709",
@@ -20,16 +20,16 @@ THEMES = {
         "weather_cool": "#3b7590",
     },
     "dark": {
-        "bg": "#171717",
-        "surface": "#202020",
+        "bg": "#141516",
+        "surface": "#202224",
         "ink": "#f2f2f2",
         "muted": "#bdbdbd",
-        "control": "#303030",
-        "border": "#4d4d4d",
+        "control": "#34373a",
+        "border": "#3a3d40",
         "accent": "#2e6eaa",
         "selected_ink": "#ffffff",
         "accent_pressed": "#255d94",
-        "pressed": "#414141",
+        "pressed": "#46494d",
         "icon_colour": "#c7cbce",
         "good": "#89caa2",
         "warning": "#e8b86a",
@@ -41,7 +41,7 @@ THEMES = {
 # One text scale for the touch panel and the website: the same six names, sized for each.
 # Panel values are font points (1280 x 800, read from a step away); web values are pixels.
 TEXT = {
-    "panel": {"display": 104, "figure": 54, "title": 25, "heading": 20, "body": 17, "small": 14},
+    "panel": {"display": 150, "figure": 54, "title": 25, "heading": 20, "body": 17, "small": 14},
     "web": {"display": 84, "figure": 44, "title": 30, "heading": 19, "body": 16, "small": 14},
 }
 WEB = {"tap": 48, "space": 20}  # touch height, and the gap between groups

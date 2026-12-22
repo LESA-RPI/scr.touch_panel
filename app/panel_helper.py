@@ -63,7 +63,7 @@ class PanelHelper:
             if legacy_return:
                 self.legacy_returning = False
                 self.recovery.mark_uncertain("The light controls could not start. Press Check connection to try again.")
-            self.status_text.set("The light controls could not start. Open Settings → System.")
+            self.status_text.set("The light controls could not start. See Help → Lights don't respond.")
             self.lighting_feedback("The lights cannot be controlled right now.")
             return
         self.light_state = "connecting"
@@ -343,10 +343,10 @@ class PanelHelper:
             if state != "checked":  # connected, or Sun/Circ stopped
                 detail = "Lighting ready."
             baseline = response.get("baseline")
-            self.set_confirmed(baseline + " scene" if baseline in PRESETS else "Current room settings",
+            self.set_confirmed(baseline if baseline in PRESETS else "Current room settings",
                                response)
             if self.confirmed_scene == "Gradient":
-                self.confirmed_light = "Gradient scene"
+                self.confirmed_light = "Gradient"
         elif state == "released":
             self.set_confirmed("Session ended")
         if action != "blind" and not status_offline:  # those two leave the lights as they were
@@ -370,7 +370,7 @@ class PanelHelper:
                 self.status_text.set(
                     "The lights did not confirm. Press Check connection before changing them."
                 )
-        elif self.release_target and state != "failed":
+        elif self.release_target and (state != "failed" or status_offline):
             self.request("release")
         elif state == "failed" and not status_offline:
             self.release_target = None
@@ -386,7 +386,7 @@ class PanelHelper:
         self.blinds_connected = response.get("blinds_connected", previous) is True
         self.programme = response.get("programme", self.programme)
         self.light_problem = light_problem(response, self.light_problem)
-        if previous != self.blinds_connected and self.page == "screen":
+        if previous != self.blinds_connected and self.showing("settings/preferences"):
             self.render()
 
     def worker_exited(self, worker):

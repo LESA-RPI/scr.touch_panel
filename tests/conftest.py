@@ -59,8 +59,8 @@ def remote_owner():
     from helpers import Value, bare_panel
 
     owner = bare_panel(
-        run_id="owner", sequence=1, control_sequence=1, view_generation=1, theme="light", light_state="ready",
-        confirmed_power="on", confirmed_scene="Fid", confirmed_light="Fid scene",
+        run_id="owner", sequence=1, view_generation=1, theme="light", light_state="ready",
+        confirmed_power="on", confirmed_scene="Fid", confirmed_light="Fid",
         light_message="Light settings confirmed.",
         channel_values=[Value(25) for _ in range(8)], calls=[],
         emit=lambda *args, **kwargs: None, activity=lambda *args: None,

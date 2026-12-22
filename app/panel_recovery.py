@@ -8,6 +8,7 @@ import time
 from time import localtime, monotonic
 
 from lighting_recovery import LightingRecovery
+from panel_guides import LIGHTS_HELP
 from preferences import sync_directory
 from room_actions import COMPUTER_BACK_S, RESTARTS
 from panel_common import WRITES
@@ -16,7 +17,7 @@ from scr_touch_panel_lights import PRESETS
 
 BLINDS_UNCONFIRMED = "Blinds may not have finished moving. Check them, then press Check connection."
 # Room services leak memory; restart them weekly in the quiet hour when nobody is using the panel.
-RESTART_HINT = " If that does not help, use Restart lights in Settings → System."
+RESTART_HINT = " If that does not help, press Restart lights."
 SERVICES_RETRY_S = 1800  # after a power cut the room software is started again at most this often
 AUTO_RESTART_DAYS, AUTO_RESTART_HOUR, AUTO_RESTART_IDLE_S = 7, 4, 2 * 3600
 # How the room is, in a word: (label, icon, tone). The panel's badge and the website's chip show this.
@@ -152,8 +153,7 @@ class PanelRecovery:
                           can_check=False, write_blocked=True)
         problem = self.light_problem
         if problem and result["status"] in ("uncertain", "offline"):
-            # Say which light is out before asking for another check.
-            result["detail"] = problem + " " + result["detail"]
+            result["title"] = problem  # which light it is says more than that something is wrong
         if (result["status"] in ("uncertain", "offline") and actions is not None
                 and actions.configured and self.args.live_lights):
             result["detail"] += RESTART_HINT
@@ -168,18 +168,20 @@ class PanelRecovery:
         """One answer to "how is the room?" for both front ends."""
         recovery = self.recovery_snapshot(ignore_touch=True)
         key = recovery["status"] if recovery["status"] in STATUS else self.light_state
+        fault = self.fault_text() if key == "ready" else ""
         if not self.args.live_lights:
             key = "preview"
-        label, icon, tone = STATUS[key]
+        label, icon, tone = CHECK_NEEDED if fault or key == "ready" and self.light_problem else STATUS[key]
         return {"key": key, "label": label, "icon": icon, "tone": tone,
-                "detail": STATUS_DETAIL.get(key) or recovery["detail"]}
+                "go": LIGHTS_HELP if self.lights_in_trouble() else "settings/system",  # where the words that help are
+                "detail": fault or STATUS_DETAIL.get(key) or recovery["detail"]}
 
     def problem_text(self):
         """What is wrong with the lights, in words for the page that also has the buttons; "" when nothing is."""
         state = self.recovery_snapshot(ignore_touch=True)
-        text = "" if state["status"] == "normal" else state["detail"].replace(RESTART_HINT, "")
+        text = "" if state["status"] == "normal" else state["detail"]
         if self.light_problem and state["status"] in ("normal", "writing"):
-            text = self.light_problem
+            text = "Press Check connection." + RESTART_HINT
         if self.blind_state()["blocked"]:
             text += " " + BLINDS_UNCONFIRMED
         blocker = self.restart_lights_blocker() if self.room_actions.configured and self.args.live_lights else None
@@ -285,12 +287,16 @@ class PanelRecovery:
         before = actions.progress
         result = actions.poll()
         if result is None:
-            if status_started or actions.progress != before or self.page == "system":
+            if status_started or actions.progress != before:
                 self.refresh_page()
             return
         if result["verb"] == "status":
             self.power_reading(result)
             self.note_faults()
+            # "Ready" is only as old as the last look: read the lights again when their software is not there.
+            if (not actions.reachable or result.get("light_service") is False or result.get("ros_master") is False) and (
+                    self.light_state == "ready" and not self.programme and self.recovery_snapshot()["can_check"]):
+                self.check_connection(acknowledge_blinds=False)
         else:
             self.emit("room_action_result", result=result)
             actions.status_at = actions.status_at and actions.status_at - 3600  # look again soon

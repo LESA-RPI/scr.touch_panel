@@ -46,6 +46,7 @@ def bare_panel(**values):
     state.recovery, state.power = LightingRecovery(), PowerActions()
     state.room_actions = RoomActions(None, "")
     state.cct, state.intensity = Value(3500), Value(1000)
+    state.percent, state.kelvin, state.parts = Value(100), Value(4000), {}
     state.channel_values = [Value(0) for _ in range(8)]
     vars(state).update(values)
     return state
@@ -67,7 +68,7 @@ def shared_worker(view):
     view.light_state = "ready"
     view.light_capabilities = {"gradient": True, "programmes": True}
     view.confirmed_power, view.confirmed_scene = "on", "Fid"
-    view.confirmed_light, view.confirmed_at = "Fid scene", panel.monotonic()
+    view.confirmed_light, view.confirmed_at = "Fid", panel.monotonic()
     view.light_changes_requested = True
     view.request_seq = 23
     return worker
@@ -118,7 +119,7 @@ def button(view, text):
     """The one visible button with this text, on the page or in a dialog."""
     view.root.update_idletasks()
     found, = [w for w in widgets(view.root) if isinstance(w, panel.tk.Button)
-              and w.winfo_ismapped() and w.cget("text") == text]
+              and w.winfo_ismapped() and w.cget("text").strip() == text]
     return found
 
 
@@ -133,6 +134,12 @@ def shown(view, *labels):
     found = [button(view, label) for label in labels]
     assert all(control.winfo_height() >= 44 for control in found)
     return found
+
+
+def current_scenes(view):
+    """The scenes the Lights page marks as the current one."""
+    tiles = view.describe("lights")[0]["items"][0][0]["blocks"][0]["items"]
+    return [tile["text"] for tile in tiles if tile["current"]]
 
 
 def sliders(view):

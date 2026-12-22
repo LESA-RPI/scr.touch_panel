@@ -72,14 +72,23 @@ def wait(seconds, done):
     return False
 
 
-def switch(release, environment):
-    """Close the panel, point `current` at this version and start it. True once its lights are confirmed."""
+def switch(release, environment, stuck=False):
+    """Close the panel, point `current` at this version and start it. True once its lights are confirmed.
+    A `stuck` panel that does not close is ended; its light helper then ends by itself and leaves the lights alone."""
     panel = running("/scr_touch_panel.py")
     subprocess.run(["systemctl", "--user", "stop", WEBSITE], timeout=20)
     if panel:
         os.kill(panel[0], signal.SIGTERM)
-    if not wait(45, lambda: not running("/scr_touch_panel.py") and not running("/scr_touch_panel_lights.py")):
-        sys.exit("The panel did not close within 45 s. Nothing was switched.")
+    def closed():
+        return not running("/scr_touch_panel.py") and not running("/scr_touch_panel_lights.py")
+
+    if not wait(45, closed):
+        panel = stuck and running("/scr_touch_panel.py")
+        if panel:
+            os.kill(panel[0], signal.SIGKILL)
+        if not (panel and wait(45, closed)):
+            subprocess.run(["systemctl", "--user", "start", WEBSITE], timeout=20)
+            sys.exit("The panel did not close. Nothing was switched.")
     link = PANEL / ".next"
     link.unlink(missing_ok=True)
     link.symlink_to(release.relative_to(PANEL))
@@ -102,7 +111,7 @@ def install(release, now, recover):
     environment = panel[1] if panel else dict(os.environ, DISPLAY=":0")
     old = (PANEL / "current").resolve()
     print("Replacing", old.name, flush=True)
-    if not switch(release, environment):
+    if not switch(release, environment, stuck=recover):
         print("The new version was not ready within 90 s. Going back to", old.name, flush=True)
         sys.exit("Went back; the old version is " + ("ready." if switch(old, environment) else "NOT READY."))
     after = read_panel()

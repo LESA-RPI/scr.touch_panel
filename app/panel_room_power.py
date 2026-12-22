@@ -69,22 +69,22 @@ class PanelRoomPower:
         if isinstance(watts, int):
             self.power_history.add(watts)
 
-    def climate_text(self):
-        """The air in this room in a few words, or "" when it is not known. Of the five temperature sensors
+    def climate(self):
+        """The air in this room as (value, name) pairs, only what is known. Of the five temperature sensors
         some read far off, so the middle one counts and only when most are near it."""
-        actions, words = self.room_actions, []
+        actions, found = self.room_actions, []
         air = (actions.status or {}).get("climate") if actions.reachable else None
         readings = sorted((air or {}).get("temperatures_c") or [])
         if readings:
             middle = readings[len(readings) // 2]
             if 5 < middle < 45 and sum(abs(value - middle) <= 2 for value in readings) >= 3:
-                fahrenheit = self.settings["temperature_unit"] == "f"
-                words.append("%d °%s" % (round(middle * 1.8 + 32 if fahrenheit else middle), "F" if fahrenheit else "C"))
-        for key, low, high, text in (("humidity", 5, 100, "%d%% humidity"), ("co2_ppm", 300, 5000, "CO₂ %d ppm")):
+                middle = middle * 1.8 + 32 if self.settings["temperature_unit"] == "f" else middle
+                found.append(("%d°" % round(middle), "Temp °" + self.settings["temperature_unit"].upper()))
+        for key, low, high, form, name in (("humidity", 5, 100, "%d%%", "Humidity"), ("co2_ppm", 300, 5000, "%d", "CO₂ ppm")):
             value = (air or {}).get(key)
             if value is not None and low <= value <= high:
-                words.append(text % round(value))
-        return "Room " + " · ".join(words) if words else ""
+                found.append((form % round(value), name))
+        return found
 
     def note_faults(self):
         """After each look at the room: since when is something down?"""
@@ -93,7 +93,7 @@ class PanelRoomPower:
         self.faults = {name: (text, self.faults.get(name, (text, time()))[1]) for name, text in down.items()}
 
     def fault_text(self):
-        """What has been down for a while, for Home on both front ends; "" when all is well."""
+        """What has been down for a while; "" when all is well."""
         lines = []
         for name, (text, since) in self.faults.items():
             if time() - since >= FAULT_AFTER_S:
@@ -101,7 +101,12 @@ class PanelRoomPower:
                 day = "" if then.date() == datetime.date.today() else then.strftime("%A ")
                 lines.append("%s: %s since %s%s." % (name, text.split(" · ")[0], day,
                                                      clock_time(then, self.settings["clock_format"])))
-        return " ".join(lines + ["See Settings → System."]) if lines else ""
+        return " ".join(lines)
+
+    def lights_down(self):
+        """Such as "8 of 10 lights answering", when some have been out for a while."""
+        text, since = self.faults.get("Ceiling lights", ("", 0))
+        return text.split(" · ")[0].replace(" answering", " lights answering") if text and time() - since >= FAULT_AFTER_S else ""
 
     def room_power(self):
         """The Power page as both front ends show it."""

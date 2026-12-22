@@ -7,7 +7,6 @@ from panel_common import Job, ago, scheduled_theme, light_selection, confirmed_p
 from types import SimpleNamespace
 from io import BytesIO, StringIO
 import json
-import datetime
 import os
 import stat
 import threading
@@ -20,7 +19,7 @@ import scr_touch_panel_lights as adapter
 import event_journal
 import preferences
 import weather
-from helpers import bare_panel
+from helpers import bare_panel, current_scenes
 
 
 from fake_room import FakeRoom as Room  # the same pretend room as python app/fake_room.py
@@ -125,7 +124,7 @@ def test_a_failed_forecast_keeps_the_last_one_and_never_touches_the_lights(monke
     state.forecast = SimpleNamespace(take=lambda: (None, "timed out"))
     state.poll_weather()
     assert state.weather_refresh_failed
-    assert {"name": "Weather", "value": "No place is set", "tone": "muted"} in state.describe("clock")[-1]["items"]
+    assert "No place is set for the weather." in str(state.describe("settings/preferences"))
     data = weather.summary(
         {
             "current": {
@@ -142,20 +141,7 @@ def test_a_failed_forecast_keeps_the_last_one_and_never_touches_the_lights(monke
     state.poll_weather()
     assert state.weather_reading == weather.validate(data)
     assert not state.weather_refresh_failed
-    assert state.weather_good == 9 and "model 2026-10-13 12:00" in str(state.describe("clock"))
-    day = weather.daylight(data, datetime.datetime(2026, 10, 13, 12, 0))
-    assert 0 < day["fraction"] < 1 and day["label"] == "Sun sets in 6 h 00 min"
-    assert (
-        weather.daylight(data, datetime.datetime(2026, 10, 13, 5, 0))["fraction"] == 0
-    )
-    assert (
-        "rises"
-        in weather.daylight(data, datetime.datetime(2026, 10, 13, 5, 0))["label"]
-    )
-    assert (
-        weather.daylight(data, datetime.datetime(2026, 10, 13, 19, 0))["fraction"] == 1
-    )
-    assert weather.daylight(data, datetime.datetime(2026, 10, 14, 12, 0)) is None
+    assert state.weather_good == 9 and "from Open-Meteo, read just now" in str(state.describe("settings/preferences"))
     with pytest.raises(ValueError):
         weather.validate(dict(data, temperature_f=float("nan")))
 
@@ -206,14 +192,14 @@ def test_latest_touch_intent_is_copied_serialized_and_cancelled_before_release(
     state.pending, state.light_state = None, "ready"
     state.dispatch_intent()
     assert sent[-1] == ("cct", {"cct": 5000, "intensity": 1050})
-    state.confirmed_light = "Fid scene"
+    state.confirmed_light = "Fid"
     state.apply("cct", cct=4500, intensity=1000)
-    assert "Selected: 4500 K white · 53%" in state.light_message
+    assert state.light_message == "Changing the lights…"
     # A new selection does not overwrite the previous successful readback.
-    assert state.confirmed_light == "Fid scene"
+    assert state.confirmed_light == "Fid"
     assert (
         light_selection("channels", {"values": list(adapter.PRESETS["Sat"])})
-        == "Sat scene"
+        == "Sat"
     )
     state.apply("channels", values=[30] * 8)
     state.cancel_intent()
@@ -273,7 +259,7 @@ def test_button_intents_dispatch_without_slider_delay_but_stay_serialized():
     assert len(sent) == 1 and state.queued_intent is None
     state.apply("channels", immediate=True, values=[0] * 8)
     assert len(sent) == 1 and state.queued_intent[0] == "channels"
-    assert "next, after the current change" in state.light_message
+    assert state.light_message == "Turning off…"
     state.pending, state.light_state = None, "ready"
     state.dispatch_intent()
     assert sent[-1] == ("channels", {"values": [0] * 8})
@@ -299,7 +285,7 @@ def test_slow_resource_read_never_holds_navigation_or_starts_a_second_query():
 
     state = bare_panel()
     state.resources = Job(slow_read)
-    state.page, state.health_at, state.health_cache = "system", -10, {}
+    state.page, state.parts, state.health_at, state.health_cache = "settings", {"settings": "system"}, -10, {}
     try:
         state.refresh_resources()  # Returns while the resource read is held below.
         reader = state.resources.thread
@@ -380,7 +366,7 @@ def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch
     state.closed, state.closing, state.worker_ready = False, None, True
     state.worker = SimpleNamespace(stdin=BytesIO(), stdout=object(), poll=lambda: None)
     state.last_heartbeat = panel.monotonic()
-    state.light_state, state.confirmed_light = "applying", "Fid scene"
+    state.light_state, state.confirmed_light = "applying", "Fid"
     state.pending = {
         "request_id": "one",
         "action": "cct",
@@ -404,14 +390,14 @@ def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch
     }
     state.worker_buffer = json.dumps(reply) + "\n"
     state.poll_worker()
-    assert state.confirmed_light == "Fid scene" and state.pending
+    assert state.confirmed_light == "Fid" and state.pending
     state.worker_buffer = json.dumps(dict(reply, request_id="one")) + "\n"
     state.poll_worker()
-    assert state.confirmed_light == "3500 K white · 53%"
+    assert state.confirmed_light == "3,500 K white · 53%"
     assert state.room_intent == ("cct", {"cct": 3500, "intensity": 1000})
     assert (
         state.pending is None
-        and "3500 K white · 53%" in state.lights_said()[0]
+        and "3,500 K white · 53%" in state.lights_said()[0]
     )
     assert status[-1] == ""
     confirmed_at = state.confirmed_at
@@ -432,7 +418,7 @@ def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch
     state.poll_worker()
     assert (
         state.light_state == "failed"
-        and state.confirmed_light == "3500 K white · 53%"
+        and state.confirmed_light == "3,500 K white · 53%"
     )
     assert state.confirmed_at == confirmed_at and "1 min ago" in state.lights_said()[1]
     assert raw[-1]["detail"] == failure["detail"]
@@ -457,25 +443,9 @@ def test_weather_details_are_optional_convert_units_and_reject_invalid_forecasts
     }
     value = weather.summary(raw)
     assert value["high_c"] == 15 and value["low_c"] == 0
-    assert (
-        weather.details(value, "f")
-        == "Feels like 45° F\nHigh 59° · Low 32° · Rain today 80%"
-    )
-    assert "High 15° · Low 0°" in weather.details(value, "c")
-    assert weather.details(value, earlier=True) == "Earlier weather: 2026-10-15 12:00"
-    assert dict(weather.measurements(value, "c")) == {
-        "Feels like": "7°",
-        "Rain today": "80%",
-        "High": "15°",
-        "Low": "0°",
-    }
-    assert weather.measurements(value, earlier=True) == []
-    assert dict(weather.measurements({"rain_chance": 0})) == {
-        "Feels like": "—",
-        "Rain today": "0%",
-        "High": "—",
-        "Low": "—",
-    }
+    assert weather.figures(value, "c") == [("10°", "Now"), ("15°", "High"), ("0°", "Low"), ("80%", "Rain")]
+    assert weather.figures(value, earlier=True) == [("50°", "Then")]
+    assert weather.figures({"rain_chance": 0}) == [("0%", "Rain")]
     for invalid in (
         {"rain_chance": -1},
         {"rain_chance": 101},
@@ -492,7 +462,7 @@ def test_weather_details_are_optional_convert_units_and_reject_invalid_forecasts
         "precipitation_probability_max",
     ):
         raw["daily"].pop(key)
-    assert weather.details(weather.summary(raw)) == ""
+    assert weather.figures(weather.summary(raw)) == [("50°", "Now")]
 
 
 def test_idle_guards_and_wake_do_not_dispatch_a_touch(monkeypatch):
@@ -567,35 +537,34 @@ def test_a_request_without_a_reading_does_not_claim_confirmed_lighting(recent):
 
 
 @pytest.mark.parametrize("queued,pending,light_state,blocked,message,expected", [
-    (True, None, "ready", False, "Selected: 4500 K white · 53%", "That change was not sent."),
-    (True, {"request_id": "inflight"}, "applying", False, "Selected: 4500 K white · 53%", None),
+    (True, None, "ready", False, "Changing the lights…", "That change was not sent."),
+    (True, {"request_id": "inflight"}, "applying", False, "Changing the lights…", None),
     (True, None, "failed", False, "Result unconfirmed. Controls disabled.", None),
-    (True, None, "ready", True, "Selected: 4500 K white · 53%", None),
-    (False, None, "ready", False, "Selected: 4500 K white · 53%", None),
-    (True, None, "ready", False, "Waiting for controller confirmation.", None),
+    (True, None, "ready", True, "Changing the lights…", None),
+    (False, None, "ready", False, "Changing the lights…", None),
 ])
 def test_navigation_cancels_only_unsent_selection_wording(
     monkeypatch, queued, pending, light_state, blocked, message, expected
 ):
     state = bare_panel()
     set_clock(monkeypatch, lambda: 60)
-    state.confirmed_light, state.confirmed_power = "Fid scene", "on"
+    state.confirmed_light, state.confirmed_power = "Fid", "on"
     state.confirmed_at = 0
     state.light_message = message
     state.pending, state.light_state = pending, light_state
     state.ownership_blocked = lambda: blocked
-    state.view_generation, state.lighting_tab = 0, "white"
+    state.view_generation, state.page = 0, "help"
     state.queued_intent = ("cct", {"cct": 4500, "intensity": 1000}, 0) if queued else None
     state.intent_timer, state.slider_drag = (7 if queued else None), object()
     cancelled, rebuilt = [], []
     state.root = SimpleNamespace(after_cancel=cancelled.append)
-    state.render = lambda: rebuilt.append(state.lighting_tab)
+    state.render = lambda: rebuilt.append(state.address())
     state.request = lambda *args: pytest.fail("Cancelled navigation must not send or replay a room action")
     state.refresh_page()
-    state.choose_lighting_tab("scenes")
+    state.go("help/Screen black or stuck")
     state.dispatch_intent()
     assert state.queued_intent is state.intent_timer is state.slider_drag is None
-    assert state.view_generation == 1 and rebuilt == ["scenes"]
+    assert state.view_generation == 1 and rebuilt == ["help/Screen black or stuck"]
     assert cancelled == ([7] if queued else [])
     assert state.light_message == (expected or message)
     assert state.lights_said()[:2] == (expected or message, "Last confirmed: Lights on · Fid, 1 min ago.")
@@ -606,7 +575,7 @@ def ready_panel(monkeypatch, **values):
     set_clock(monkeypatch, lambda: 60)
     state = bare_panel(**dict(dict(
         light_state="ready", light_message="Light settings confirmed.", confirmed_at=0, confirmed_power="on",
-        confirmed_light="Fid scene", confirmed_scene="Fid", worker_ready=True,
+        confirmed_light="Fid", confirmed_scene="Fid", worker_ready=True,
         worker=SimpleNamespace(poll=lambda: None, stdin=BytesIO())), **values))
     state.args.live_lights = True
     return state
@@ -615,16 +584,16 @@ def ready_panel(monkeypatch, **values):
 def test_what_the_lights_say_always_comes_with_its_age(monkeypatch):
     state = ready_panel(monkeypatch)
     assert state.lights_said() == ("Lights on · Fid", "Confirmed 1 min ago.", "")
-    state.light_message = "Sending: Sat"
+    state.light_message = "Changing to Sat…"
     state.queued_intent = ("channels", {}, 0)
-    assert state.lights_said() == ("Sending: Sat", "Last confirmed: Lights on · Fid, 1 min ago.", "")
+    assert state.lights_said() == ("Changing to Sat…", "Last confirmed: Lights on · Fid, 1 min ago.", "")
     state.queued_intent, state.confirmed_power = None, "off"
     state.light_message = "Lighting ready."
     assert state.lights_said()[0] == "Lights off"
     state.light_state = "failed"
     title, words, tone = state.lights_said()
     assert title == "The lights are not connected" and tone == "warning"
-    assert "Press Check connection" in words and words.endswith("Last confirmed: Lights off, 1 min ago.")
+    assert "Press Check connection" in words and "ago" not in words
 
 
 def test_only_a_trusted_reading_marks_the_current_light(monkeypatch):
@@ -645,7 +614,7 @@ def test_only_a_trusted_reading_marks_the_current_light(monkeypatch):
 
     def marked():
         both = state.describe("home")[0]["items"][0][0]["blocks"][0]["items"]
-        return [item["text"] for item in both if item["current"]]
+        return [item["label"] for item in both if item["current"]]
     assert marked() == ["Lights on"]
     state.confirmed_power = "off"
     assert marked() == ["Lights off"]
@@ -665,8 +634,7 @@ def test_scene_confirmation_uses_exact_words(monkeypatch):
         assert confirmed_scene({"state": "ready", "baseline": name}) == name
         state.confirmed_scene = confirmed_scene({"state": "completed", "words": list(adapter.setter_words(preset))})
         assert state.confirmed_scene == name
-        cards = next(block for block in state.describe("lights/scenes") if block["is"] == "cards")["items"]
-        assert [card["text"] for card in cards if card["current"]] == ([name] if name != "Off" else [])
+        assert current_scenes(state) == ([name] if name != "Off" else [])
     custom = list(adapter.setter_words(adapter.PRESETS["Fid"]))
     custom[0] += 1  # Even a one-word difference is not the known scene.
     for reply in (
@@ -686,21 +654,19 @@ def test_blank_screen_returns_to_its_page_but_idle_opens_home():
     state.emit = lambda *args, **values: None
     state.status_text = SimpleNamespace(set=lambda value: None)
     state.args = SimpleNamespace(live_lights=False)
-    state.open_lighting("channels")
-    assert (state.page, state.lighting_tab) == ("lights", "channels")
-    state.open_page("clock")
+    state.go("settings/power")
     state.show("blank")
     state.return_from_blank()
-    assert state.page == "clock"
+    assert state.address() == "settings/power"
     state.open_home()
-    state.open_settings()
-    assert state.page == "clock"  # Settings opens where it was left
+    state.go("settings")
+    assert state.address() == "settings/power"  # Settings opens where it was left
     state.show("saver")
     state.return_from_idle()
     assert state.page == "home"
     state.release_target = "legacy"
-    state.open_lighting()
-    assert (state.page, state.lighting_tab) == ("home", "channels")
+    state.go("lights")
+    assert state.page == "home"
 
 
 def journal_panel(journal, path):

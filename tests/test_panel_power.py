@@ -96,8 +96,7 @@ def test_inhibitor_refusal_is_not_retried_or_replaced_with_weaker_power_call(ope
     power.phase = "ready";power.prepare(operation);power.phase = "saving"
     power.execute();power.worker.join(2)
     assert power.phase == "failed" and len(calls) == 1
-    with pytest.raises(RuntimeError):power.prepare(operation)
-    with pytest.raises(RuntimeError):power.execute()
+    with pytest.raises(RuntimeError):power.execute()  # only a new press starts it again
 
 
 def test_probe_requires_existing_permission_for_each_fixed_root_call():
@@ -126,7 +125,7 @@ def test_uncertain_os_response_is_not_retried():
     power.worker.join(2)
     assert power.phase == "failed" and len(calls) == 1
     with pytest.raises(RuntimeError):
-        power.prepare("shutdown")
+        power.execute()  # only a new press starts it again
 
 
 class Value:
@@ -232,19 +231,29 @@ def test_missing_cleanup_confirmation_cancels_power(owner, confirmed, code):
 
 
 @pytest.mark.parametrize("store", ["journal", "preferences"])
-def test_failed_persistence_cancels_power(owner, store):
+def test_a_full_card_does_not_stop_a_restart(owner, store):
     owner.request_power("shutdown", confirmed=True)
     owner.power_cleanup_confirmed = True
     owner.power_after_release(0)
+    owner.power_checkpoint_saved = store != "journal"  # a log that cannot be written never says so
+    owner.preferences.settled.set()
     getattr(owner, store).error = "disk failure"
     owner.poll_power()
-    assert owner.power.phase == "failed" and not owner.os_calls
+    owner.power.worker.join(2)
+    assert owner.os_calls == [["fake-poweroff"]]
+
+
+def test_a_refused_restart_can_be_tried_again(owner):
+    owner.power.fail("Power action was refused.")
+    assert owner.power_snapshot()["available"]
+    owner.request_power("reboot", confirmed=True)
+    assert owner.power.phase == "restoring"
 
 
 def test_power_wire_contract_requires_exact_confirmation_and_operation():
     envelope = {
         "id": "power-confirmation-123",
-        "revision": "revision",
+        "session": "session",
         "action": "power",
         "arguments": {"operation": "reboot", "confirmed": True, "acknowledged": True},
     }

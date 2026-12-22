@@ -7,7 +7,7 @@ from helpers import bare_panel, fake_room_actions
 import panel_remote
 from panel_control import command
 
-CHECK = dict(id="diagnostic-check-0001", revision="current", action="refresh_status", arguments={})
+CHECK = dict(id="diagnostic-check-0001", session="current", action="refresh_status", arguments={})
 
 
 @pytest.fixture

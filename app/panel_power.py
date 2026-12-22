@@ -93,7 +93,7 @@ class PowerActions:
             self.message = "Power controls could not be checked. Use the Pi’s normal shutdown controls."
 
     def prepare(self, operation):
-        if self.phase != "ready" or operation not in self.commands:
+        if self.phase not in ("ready", "failed") or operation not in self.commands:
             raise RuntimeError("This power action is unavailable. Check the panel.")
         self.operation = operation
         self.phase = "restoring"
@@ -144,10 +144,8 @@ class PanelPower:
         message = power.message
         if power.phase == "ready" and not clear:
             message = "Wait for confirmed lighting before restarting or shutting down."
-        elif power.phase == "failed":
-            message += " Power controls stay off until the panel restarts."
         return {
-            "available": power.phase == "ready" and clear,
+            "available": power.phase in ("ready", "failed") and clear,
             "actions": {name: name in power.commands for name in ("reboot", "shutdown")},
             "phase": power.phase,
             "message": message,
@@ -187,16 +185,17 @@ class PanelPower:
         if power.phase == "saving":
             preferences = self.preferences
             recovery = self.recovery
-            if self.journal.error or (preferences and preferences.error) or recovery.error:
-                power.fail("Local state could not be saved. Power action cancelled.")
-            elif self.power_checkpoint_saved and not recovery.pending and (
+            if recovery.error:
+                power.fail("The panel could not save what the lights are doing, so it stays on.")
+            # A log or a setting that cannot be saved is no reason to stay on: a restart may be the cure.
+            elif (self.power_checkpoint_saved or self.journal.error) and not recovery.pending and (
                 preferences is None or preferences.settled.is_set()
             ):
                 power.execute()
         state = self.power_snapshot()
         if power.busy or power.phase == "failed":
             set_changed(self.status_text, state["message"])
-        elif self.page == "system":
+        elif self.showing("settings/system"):
             # Footer speaks only when power actions are unavailable, and says why.
             set_changed(self.status_text, "" if state["available"] else state["message"])
 
@@ -215,4 +214,4 @@ class PanelPower:
                 "power_requested", operation=self.power.operation
             )
         except (IOError, OSError):
-            self.power.fail("Power request could not be saved. Power action cancelled.")
+            pass  # the log cannot be written; poll_power goes on without it

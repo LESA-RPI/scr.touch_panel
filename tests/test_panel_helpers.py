@@ -15,7 +15,7 @@ def test_resource_failure_removes_current_power_claim_until_a_new_reading():
     state = bare_panel()
 
     def this_panel():
-        rows = state.describe("system")[0]["blocks"][0]["items"]
+        rows = next(block for block in state.describe("settings/system")[1]["items"][0][0]["blocks"])["items"]
         return next((row["value"], row["tone"]) for row in rows if row["name"] == "This panel")
     healthy = {"ram_available": 100, "ram_total": 1000, "disk_available": 2,
                "temperature": 45, "power": "Under-voltage now.", "power_warning": True}
@@ -28,15 +28,12 @@ def test_resource_failure_removes_current_power_claim_until_a_new_reading():
 
 
 @pytest.mark.parametrize("field", ["release_target", "closing", "legacy_stopping_at", "power_busy"])
-def test_contextual_lighting_help_preserves_busy_navigation_guards(field):
-    state = bare_panel()
+def test_no_page_opens_while_the_panel_is_being_handed_over(field):
+    state = bare_panel(show=lambda page: pytest.fail("Opened " + page))
     state.power_busy = lambda: False
-    state.support_page, state.support_step = 3, 2
-    state.support_commands_visible = True
     setattr(state, field, (lambda: True) if field == "power_busy" else True)
-    state.open_lighting_help()
-    assert (state.support_page, state.support_step) == (3, 2)
-    assert state.support_commands_visible
+    state.go("settings/system")
+    assert state.page == "home" and state.parts == {}
 
 
 def test_power_checkpoint_cannot_claim_acceptance_after_journal_failure():
