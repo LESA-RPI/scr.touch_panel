@@ -52,6 +52,18 @@ def test_undo_stays_until_the_next_change_or_a_new_connection(view, monkeypatch)
     assert not view.undo_available()  # Legacy or someone else may have used them
 
 
+def test_every_scene_is_confirmed_on_and_marked_current(view):
+    room = RoomLights(view)
+    for scene in ("Sat", "Gradient", "Off", "Dul", "Fid"):
+        view.preset(scene)
+        room.answer()
+        assert (view.current_power(), view.confirmed_scene) == ("off" if scene == "Off" else "on", scene)
+        for action in ("check", "programme"):  # reading them again, and Stop, find the same
+            view.request(action, {"name": "Stop"} if action == "programme" else None)
+            room.answer()
+            assert (view.current_power(), view.confirmed_scene) == ("off" if scene == "Off" else "on", scene)
+
+
 def test_a_programme_ends_undo_and_stop_reads_the_lights_again(view):
     room = RoomLights(view)
     view.apply("cct", immediate=True, cct=4000, intensity=950)

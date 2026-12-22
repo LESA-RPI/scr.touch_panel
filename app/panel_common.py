@@ -222,47 +222,39 @@ def light_problem(response, previous=""):
     return which + " are not answering. Check their power and network cable."
 
 
-def confirmed_power(response):
-    """Describe confirmed drive readback, never optical or continuously live state."""
-    readback = response.get("state") == "ready" or (
-        response.get("state") == "checked" and response.get("stable") is True
-    )
-    if readback and response.get("power") in ("on", "off"):
-        return response["power"]
-    if readback and response.get("baseline") in PRESETS:
-        return "off" if response["baseline"] == "Off" else "on"
+def confirmed(response):
+    """The lights were read and that settled it; a reply that failed or kept changing confirms nothing."""
+    return response.get("state") in ("completed", "ready") or (
+        response.get("state") == "checked" and response.get("stable") is True)
+
+
+def confirmed_words(response):
+    """The eight channel drives every light confirmed, or None when they differ or are not known."""
     values = response.get("words")
-    if (
-        response.get("state") == "completed"
-        and isinstance(values, list)
-        and len(values) == 8
-        and all(
-            isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 65535
-            for v in values
-        )
-    ):
-        return "on" if any(values) else "off"
-    return None
+    good = (confirmed(response) and isinstance(values, list) and len(values) == 8
+            and all(type(value) is int and 0 <= value <= 65535 for value in values))
+    return tuple(values) if good else None
+
+
+def confirmed_power(response):
+    """"on" or "off" as the lights confirmed it, or None. It is what they are driven at, not measured light."""
+    if not confirmed(response):
+        return None
+    if response.get("power") in ("on", "off"):
+        return response["power"]
+    if response.get("baseline") in PRESETS:
+        return "off" if response["baseline"] == "Off" else "on"
+    words = confirmed_words(response)
+    return None if words is None else "on" if any(words) else "off"
 
 
 def confirmed_scene(response):
-    """Match an admitted baseline or exact confirmed drive words, never a selection."""
-    if (response.get("state") in ("completed", "ready") or (
-        response.get("state") == "checked" and response.get("stable") is True
-    )) and response.get("scene") == "Gradient" and response.get("fixtures") == 10:
+    """The scene the lights confirmed exactly, or None; never just the one that was asked for."""
+    if not confirmed(response):
+        return None
+    if response.get("scene") == "Gradient" and response.get("fixtures") == 10:
         return "Gradient"
-    if (response.get("state") == "ready" or (
-        response.get("state") == "checked" and response.get("stable") is True
-    )) and response.get("baseline") in PRESETS:
+    if response.get("baseline") in PRESETS:
         return response["baseline"]
-    if response.get("state") == "completed" and confirmed_power(response) is not None:
-        values = tuple(response["words"])
-        return next(
-            (
-                name
-                for name, preset in PRESETS.items()
-                if values == setter_words(preset)
-            ),
-            None,
-        )
-    return None
+    words = confirmed_words(response)
+    return next((name for name, preset in PRESETS.items() if words == setter_words(preset)), None)

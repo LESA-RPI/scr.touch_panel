@@ -103,14 +103,14 @@ def try_lights(finger, read):
              ("Brighter", "on", "Fid"), ("Home > Lights off", "off", "Off"), ("Undo", "on", None),
              ("Lights > Scenes", None, None)]
     steps += [("Apply " + name, "on", name) for name in ("Fid", "Sat", "Dul", "Gradient")]
-    steps += [("Programmes > Start Sun", None, None), ("Stop programmes", None, None), ("Start Circ", None, None),
-              ("Stop programmes", None, None), ("Home > Lights off", "off", "Off")]
+    steps += [("Programmes > Start Sun", None, None), ("Stop programmes", "any", None), ("Start Circ", None, None),
+              ("Stop programmes", "any", None), ("Home > Lights off", "off", "Off")]
     for step, power, scene in steps:
         started = time.monotonic()
         for label in step.split(" > "):
             finger.press(label)
         lights = lights_settled(read)
-        wrong = (lights["state"] != "ready" or power and lights["confirmed_power"] != power
+        wrong = (lights["state"] != "ready" or power and lights["confirmed_power"] not in ((power,) if power != "any" else ("on", "off"))
                  or scene and lights["scene"] != scene)
         print("%-28s %-7s %-9s %.1f s%s" % (step, lights["confirmed_power"],
                                             lights["scene"], time.monotonic() - started, "  WRONG" if wrong else ""), flush=True)
