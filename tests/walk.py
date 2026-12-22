@@ -114,7 +114,7 @@ class Pictures(Walk):
         self.sample_weather()
         self.choose("theme", "dark")
         yield from [("dark-" + name, show) for name, show in everyday]
-        self.weather_reading["condition"] = "Conditions unavailable"
+        self.weather_reading["condition"] = "Thunderstorms"
         self.faults = {"Ceiling lights": ("8 of 10 answering", 0), "Room software": ("Sun/Circ and TV display stopped", 0)}
         yield "home-longest", self.open_home
         self.light_problem = light_problem({"silent": [[0, 0], [0, 2]]})

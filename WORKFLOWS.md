@@ -62,7 +62,7 @@ or remove only the added one. Use an authorized reboot test. Autostart does not 
 
 ## Daily recovery
 
-- Use **Check now** for read-only Room health and **Check connection** for current lighting. Wait for
+- Use **Refresh** in Settings → System for read-only Room health and **Check connection** for current lighting. Wait for
   confirmation. If uncertain, block changes and retries until checked. A replacement helper reads first
   and never replays. Verify the owner and last private receipt before relaunching a crashed panel.
 - Use **Restart lights** on the panel only after checking state and coordinating the potential blackout.
@@ -76,7 +76,7 @@ or remove only the added one. Use an authorized reboot test. Autostart does not 
   guards permit. The handoff needs configured Status. If Status refuses a connection, stable fixture
   reads may still permit return and manual lighting. Sun/Circ remain unavailable. Ask the researcher
   before repairing ownership files or restoring Status. Verify uncertain results before retrying a setter.
-- Use **Settings → System → Help topics** for the [installed reference commands](app/help_reference.py).
+- Use **Settings → System → Staff guides** for the [installed reference commands](app/help_reference.py).
   With the researcher's yes, stop experiments, coordinate ownership and use the installed working
   directories. The launchers replace their named tmux sessions. Use the installed environment and
   `DISPLAY=:0` for the TV. The commands below bypass a ROS rebuild.

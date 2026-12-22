@@ -147,7 +147,7 @@ class PanelPainter:
         for index in range(len(block["items"])):
             row, column = divmod(index, block["columns"])
             cell = tk.Frame(slot, bg=slot.cget("bg"))
-            cell.grid(row=row, column=column, sticky="nw", pady=(GAP + 4 if row else 0, 0))
+            cell.grid(row=row, column=column, sticky="nw", pady=(GAP if row else 0, 0))
             value, name = self.label(cell, size="title"), self.label(cell, size="small", muted=True)
             value.pack(anchor="w")
             name.pack(anchor="w")

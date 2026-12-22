@@ -68,7 +68,7 @@ TOUR = (
         "title": "Combo sensors",
         "chip": "Combo",
         "twin": "combo",
-        "text": "Forty small boards in the ceiling time pulses of invisible light to measure distance across an 8 × 8 grid, "
+        "text": "Forty small boards in the ceiling time pulses of invisible light to measure distance, "
         "and read the light's colour. Their views overlap, so each seat is seen several times. Shapes, never faces.",
     },
     {

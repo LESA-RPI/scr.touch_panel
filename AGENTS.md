@@ -16,8 +16,8 @@ remove more than they add.
   Keep navigation obvious for newcomers and direct actions distinct from page links;
   adapt the layout to touch panel, phone and desktop instead of copying it.
 - **Pages:** `app/panel_pages.py` says once, as plain data, what a page shows and offers; `app/panel_painter.py` and
-  `browser/js/painter.js` draw it. To add, move or remove something, change the description only. Home, Lights and
-  Settings work this way; Help and Tour are still drawn separately and move over next.
+  `browser/js/painter.js` draw it. To add, move or remove something, change the description only.
+  Every page works this way; pages with parts have tabs (`TABS`). The website asks the panel for one page at a time.
 - **Building blocks:** both painters use `app/panel_widgets.py` and `browser/js/blocks.js`. Text sizes go
   by name (`app/design_tokens.py`, the same six on both). Fix a look or a cut-off text in the block, not on the page.
   The checks find pages by themselves and fail on cut-off text; `tests/room.py HOST --fit` does so on the real screen.

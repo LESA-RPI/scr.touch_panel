@@ -17,7 +17,9 @@ import time
 FIND = r"""proc find_text {w text} {
   if {[winfo ismapped $w] && ![catch {$w cget -text} t] && [string trim $t] eq $text && [winfo class $w] eq "Button"} {
     return [list [expr {[winfo rootx $w]+[winfo width $w]/2}] [expr {[winfo rooty $w]+[winfo height $w]/2}] [$w cget -state]]}
-  foreach c [lreverse [winfo children $w]] { set f [find_text $c $text]; if {$f ne ""} {return $f} }
+  # A dialog first, then from the top of the page: two sliders both have a "+".
+  foreach dialog {1 0} { foreach c [winfo children $w] {
+    if {([winfo class $c] eq "Toplevel") == $dialog} { set f [find_text $c $text]; if {$f ne ""} {return $f} } } }
   return ""}"""
 # Every text and drawing that does not fit its place: too small a box, outside a parent, or no room at all.
 CUT_OFF = r"""proc cut_off {w box} {

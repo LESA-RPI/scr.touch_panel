@@ -31,7 +31,7 @@ def summary(data):
         elif code in (95, 96, 99):
             condition = "Thunderstorms"
         else:
-            condition = "Conditions unavailable"
+            condition = "Not known"
     value = {
         "temperature_f": current["temperature_2m"],
         "condition": condition,

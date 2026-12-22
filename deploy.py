@@ -112,8 +112,8 @@ def install(release, now, recover):
     old = (PANEL / "current").resolve()
     print("Replacing", old.name, flush=True)
     if not switch(release, environment, stuck=recover):
-        print("The new version was not ready within 90 s. Going back to", old.name, flush=True)
-        sys.exit("Went back; the old version is " + ("ready." if switch(old, environment) else "NOT READY."))
+        back = switch(old, environment)  # before any word about it: the connection may be gone, and print would fail
+        sys.exit("The new version was not ready within 90 s. Went back; the old version is " + ("ready." if back else "NOT READY."))
     after = read_panel()
     same = before.get("lights", {}).get("fixture_words") == after["lights"].get("fixture_words")
     print("Running", release.name, "| lights", "as before" if same else "read again (they differ from the last reading)")
