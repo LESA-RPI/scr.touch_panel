@@ -4,7 +4,9 @@ import subprocess
 import pytest
 
 from panel_guides import DEMO
-from helpers import button, shared_worker
+from helpers import button, shared_worker, words
+
+find_button = button
 
 
 def touch(view, button):
@@ -65,14 +67,14 @@ def test_delayed_connection_check_stays_visible_and_navigation_responds(view, ou
         return True
 
     view.request = delayed
-    button = view.recovery_button
+    button = find_button(view, "Check connection")
     position = (button.winfo_rootx(), button.winfo_rooty(), button.winfo_height())
     touch(view, button)
     assert requests == ["check"]
     assert button.winfo_ismapped() and button.cget("state") == "disabled"
     assert "Checking" in button.cget("text")
     assert position == (button.winfo_rootx(), button.winfo_rooty(), button.winfo_height())
-    assert "Reading" in view.recovery_label.cget("text")
+    assert any(text.startswith("Reading") for text in words(view))
     assert view.connection_badge.cget("text") == "Checking"
     touch(view, view.home_button)
     assert view.page == "home" and view.body.winfo_ismapped()
@@ -100,7 +102,7 @@ def test_real_check_then_sun_request_keeps_navigation_responsive(view):
         return True
 
     view.request = delayed
-    touch(view, view.recovery_button)
+    touch(view, find_button(view, "Check connection"))
     assert requests == [("check", None)]
     view.pending = None  # The delayed fake helper has completed its read.
     view.lighting_feedback("Current light settings checked. No lighting command was sent.")
@@ -137,7 +139,7 @@ def test_pending_check_clears_uncertain_handoff_only_after_bounded_success(view)
         delayed("return_legacy")
 
     view.start_worker = start
-    touch(view, view.recovery_button)
+    touch(view, find_button(view, "Check connection"))
     assert view.recovery_snapshot()["status"] == "returning"
     assert view.recovery_snapshot()["write_blocked"]
     assert view.recovery.state["status"] == "uncertain" and view.ownership_blocked()
@@ -163,10 +165,10 @@ def test_real_check_reports_helper_start_failure_without_sticking_checking(view,
     view.open_page("system")
     view.root.update()
     monkeypatch.setattr(subprocess, "Popen", unavailable)
-    touch(view, view.recovery_button)
+    touch(view, find_button(view, "Check connection"))
     assert view.worker is None and view.light_state == "failed"
     assert "cannot be controlled" in view.light_message.lower()
-    assert view.recovery_button.cget("text") == "Check connection"
+    assert find_button(view, "Check connection").winfo_ismapped()
     touch(view, view.home_button)
     assert view.page == "home" and view.body.winfo_ismapped()
 
@@ -182,12 +184,12 @@ def test_real_check_shows_checking_during_slow_helper_startup(view):
     view.start_worker = slow_launcher
     view.open_page("system")
     view.root.update()
-    button = view.recovery_button
+    button = find_button(view, "Check connection")
     touch(view, button)
     assert view.pending is None and not view.worker_ready
     assert button.winfo_ismapped() and button.cget("state") == "disabled"
     assert button.cget("text") == "Checking…"
-    assert "Reading" in view.recovery_label.cget("text")
+    assert any(text.startswith("Reading") for text in words(view))
     assert view.connection_badge.cget("text") == "Checking"
     touch(view, view.home_button)
     assert view.page == "home" and view.body.winfo_ismapped()

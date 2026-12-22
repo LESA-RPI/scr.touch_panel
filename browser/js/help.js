@@ -1,15 +1,11 @@
 import { esc, icon } from './ui.js';
 import { S, content, split, sideLink } from './blocks.js';
+import { press } from './painter.js';
 
-const PAGES = { home: ['#home', 'Go to Home'], lights: ['#lights/white', 'Go to Lights'], system: ['#settings/system', 'Open System'],
-  screen: ['#settings/screen', 'Open Screen'], about: ['#settings/about', 'Open About'] };
-// The button beside a step does that step. The restarts and Legacy are only on the panel, so those say where.
+// The button beside a step does that step: the panel sends the same one it shows itself.
 function step([text, action]) {
-  const page = PAGES[action];
-  const act = page ? `<a class="btn" href="${page[0]}">${page[1]}</a>`
-    : action === 'check' ? '<button class="btn" data-sheet="status">Check connection</button>'
-    : action ? '<span class="muted small">On the touch panel</span>' : '';
-  return `<li><span>${esc(text)}</span>${act}</li>`;
+  const item = S().pages?.steps?.[action];
+  return `<li><span>${esc(text)}</span>${!item ? '' : item.touch_only ? '<span class="muted small">On the touch panel</span>' : press(item)}</li>`;
 }
 
 export const topic = (index) => (content().guide || [])[index];

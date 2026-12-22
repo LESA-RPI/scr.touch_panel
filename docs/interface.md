@@ -41,7 +41,8 @@ state before continuing. The browser never automatically resends a command.
 | `place` | Forecast area label. |
 | `lights` | `capabilities` (`gradient`, `programmes` when advertised), `programme`, `level` (as Home shows it), `state`, guarded `power` and `scene` (null when the lights cannot be changed now), and input `cct`, `intensity`, `channels`. Historical readback uses `confirmed_power`, `fixture_words`, `recent`, `confirmed_age_s`. Feedback uses `message`, `problem`. |
 | `twin` | The tour's live picture as the panel draws it: `lights` (one colour per light from confirmed readings, null when off, empty until read) and `live` (status line). |
-| `preferences` | Every key of the `SETTINGS` table in `app/preferences.py` with its saved value, plus `resolved_theme`. The export's `settings` list gives each one's page, title, choices, note and when it is shown. |
+| `preferences` | Every key of the `SETTINGS` table in `app/preferences.py` with its saved value, plus `resolved_theme`. |
+| `pages` | The settings pages as lists of blocks, exactly as the touch panel draws them (`app/panel_pages.py` names the kinds). A button carries its command (`do`, `args`), `why` it cannot run now ("" when it can), the question to `ask` first and `touch_only`. `steps` holds the buttons beside help steps. |
 | `blinds` | Readiness with `enabled` (saved permission, allowed by default), `connected`, `available`, `detail`, `reason`. |
 | `blinds.blocked` | Boolean. A blind result is unconfirmed and needs acknowledgement through Check connection. |
 | `weather`, `weather_age_s` | Cached `temperature_f`, `temperature_c`, `condition`, `code`, `sunrise`, `sunset`, `model_time`. Optional `feels_like_f`, `high_f`, `low_f` have corresponding `_c` values. Optional `rain_chance` is today's maximum forecast probability, 0–100. Age is monotonic. |

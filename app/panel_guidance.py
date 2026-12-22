@@ -1,53 +1,17 @@
 """Room guide and read-only system/help presentation."""
 
-from design_tokens import THEMES
-from panel_common import alive
 from time import monotonic
 from panel_guides import DEMO, GUIDE_SECTIONS
 from panel_guides import SUPPORT
 from command_reference import command_tokens
 from help_reference import reference
-from room_actions import RESTARTS
-from panel_common import GAP, ago, enabled, update
+from panel_pages import Page
+from panel_common import GAP, enabled
 import sys
 import tkinter as tk
 
 
 class PanelGuidance:
-    def system_contents(self):
-        self.health_rendered = None
-        if self.support_open:
-            return self.support_topic_contents()
-
-        def checked(header):
-            box = tk.Frame(header, bg=self.bg)
-            self.diagnostics_check = self.button(box, "Check now", self.check_room_diagnostics)
-            self.diagnostics_check.pack(side="right")
-            self.diagnostics_age = self.label(box, size="small", muted=True)
-            self.diagnostics_age.pack(side="right", padx=2 * GAP)
-            return box
-
-        room = self.section(self.body, "Room health", checked)
-        self.diagnostics_rows = tk.Frame(room, bg=self.bg)
-        self.diagnostics_rows.pack(fill="x")
-        self.diagnostics_empty = self.label(self.diagnostics_rows, "Not checked yet.", muted=True)
-        self.diagnostics_entries, self.diagnostics_rows_key = [], None
-        self.health_details = self.value_row(room, "This panel")[2]
-        self.system_blind_status_label = self.note(room)
-        # Progress and problems sit in the header line, so the page never shifts.
-        self.diagnostics_message = self.label(room.header, size="small", muted=True)
-        self.diagnostics_message.pack(side="left", padx=2 * GAP)
-        self.update_blind_buttons()
-
-        def topics(header):
-            names = [item[0] for item in SUPPORT]
-            return self.selector(header, names, "Help topics", lambda name: self.choose_support(names.index(name)))
-
-        self.recovery_contents(self.section(self.body, "Fix a problem", topics))
-
-        self.poll_power()
-        self.update_health()
-
     def support_topic_contents(self):
         """One help topic at a time, with an obvious way back to System."""
         self.button(self.body, "‹  Back to System", self.close_support).pack(anchor="w", pady=(0, 10))
@@ -109,48 +73,6 @@ class PanelGuidance:
         code.config(state="disabled")
         code.pack(fill="x")
 
-    def check_room_diagnostics(self):
-        self.refresh_status()
-        self.update_recovery_view()
-        self.update_room_diagnostics()
-
-    def update_room_diagnostics(self):
-        data = self.room_diagnostics()
-        detail = "Checking now." if data["checking"] else "" if data["state"] != "unavailable" else data["detail"]
-        actions = self.room_actions
-        if actions.running in RESTARTS:
-            detail = "Restarting: " + (actions.progress or "working on the room computer.")
-        elif actions.result and actions.result.get("verb") in RESTARTS:
-            detail = "Last restart: " + actions.result.get("detail", actions.result.get("result", ""))
-        age = data["age_s"]
-        # Short enough to sit beside "Room health" and Check now without clipping.
-        observed = "Not checked yet" if age is None else "Checked " + ago(age)
-        for label, text in ((self.diagnostics_message, detail), (self.diagnostics_age, observed)):
-            update(label, text=text)
-        update(self.diagnostics_message, fg=self.warning if data["state"] == "unavailable" else self.ink)
-        update(self.diagnostics_check, state=enabled(data["can_check"]),
-               text="Checking…" if data["checking"] else "Check now")
-        entries = tuple((item["name"], item["state"], item.get("text")) for item in data["services"])
-        if entries == self.diagnostics_rows_key:
-            return
-        self.diagnostics_rows_key = entries
-        if entries:
-            self.diagnostics_empty.pack_forget()
-        else:
-            self.diagnostics_empty.pack(anchor="w", pady=6)
-        for index, (name, status, text) in enumerate(entries):
-            if index == len(self.diagnostics_entries):
-                self.diagnostics_entries.append(self.value_row(self.diagnostics_rows))
-            row, heading, result = self.diagnostics_entries[index]
-            row.pack(fill="x")
-            heading.config(text=name)
-            result.config(
-                text=text or ("Listed" if status == "listed" else "Missing"),
-                fg=self.good if status == "listed" else self.warning,
-            )
-        for row, _, _ in self.diagnostics_entries[len(entries):]:
-            row.pack_forget()
-
     FAMILIES = {"help": ("use", "help"), "tour": ("room",)}
 
     def open_guide(self, page="help"):
@@ -168,17 +90,8 @@ class PanelGuidance:
         self.show("tour" if index >= 0 and DEMO[index]["section"] == "room" else "help")
 
     def step_action(self, name):
-        """The button beside a help step: a page, or the same fixed action System offers."""
-        pages = {"home": ("Go to Home", self.open_home), "lights": ("Go to Lights", self.open_lighting),
-                 "system": ("Open System", lambda: self.open_page("system")),
-                 "screen": ("Open Screen", lambda: self.open_page("screen")),
-                 "about": ("Open About", lambda: self.open_page("about")),
-                 "check": ("Check connection", self.check_connection_after_release),
-                 "restart-lights": ("Restart lights", self.restart_lights_pressed),
-                 "restart-services": ("Restart services", lambda: self.restart_lights_pressed("restart-services")),
-                 "power-cycle-lights": ("Power-cycle", lambda: self.restart_lights_pressed("power-cycle-lights")),
-                 "legacy": ("Open Legacy", lambda: self.show("legacy"))}
-        return pages[name]
+        """The button beside a help step: (its words, what it does)."""
+        return Page(self).step(name)["text"], lambda: self.press(Page(self).step(name))
 
     def help_view(self):
         sections = [(title, key) for title, key in GUIDE_SECTIONS if key in self.FAMILIES["help"]]
@@ -263,6 +176,16 @@ class PanelGuidance:
             colour = self.muted if button.cget("state") == "disabled" else self.ink
             button.config(image=self.icon(kind, colour, 24), compound="left")
 
+    def go(self, path):
+        """Open a page by the same address the website uses: lights/scenes, settings/power, settings/help/Start services."""
+        page, _, rest = path.partition("/")
+        if rest.startswith("help/"):
+            self.choose_support([title for title, *_ in SUPPORT].index(rest[5:]))
+        elif page == "lights":
+            self.open_lighting(rest or "white")
+        else:
+            self.open_page(rest or page)
+
     def choose_support(self, index):
         self.support_page = index
         self.support_step = 0
@@ -298,34 +221,13 @@ class PanelGuidance:
             self.render()
 
     def refresh_resources(self):
+        """Memory, disk, temperature and power supply of this Pi: often while someone looks, otherwise now and then."""
         answer = self.resources.take()
         if answer:
             self.health_cache = answer[0] or {"error": answer[1]}
-        if monotonic() - self.health_at >= 5:
+        if monotonic() - self.health_at >= (5 if self.page == "system" else 60):
             self.health_at = monotonic()
             self.resources.start()
-
-    def update_health(self):
-        if self.page != "system":
-            return
-        self.refresh_resources()
-        if self.support_open:
-            return
-        if alive(self.diagnostics_rows):
-            self.update_room_diagnostics()
-        h = self.health_cache
-        key = (tuple(sorted(h.items())), self.theme)
-        if key == self.health_rendered:
-            return
-        self.health_rendered = key
-        if not h or "error" in h:
-            self.health_details.config(text="Reading unavailable" if h else "Checking…", fg=self.muted)
-            return
-        warning = h.get("power_warning")
-        self.health_details.config(
-            text="%s%d MB memory free · %.0f GB disk free · %.0f °C" % (
-                "Low power supply · " if warning else "", h["ram_available"], h["disk_available"], h["temperature"]),
-            fg=THEMES[self.theme]["warning"] if warning else self.muted)
 
     def room_diagnostics(self):
         """Room health as both front ends show it: the room computer's own report."""

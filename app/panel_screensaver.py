@@ -136,12 +136,8 @@ class PanelScreensaver:
             self.weather_reading = weather_data.validate(answer[0])
         except (ValueError, KeyError, TypeError):
             self.weather_refresh_failed = True
-            set_changed(self.weather_text, "Last available weather (refresh failed):\n" + self.weather_last_text
-                        if self.weather_last_text else "Weather unavailable. Room controls still work.")
             return
-        self.weather_last_text = "Open-Meteo · model " + self.weather_reading["model_time"].replace("T", " ")
         self.weather_good, self.weather_refresh_failed = monotonic(), False
-        self.weather_text.set(self.weather_last_text)
         self.update_weather(force=True)
 
     def weather_is_earlier(self):

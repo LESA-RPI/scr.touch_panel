@@ -57,7 +57,7 @@ export function home() {
       ${weather()}
     </aside>
     <div class="status-row">
-      <button data-sheet="status"><span class="muted small">Lighting</span><b>${esc(status().label)}</b><span class="muted small">Confirmed ${ago(L().confirmed_age_s)}</span></button>
+      <button data-status><span class="muted small">Lighting</span><b>${esc(status().label)}</b><span class="muted small">Confirmed ${ago(L().confirmed_age_s)}</span></button>
       <a href="#settings/system"><span class="muted small">Room health</span><b class="${room.missing ? 'warn-text' : ''}">${room.rooms}</b><span class="muted small">Checked ${ago(s.room_diagnostics?.age_s)}</span></a>
       <a href="#settings/system"><span class="muted small">Touch panel</span><b class="${room.power ? 'warn-text' : ''}">${room.power ? 'Power supply warning' : 'Healthy'}</b><span class="muted small">Power ${esc(s.health?.power || 'not checked')}</span></a></div>
   </section>`;

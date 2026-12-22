@@ -5,6 +5,7 @@ import json
 from types import SimpleNamespace
 
 from helpers import button, fake_room_actions, shared_worker
+from panel_pages import QUIET
 from panel_room_power import KEEP, STEP_S, PowerHistory
 import panel_recovery
 import pytest
@@ -69,7 +70,7 @@ def test_an_outlet_is_switched_only_after_the_confirmation(view):
     confirm(view, "Turn TOF sensors on")._buttons[1].invoke()
     assert started == ["outlet-tof-on"]
     view.room_actions.running = "outlet-tof-on"
-    view.update_power_page()
+    view.refresh_page()
     assert button(view, "Switching…").cget("state") == "disabled"
     assert button(view, "Turn HVAC off").cget("state") == "disabled"
 
@@ -78,25 +79,25 @@ def test_without_a_reading_nothing_can_be_switched(view):
     started = ready(view, status=None)
     assert button(view, "HVAC").cget("state") == "disabled"
     assert button(view, "Restart room computer").cget("state") == "disabled"
-    view.outlet_pressed("HVAC")
+    button(view, "HVAC").invoke()
     assert started == [] and not view.dialog_open()
 
 
 def test_the_room_computer_restart_waits_for_a_tick_and_needs_setup(view):
     ready(view)
     view.restart_lights_blocker = lambda: None
-    view.update_power_page()
+    view.refresh_page()
     asked = []
     view.confirm_restart_lights = asked.append
     button(view, "Restart room computer").invoke()
     dialog = confirm(view, "Restart room computer")
     view.root.update()
     assert dialog._buttons[1].cget("state") == "disabled"
-    button(view, "  I have stopped any recording or experiment").invoke()
+    button(view, "  " + QUIET).invoke()
     dialog._buttons[1].invoke()
     assert asked == ["restart-computer"]
     view.room_actions.status = dict(STATUS, can_restart_computer=False)
-    view.update_power_page()
+    view.refresh_page()
     assert button(view, "Restart room computer").cget("state") == "disabled"
 
 

@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { store, blocked } from '../browser/js/api.js';
 import { home } from '../browser/js/home.js';
-import { settings, sheet } from '../browser/js/settings.js';
+import { settings } from '../browser/js/settings.js';
+import { question } from '../browser/js/painter.js';
 import { tour, spotAt } from '../browser/js/tour.js';
 import { help } from '../browser/js/help.js';
 
@@ -113,16 +114,34 @@ test('daily weather details disappear for a stale reading', () => {
   assert.doesNotMatch(home(), /Rain today|Sunrise|Sunset|<dt>High<\/dt>|<dt>Low<\/dt>/);
 });
 
-test('room health uses the short probe age and offers Check now', () => {
-  store.state.room_diagnostics = { age_s: 130 };
-  assert.match(settings('system'), /data-cmd="refresh_status"[^>]*>Check now/);
-  assert.match(settings('system'), /Checked 2 min ago/);
+const press = (values) => ({ is: 'button', text: 'Go', do: 'on', args: {}, why: '', note: '', tone: 'muted', touch_only: false, ask: null, ...values });
+
+test('a page the panel describes is drawn as it says', () => {
+  store.state.can = { on: '', restart: '' };
+  store.state.pages = { system: [
+    { is: 'group', title: 'Room <health>', side: [press({ text: 'Check now', do: 'on' })], blocks: [
+      { is: 'values', items: [{ name: 'Ceiling lights', value: '9 of 10', tone: 'warning' }] },
+      { is: 'buttons', columns: 3, items: [press({ text: 'Restart lights', do: 'restart', args: { verb: 'x' }, ask: { title: 'Restart lights', text: 'Sure', tick: '' } }),
+        press({ text: 'Shut down', touch_only: true })] }] }] };
+  const html = settings('system');
+  assert.match(html, /Room &lt;health&gt;/);
+  assert.match(html, /data-cmd="on"[^>]*>Check now/);
+  assert.match(html, /warn-text">9 of 10/);
+  assert.match(html, /data-ask="[^"]*"\s*>Restart lights/);
+  assert.match(html, /Only on the touch panel: Shut down\./);
+  store.state.pages.system = [press({ why: 'Wait for the restart to finish.' })];
+  assert.match(settings('system'), /disabled title="Wait for the restart to finish\."/);
 });
 
-test('restart requires the same acknowledgement as the panel', () => {
-  assert.match(sheet('reboot'), /I have stopped any recording or experiment/);
-  assert.match(sheet('reboot'), /data-cmd="power"[^>]*disabled/);
-  assert.doesNotMatch(sheet('reboot', true), /data-cmd="power"[^>]*disabled/);
+test('a question with a box waits for the tick, a choice marks the current one', () => {
+  store.state.can = { on: '' };
+  const asked = press({ ask: { title: 'Restart panel', text: 'About 1 minute.', tick: 'Nobody is recording' } });
+  assert.match(question(asked, false), /Nobody is recording/);
+  assert.match(question(asked, false), /data-cmd="on"[^>]*disabled/);
+  assert.doesNotMatch(question(asked, true), /data-cmd="on"[^>]*disabled/);
+  const html = question({ is: 'choice', title: 'Theme', now: 'Dark', items: [press({ text: 'Light' }), press({ text: 'Dark' })] });
+  assert.match(html, /Dark<\/span><b>Current/);
+  assert.match(html, /data-label="Theme: Light"/);
 });
 
 test('every tour stop draws the live room, and nothing stale when offline', () => {

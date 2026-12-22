@@ -178,8 +178,6 @@ class PanelHelper:
     def poll_ancillary(self):
         """Power, room status, room actions and weather: one failing never stops the light path."""
         polls = ("poll_power", "poll_room_actions", "poll_weather")
-        if self.page == "system" and self.resources.answer:
-            polls = ("update_health",) + polls
         for name in polls:
             try:
                 getattr(self, name)()

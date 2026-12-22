@@ -67,7 +67,7 @@ export function status() {
   if (store.pending || store.awaiting) return { tone: 'busy', label: 'Sending', detail: 'Wait for the current request to finish before trying another.' };
   return S().status || { tone: 'off', label: 'Not known', detail: '' };
 }
-export const chip = () => `<button class="chip" data-sheet="status" aria-label="Room connection: ${esc(status().label)}"><span class="dot ${status().tone}"></span>${esc(status().label)}</button>`;
+export const chip = () => `<button class="chip" data-status aria-label="Room connection: ${esc(status().label)}"><span class="dot ${status().tone}"></span>${esc(status().label)}</button>`;
 
 export function lightsNow() {
   const { confirmed_power: power, scene, recent } = L();

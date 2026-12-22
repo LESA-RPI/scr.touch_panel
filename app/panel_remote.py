@@ -8,13 +8,13 @@ from panel_version import VERSION, BUILD_COMMIT
 from room_controls import BLIND_ACTIONS, PRESETS, PROGRAMMES, ROOM_NETWORK_NAME, WHITE_LIGHT
 
 
-def blockers(panel):
-    """Why each kind of command cannot run now ("" means it can), from the panel's own rules.
-    The website's buttons and execute() both read this, so they cannot disagree."""
+def blockers(panel, touch=False):
+    """Why each kind of command cannot run now ("" means it can). Both front ends draw their buttons from
+    this and check it again when pressed. A `touch` at the panel does not wait for itself or for its own dialog."""
     busy = ("The panel is busy. Wait for the current touch or command to finish."
-            if panel.light_busy() or panel.press_active else "")
+            if panel.light_busy() or panel.press_active and not touch else "")
     lights = busy or panel.lights_blocker()
-    dialog = "Someone is using a dialog on the touch panel." if panel.dialog_open() else ""
+    dialog = "Someone is using a dialog on the touch panel." if panel.dialog_open() and not touch else ""
     blinds, power = panel.blind_state(), panel.power_snapshot()
     return {
         "idle": busy,
@@ -28,9 +28,10 @@ def blockers(panel):
         "programme": busy or panel.programme_blocker("Sun"),
         "stop": busy or panel.programme_blocker("Stop"),
         "blinds": busy or ("" if blinds["available"] else "Blinds · " + blinds["reason"]),
-        "setting": busy or dialog,
-        "check": "" if panel.recovery_snapshot()["can_check"] else busy or "The lights cannot be checked right now.",
-        "reboot": busy or ("" if power["available"] and power["actions"]["reboot"]
+        "setting": "" if touch else busy or dialog,
+        "outlet": panel.outlet_blocker(),
+        "check": "" if panel.recovery_snapshot(ignore_touch=touch)["can_check"] else busy or "The lights cannot be checked right now.",
+        "reboot": busy or ("" if power["available"] and any(power["actions"].values())
                            else power["message"] or "Restarting the panel is not available."),
         # Room health is only read, so it may be checked while the panel is held.
         "health": ("" if panel.room_diagnostics()["can_check"]
@@ -94,6 +95,7 @@ def snapshot(panel):
         "climate": panel.climate_text(),
         "fault": panel.fault_text(),
         "blinds": panel.blind_state(),
+        "pages": panel.web_pages(),
     }
 
 
@@ -139,7 +141,7 @@ CCT, LEVEL = [(item["low"], item["high"]) for item in WHITE_LIGHT]
 Command = collections.namedtuple("Command", "args valid needs run")
 COMMANDS = {
     "refresh_status": Command((), None, "health", _health),
-    "check_connection": Command((), None, "check", lambda p, a: p.check_connection()),
+    "check_connection": Command((), None, "check", lambda p, a: p.check_connection(ignore_touch=True)),
     "on": Command((), None, "lights", lambda p, a: p.lights_on()),
     "off": Command((), None, "lights", lambda p, a: p.preset("Off")),
     "preset": Command(("name",), _one_of("name", tuple(PRESETS)), "lights", lambda p, a: p.preset(a["name"])),
@@ -158,7 +160,9 @@ COMMANDS = {
     "home": Command((), None, "idle", lambda p, a: p.open_home()),
     "power": Command(("operation", "confirmed", "acknowledged"),
                      lambda a: a["operation"] == "reboot" and a["confirmed"] is True  # shut down only at the panel
-                     and a["acknowledged"] is True, "reboot", lambda p, a: p.request_power("reboot", confirmed=True)),
+                     and a["acknowledged"] is True, "reboot", lambda p, a: p.request_power(a["operation"], confirmed=True)),
+    "outlet": Command(("name", "on", "confirmed"), lambda a: False, "outlet",  # only at the panel
+                      lambda p, a: p.switch_outlet(a["name"], a["on"])),
     "restart": Command(("verb", "confirmed"), lambda a: a["verb"] in WEBSITE_RESTARTS and a["confirmed"] is True,
                        "restart", lambda p, a: p.confirm_restart_lights(a["verb"])),
     "setting": Command(("key", "value"), lambda a: preferences.valid(a["key"], a["value"]), "setting",

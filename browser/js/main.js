@@ -6,7 +6,8 @@ import { home } from './home.js';
 import { lights } from './lights.js';
 import { help, topic } from './help.js';
 import { tour, spotAt } from './tour.js';
-import { settings, settingsTitle, sheet } from './settings.js';
+import { settings, settingsTitle, connection } from './settings.js';
+import { question } from './painter.js';
 
 // page: [icon, name in the menu, heading, markup, title of an opened subpage]
 const PAGES = {
@@ -19,8 +20,8 @@ const PAGES = {
 const $ = (id) => document.getElementById(id);
 const dark = matchMedia('(prefers-color-scheme: dark)');
 const theme = new URLSearchParams(location.search).get('theme'); // ?theme=dark|light for pictures
-let sheetName = null;
-let acknowledged = false; // the box in the restart dialog
+let asked = null; // the open dialog: 'status', or the button or choice that opened it
+let ticked = false; // the box in that dialog
 let interacting = false; // a finger is down: don't redraw under it
 
 function route() {
@@ -51,25 +52,26 @@ function render() {
     <header class="pagehead ${sub ? 'sub' : ''}">${sub ? `<a class="back" href="#${page}" aria-label="Back">${icon('chevron-left')}</a>` : ''}
       <h1><span class="main">${heading} <small class="beta">Beta</small></span>${sub ? `<span class="subtitle">${esc(sub)}</span>` : ''}</h1>${chip()}</header>
     ${store.content && store.lastOk ? body(rest) : '<p class="muted">Connecting to the touch panel…</p>'}`);
-  if (sheetName) {
-    draw($('sheet').firstElementChild, sheet(sheetName, acknowledged));
+  if (asked) {
+    draw($('sheet').firstElementChild, asked === 'status' ? connection() : question(asked, ticked));
     if (!$('sheet').open) $('sheet').showModal();
   } else if ($('sheet').open) $('sheet').close();
 }
 
 // ---------- Input ----------
 document.addEventListener('click', async ({ target }) => {
-  const el = target.closest('[data-cmd],[data-sheet],[data-dismiss],[data-close],[data-spot]');
-  if (target === $('sheet')) sheetName = null; // outside the dialog
+  const el = target.closest('[data-cmd],[data-status],[data-ask],[data-dismiss],[data-close],[data-spot],#sheet a');
+  if (target === $('sheet')) asked = null; // outside the dialog
   if (!el || el.disabled) return render();
   interacting = false;
   const { cmd, args, label } = el.dataset;
-  if (el.dataset.sheet) [sheetName, acknowledged] = [el.dataset.sheet, false];
+  if ('status' in el.dataset) asked = 'status';
+  else if (el.dataset.ask) [asked, ticked] = [JSON.parse(el.dataset.ask), false];
   else if (cmd) {
-    if (el.closest('#sheet')) sheetName = null;
+    if (el.closest('#sheet')) asked = null;
     await send(cmd, JSON.parse(args), label);
   } else if ('dismiss' in el.dataset) notify(null);
-  else if ('close' in el.dataset) sheetName = null;
+  else if ('close' in el.dataset || el.closest('#sheet')) asked = null;
   render();
 });
 document.addEventListener('click', (event) => {
@@ -78,7 +80,7 @@ document.addEventListener('click', (event) => {
   const at = new DOMPoint(event.clientX, event.clientY).matrixTransform(picture.getScreenCTM().inverse());
   store.spot = spotAt(at.x, at.y);
 }, true);
-$('sheet').addEventListener('close', () => (sheetName = null));
+$('sheet').addEventListener('close', () => (asked = null));
 
 // Sliders: show the value while dragging, send once on release.
 document.addEventListener('input', ({ target }) => {
@@ -88,7 +90,7 @@ document.addEventListener('input', ({ target }) => {
   document.querySelectorAll(`[data-shows="${target.dataset.name}"]`).forEach((shown) => (shown.textContent = num(target.value)));
 });
 document.addEventListener('change', async ({ target }) => {
-  if (target.matches('[data-acknowledge]')) acknowledged = target.checked;
+  if (target.matches('[data-tick]')) ticked = target.checked;
   const { slide, args, field, name, unit } = target.dataset;
   if (slide) {
     interacting = false;

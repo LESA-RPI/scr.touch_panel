@@ -1,15 +1,9 @@
 """Room, lighting and settings views for the Tk owner."""
 
 from room_controls import BLIND_ACTIONS, WHITE_LIGHT
-from panel_version import BUILD_COMMIT
 from room_controls import LIGHTING_TABS
-from preferences import shown
-from room_controls import SCENES, GRADIENT, PROGRAMMES, WEBSITE_URL, PREVIOUS_ON
-from room_controls import ROOM_NETWORK_NAME, ROOM_NETWORK_PASSWORD
+from room_controls import SCENES, GRADIENT, PROGRAMMES, PREVIOUS_ON
 from touch_slider import TouchSlider
-from panel_version import VERSION
-import os
-import time
 import tkinter as tk
 from panel_common import GAP, SETTINGS_PAGES, CHANNELS, CHANNEL_COLOURS
 
@@ -89,15 +83,11 @@ class PanelViews:
         self.body = tk.Frame(whole, bg=self.bg)
         self.body.pack(side="left", fill="both", expand=True)
         try:
-            if self.page == "system":
-                self.system_contents()
-            elif self.page == "power":
-                self.power_contents()
-            elif self.page == "about":
-                self.about_contents(self.body)
+            if self.page == "system" and self.support_open:
+                self.support_topic_contents()
             else:
-                self.settings_contents(self.body, self.page)
-                self.note(self.body).config(textvariable=self.preference_text)
+                self.painting = self.paint(self.body, self.describe(self.page))
+                self.painting.frame.pack(fill="x")
         finally:
             self.body = whole
 
@@ -235,69 +225,3 @@ class PanelViews:
             self.bind_slider(scale, "channels")
             self.light_buttons.append(scale)
         return editor
-
-    def settings_contents(self, content, key):
-        if key == "clock":
-            self.label(content, time.strftime("%A, %d %B %Y") + " · " + self.args.timezone, "body", True
-                       ).pack(anchor="w", pady=(0, 2 * GAP))
-        for name in shown(self.settings, key, self.blind_state()["connected"]):
-            self.setting(content, name)
-        if key == "clock":
-            self.note(content).config(textvariable=self.weather_text)
-        elif key == "screen":
-            display = self.section(content)
-            self.row_buttons(display, [("Blank screen", lambda: self.show("blank"), False),
-                                       ("Preview screen saver", lambda: self.show("saver"), False)])
-            self.note(display, "Blank keeps the backlight on. Hold 2 seconds to return.")
-
-    def about_contents(self, page):
-        self.website_qr(page)
-        parent = tk.Frame(page, bg=self.bg)
-        parent.pack(side="left", fill="both", expand=True, anchor="n")
-        self.label(parent, "Smart Conference Room", "title").pack(anchor="w")
-        self.label(parent, "Touch panel · " + VERSION + (" · build " + BUILD_COMMIT if BUILD_COMMIT else ""),
-                   "body", True).pack(anchor="w", pady=(0, 3 * GAP))
-        for line in ("Built by Diyanko Bhowmik",
-                     "Original contributors are credited in the repository history.",
-                     "Source: github.com/LESA-RPI/scr.touch_panel",
-                     "Icons: Lucide · lucide.dev"):
-            self.text(parent, line, "body", line != "Built by Diyanko Bhowmik", pady=(0, GAP))
-
-    def website_qr(self, parent):
-        """QR code for the room website, so visitors can open it on a phone."""
-        path = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "assets",
-            "website-qr.png",
-        )
-        try:
-            image = self.icon_cache.get("website-qr") or tk.PhotoImage(file=path)
-        except tk.TclError:
-            image = None
-        card = tk.Frame(parent, bg=parent.cget("bg"))
-        card.pack(side="right", anchor="n", padx=(3 * GAP, 0))
-        network = self.label(
-            card,
-            "1. Join Wi-Fi: " + ROOM_NETWORK_NAME if ROOM_NETWORK_NAME
-            else "1. Join the room network",
-        )
-        network.config(wraplength=232)
-        network.pack(anchor="e", pady=(0, 6))
-        access = self.label(
-            card,
-            "Wi-Fi key: " + ROOM_NETWORK_PASSWORD if ROOM_NETWORK_PASSWORD
-            else "Need the Wi-Fi key?\nAsk at the CSCMS Suite (CII 7015).",
-            "small",
-            True,
-        )
-        access.config(wraplength=232)
-        access.pack(anchor="e", pady=(0, 12))
-        # A white border keeps the code scannable in the dark theme too.
-        if image is not None:
-            self.icon_cache["website-qr"] = image
-            tk.Label(card, image=image, bg="#ffffff", bd=0, padx=8, pady=8).pack(anchor="e")
-        scan = self.label(card, "2. Scan for room website")
-        scan.config(wraplength=232)
-        scan.pack(anchor="e", pady=(12, 2))
-        address = WEBSITE_URL.split("//")[1].rstrip("/")
-        self.label(card, address, "small", True).pack(anchor="e")

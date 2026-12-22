@@ -1,6 +1,6 @@
 """Fixed, noninteractive Pi power actions; no shell, new grants or Tk calls."""
 
-from panel_common import alive, enabled, set_changed, update
+from panel_common import enabled, set_changed
 from time import monotonic
 import subprocess
 import threading
@@ -155,35 +155,6 @@ class PanelPower:
             "message": message,
         }
 
-    def confirm_power(self, operation):
-        state = self.power_snapshot()
-        if not state["available"] or not state["actions"].get(operation):
-            self.status_text.set(state["message"])
-            return
-        if alive(self.power_dialog):
-            return
-        restart = operation == "reboot"
-
-        def confirm(close, say):
-            try:
-                self.request_power(operation, confirmed=True)
-            except (ValueError, RuntimeError) as error:
-                say(str(error))
-                return
-            dialog._buttons[0].config(state="disabled")
-            self.main_action_ready(dialog._buttons[1], False)
-            say("Restarting this screen…" if restart else "Shutting down this screen…")
-
-        dialog = self.confirmation_dialog(
-            "Restart panel?" if restart else "Shut down panel?",
-            ("This screen and the room website restart, about 1 minute. The lights stay as they are."
-             if restart else "This screen and the room website turn off until the panel is "
-             "unplugged and plugged back in. The lights stay as they are."),
-            "Restart panel" if restart else "Shut down panel", confirm,
-            check="Nobody is recording or running an experiment")
-        self.power_dialog = dialog
-        self.power_dialog_close = dialog._buttons[0]
-
     def request_power(self, operation, confirmed=False):
         state = self.power_snapshot()
         if confirmed is not True or operation not in ("reboot", "shutdown"):
@@ -230,9 +201,6 @@ class PanelPower:
         elif self.page == "system":
             # Footer speaks only when power actions are unavailable, and says why.
             set_changed(self.status_text, "" if state["available"] else state["message"])
-        for button, operation in self.power_buttons:
-            update(button, state=enabled(state["available"] and state["actions"][operation]))
-        update(self.power_dialog_close, state=enabled(not power.busy))
 
     def power_after_release(self, returncode):
         if self.power.phase != "restoring":

@@ -13,21 +13,18 @@ from panel_common import Job
 
 def test_resource_failure_removes_current_power_claim_until_a_new_reading():
     state = bare_panel()
-    state.page, state.theme, state.health_rendered, state.muted = "system", "light", None, "muted"
-    state.refresh_resources = lambda: None
-    shown = {}
-    state.health_details = SimpleNamespace(config=lambda **value: shown.update(value))
+
+    def this_panel():
+        rows = state.describe("system")[0]["blocks"][0]["items"]
+        return next((row["value"], row["tone"]) for row in rows if row["name"] == "This panel")
     healthy = {"ram_available": 100, "ram_total": 1000, "disk_available": 2,
                "temperature": 45, "power": "Under-voltage now.", "power_warning": True}
     state.health_cache = healthy
-    state.update_health()
-    assert shown["text"].startswith("Low power supply")
+    assert this_panel()[0].startswith("Low power supply") and this_panel()[1] == "warning"
     state.health_cache = {"error": "Reading failed"}
-    state.update_health()
-    assert shown == {"text": "Reading unavailable", "fg": "muted"}
+    assert this_panel() == ("Reading unavailable", "muted")
     state.health_cache = dict(healthy, power="OK", power_warning=False)
-    state.update_health()
-    assert shown["text"].startswith("100 MB")
+    assert this_panel()[0].startswith("100 MB")
 
 
 @pytest.mark.parametrize("field", ["release_target", "closing", "legacy_stopping_at", "power_busy"])

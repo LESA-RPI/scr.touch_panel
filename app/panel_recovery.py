@@ -10,14 +10,14 @@ from time import localtime, monotonic
 
 from lighting_recovery import LightingRecovery
 from preferences import sync_directory
-from room_actions import COMPUTER_BACK_S, RESTART_NAMES, RESTART_NOTES, RESTARTS
+from panel_pages import Page
+from room_actions import COMPUTER_BACK_S, RESTARTS
 from panel_common import GAP, WRITES, alive, enabled, update
 from scr_touch_panel_lights import PRESETS
 
 
 BLINDS_UNCONFIRMED = "Blinds may not have finished moving. Check them, then press Check connection."
 # Room services leak memory; restart them weekly in the quiet hour when nobody is using the panel.
-STUCK = "Still stuck? Open Legacy, the original app, or ask at the CSCMS Suite (CII 7015)."
 RESTART_HINT = " If that does not help, use Restart lights in Settings → System."
 SERVICES_RETRY_S = 1800  # after a power cut the room software is started again at most this often
 AUTO_RESTART_DAYS, AUTO_RESTART_HOUR, AUTO_RESTART_IDLE_S = 7, 4, 2 * 3600
@@ -34,16 +34,6 @@ STATUS = {
     "preview": ("Preview", "link-off", "off"),
 }
 STATUS_DETAIL = {"ready": "The lights are ready to use.", "applying": "Waiting for the lights to confirm."}
-# System's ladder of fixes, gentlest first: (button, what happens).
-FIXES = [
-    ("Check connection", "Light levels stay."),
-    ("Restart lights", "Lights stay on. 30 s."),
-    ("Restart room services", "All room software. 2 min."),
-    ("Power-cycle lights", "Dark for about 1 min."),
-    ("Restart panel", "This screen. 1 min."),
-    ("Shut down panel", "Before unplugging it."),
-]
-
 
 class PanelRecovery:
     services_retry_at = 0
@@ -187,34 +177,25 @@ class PanelRecovery:
                 "detail": STATUS_DETAIL.get(key) or recovery["detail"]}
 
     def recovery_contents(self, parent):
+        """What is wrong with the lights and the buttons that help, on Home and Lights only while needed."""
         card = tk.Frame(parent, bg=self.bg)
-        card.pack(fill="x", pady=(GAP, 0))
-        # System always shows its three fixes in one equal row; elsewhere only what helps now.
-        card._system = self.page == "system"
-        actions = [self.check_connection_after_release, self.restart_lights_pressed,
-                   lambda: self.restart_lights_pressed("restart-services"),
-                   lambda: self.restart_lights_pressed("power-cycle-lights"),
-                   lambda: self.confirm_power("reboot"), lambda: self.confirm_power("shutdown")]
-        self.services_button = self.power_cycle_button = None
-        if card._system:
-            buttons = self.action_grid(card, [(text, action, note) for (text, note), action in zip(FIXES, actions)], 3)
-            self.recovery_button, self.restart_button, self.services_button, self.power_cycle_button = buttons[:4]
-            self.power_buttons = [(buttons[4], "reboot"), (buttons[5], "shutdown")]
-            stuck = tk.Frame(card, bg=self.bg)
-            stuck.pack(fill="x", pady=(GAP, 0))
-            self.legacy_button = self.button(stuck, "Legacy", lambda: self.show("legacy"))
-            self.legacy_button.pack(side="right")
-            # A problem takes over this line, under the buttons, so no touch target ever moves.
-            self.recovery_label = self.text(stuck, STUCK, "small", side="left", expand=True, padx=(0, 2 * GAP))
-        else:
-            row = tk.Frame(card, bg=self.bg)
-            row.pack(anchor="w", pady=(0, GAP))
-            self.recovery_button, self.restart_button = [
-                self.button(row, text, action) for (text, _), action in zip(FIXES[:2], actions)]
-            # Buttons above the explanation: changing text never moves a touch target.
-            self.recovery_label = self.text(card, size="small")
+        row = tk.Frame(card, bg=self.bg)
+        row.pack(anchor="w", pady=(0, GAP))
+        self.recovery_button = self.button(row, "Check connection", lambda: self.press(Page(self).button("", "check_connection")))
+        self.restart_button = self.button(row, "Restart lights", lambda: self.press(Page(self).restart("restart-lights", "")))
+        # Buttons above the explanation: changing text never moves a touch target.
+        self.recovery_label = self.text(card, size="small")
         self.recovery_label._card = card
         self.update_recovery_view()
+
+    def problem_text(self):
+        """What is wrong with the lights, in words for the page that also has the buttons; "" when nothing is."""
+        state = self.recovery_snapshot(ignore_touch=True)
+        text = "" if state["status"] == "normal" else state["detail"].replace(RESTART_HINT, "")
+        if self.light_problem and state["status"] in ("normal", "writing"):
+            text = self.light_problem
+        blocker = self.restart_lights_blocker() if self.room_actions.configured and self.args.live_lights else None
+        return (text + " " + blocker if blocker and not self.restart_interlock() else text).strip()
 
     def update_recovery_view(self):
         label = self.recovery_label
@@ -223,57 +204,30 @@ class PanelRecovery:
         # Keep the button in place during its own press; dispatch still checks
         # normal readiness after Tk's global release handler clears the touch.
         state = self.recovery_snapshot(ignore_touch=True)
-        status = state["status"]
-        card = label._card
+        status, card = state["status"], label._card
         button, restart = self.recovery_button, self.restart_button
-        show_restart = self.restart_lights_available(state) or (
-            card._system and self.room_actions.configured and self.args.live_lights
-        )
-        blocker = self.restart_lights_blocker() if show_restart else None
-        detail = state.get("detail", "")
-        if card._system and status == "normal":
-            text = ""
-        elif status == "returning" and not card._system:
-            text = "Reading current settings before everyday controls return."
-        else:
-            text = detail.replace(RESTART_HINT, "")  # the button is on this page
-        problem = self.light_problem
-        if problem and status in ("normal", "writing") and problem not in text:
-            text = problem
-        if blocker and not self.restart_interlock():
-            text += " " + blocker
-        blind_blocked = not card._system and self.blind_state()["blocked"]
+        show_restart = self.restart_lights_available(state)
+        text = ("Reading current settings before everyday controls return." if status == "returning"
+                else self.problem_text() if show_restart or status != "normal" else "")
+        blind_blocked = self.blind_state()["blocked"]
         if blind_blocked:
             text = BLINDS_UNCONFIRMED if status == "normal" else text + " " + BLINDS_UNCONFIRMED
-        update(label, text=text or (STUCK if card._system else ""))
-        show_card = card._system or show_restart or blind_blocked or (
-            self.args.live_lights and status not in ("normal", "writing")
-        )
+        update(label, text=text)
+        show_card = show_restart or blind_blocked or (self.args.live_lights and status not in ("normal", "writing"))
         if show_card and not card.winfo_manager():
             card.pack(fill="x", pady=(GAP, 0))
         elif not show_card and card.winfo_manager():
             card.pack_forget()
-
         checking = status == "checking"
         update(button, text="Checking…" if checking else "Check connection", state=enabled(state["can_check"]))
-        if card._system:  # fixed row: only text and state change
-            for verb, widget in (("restart-lights", restart), ("restart-services", self.services_button),
-                                 ("power-cycle-lights", self.power_cycle_button)):
-                busy = status == "restarting" and self.restart_verb == verb
-                update(widget, text="Restarting…" if busy else RESTART_NAMES[verb],
-                       state=enabled(show_restart and not blocker))
-            return
         if state["can_check"] or checking:
             if not button.winfo_manager():
-                if restart.winfo_manager():
-                    button.pack(side="left", before=restart)
-                else:
-                    button.pack(side="left")
+                button.pack(side="left", **({"before": restart} if restart.winfo_manager() else {}))
         elif button.winfo_manager():
             button.pack_forget()
         if show_restart:
             update(restart, text="Restarting…" if status == "restarting" else "Restart lights",
-                   state=enabled(not blocker))
+                   state=enabled(not self.restart_lights_blocker()))
             if not restart.winfo_manager():
                 restart.pack(side="left", padx=(GAP, 0))
         elif restart.winfo_manager():
@@ -308,19 +262,6 @@ class PanelRecovery:
         if self.light_state == "connecting":
             return "Wait for the lighting connection check to finish."
         return None
-
-    def restart_lights_pressed(self, verb="restart-lights"):
-        blocker = self.restart_lights_blocker()
-        if blocker:
-            self.lighting_feedback(blocker)
-            self.refresh_room_views()
-            return
-        if self.dialog_open():
-            return
-        name = RESTART_NAMES[verb]
-        self.confirmation_dialog(name + "?", RESTART_NOTES[verb], name,
-                                 lambda close, say: (close(), self.confirm_restart_lights(verb)),
-                                 "I have stopped any recording or experiment" if verb == "restart-computer" else None)
 
     def confirm_restart_lights(self, verb="restart-lights"):
         blocker = self.restart_lights_blocker()
@@ -456,14 +397,7 @@ class PanelRecovery:
 
     def refresh_room_views(self):
         self.update_recovery_view()
-        self.update_power_page()
-        rows = self.diagnostics_rows
-        if self.page == "system" and rows is not None:
-            try:
-                if rows.winfo_exists() and rows.winfo_ismapped():
-                    self.update_room_diagnostics()
-            except tk.TclError:
-                pass
+        self.refresh_page()
 
     def restore_scene_after_restart(self, restore, revision, deadline):
         if (self.light_state != "ready" or self.ownership_blocked()
@@ -476,13 +410,6 @@ class PanelRecovery:
         elif kind == "apply" and value:
             action, arguments = value
             self.apply(action, immediate=True, **arguments)
-
-    def check_connection_after_release(self):
-        def check_if_available():
-            if self.recovery_snapshot()["can_check"]:
-                self.check_connection()
-
-        self.root.after_idle(check_if_available)
 
     def check_connection(self, ignore_touch=False, acknowledge_blinds=True):
         if not self.recovery_snapshot(ignore_touch=ignore_touch)["can_check"]:

@@ -60,3 +60,18 @@
   --weather-cool:#8cb8db;
 }
 }
+@media (max-width:760px){
+:root{
+  --title:24px;
+  --heading:18px;
+  --space:16px;
+}
+}
+@media (min-width:1600px){
+:root{
+  --title:34px;
+  --heading:22px;
+  --body:18px;
+  --small:16px;
+}
+}

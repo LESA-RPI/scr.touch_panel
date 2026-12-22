@@ -1,5 +1,6 @@
 """The browser may submit only bounded commands to the existing UI owner."""
 
+import json
 import queue
 import threading
 import time
@@ -317,6 +318,7 @@ def test_weather_snapshot_uses_panel_freshness(remote_owner, monkeypatch, age, o
     day = (date.today() - timedelta(days=offset)).isoformat()
     remote_owner.weather_reading = {name: day + time for name, time in
                                    (("model_time", "T12:00"), ("sunrise", "T06:00"), ("sunset", "T18:00"))}
+    remote_owner.weather_reading["condition"] = "Clear"
     remote_owner.weather_good = 5000 - age
     remote_owner.weather_refresh_failed = failed
     remote_owner.weather_is_earlier = lambda: PanelScreensaver.weather_is_earlier(remote_owner)
@@ -340,13 +342,14 @@ def test_a_website_setting_waits_while_someone_uses_a_panel_dialog(remote_owner)
         execute(remote_owner, envelope("setting", {"key": "theme", "value": "dark"}))
 
 
-def test_every_website_command_is_in_the_shared_table():
+def test_every_website_command_is_in_the_shared_table(remote_owner):
     """One-to-one: the website can only send what the panel's command table defines."""
     import re
     from panel_remote import COMMANDS
     js = "".join(p.read_text(encoding="utf-8") for p in (Path(__file__).resolve().parents[1] / "browser" / "js").glob("*.js"))
-    sent = set(re.findall(r"\b(?:button|slider|blocked|why)\('([a-z_]+)'", js)) | {"preset", "setting"}
-    assert sent == set(COMMANDS), sent ^ set(COMMANDS)
+    sent = set(re.findall(r"\b(?:button|slider|blocked|why)\('([a-z_]+)'", js)) | {"preset"}
+    described = set(re.findall(r'"do": "([a-z_]+)"', json.dumps([remote_owner.web_pages(), remote_owner.describe("power")])))
+    assert sent | described == set(COMMANDS), (sent | described) ^ set(COMMANDS)
     assert all(entry.run for entry in COMMANDS.values())
 
 

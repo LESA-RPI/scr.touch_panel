@@ -77,9 +77,16 @@ def widgets(parent):
 
 def button(view, text):
     """The one visible button with this text, on the page or in a dialog."""
+    view.root.update_idletasks()
     found, = [w for w in widgets(view.root) if isinstance(w, panel.tk.Button)
               and w.winfo_ismapped() and w.cget("text") == text]
     return found
+
+
+def words(view):
+    """Every text the page shows, in order."""
+    view.root.update_idletasks()
+    return [w.cget("text") for w in widgets(view.body) if isinstance(w, panel.tk.Label) and w.winfo_ismapped()]
 
 
 def finish(writer):

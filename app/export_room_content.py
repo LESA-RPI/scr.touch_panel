@@ -5,10 +5,8 @@ import json
 from pathlib import Path
 from panel_guides import DEMO, SUPPORT, GUIDE_SECTIONS
 from panel_twin import web_twin
-from preferences import SETTINGS
 from design_tokens import css
 from help_reference import reference
-from room_actions import RESTART_NAMES, RESTART_NOTES, WEBSITE_RESTARTS
 from room_controls import (
     SCENES,
     GRADIENT,
@@ -20,7 +18,7 @@ from room_controls import (
     DEFAULT_ROOM_NETWORK_NAME,
 )
 from panel_version import VERSION
-from panel_common import CHANNELS, CHANNEL_COLOURS
+from panel_common import CHANNELS, CHANNEL_COLOURS, SETTINGS_PAGES
 import xml.etree.ElementTree as ET
 
 
@@ -83,9 +81,7 @@ def content():
         "blind_actions": BLIND_ACTIONS,
         "network_name": DEFAULT_ROOM_NETWORK_NAME,
         "channels": [{"label": name, "colour": colour} for name, colour in zip(CHANNELS, CHANNEL_COLOURS)],
-        "settings": [dict(item._asdict(), key=key) for key, item in SETTINGS.items()],
-        "restarts": [{"verb": verb, "label": RESTART_NAMES[verb], "text": RESTART_NOTES[verb]}
-                     for verb in WEBSITE_RESTARTS],
+        "settings_pages": SETTINGS_PAGES,
         "guide": list(DEMO),
         "guide_sections": GUIDE_SECTIONS,
         "twin": web_twin(),

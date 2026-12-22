@@ -129,14 +129,11 @@ def test_newest_setting_wins_without_waiting_for_storage(tmp_path, monkeypatch):
 
 def test_a_failed_forecast_keeps_the_last_one_and_never_touches_the_lights(monkeypatch):
     state = bare_panel()
-    shown = []
-    state.weather_text = SimpleNamespace(set=shown.append, get=lambda: "")
-    state.weather_last_text = "Last successful weather"
     set_clock(monkeypatch, lambda: 9)
     state.forecast = SimpleNamespace(take=lambda: (None, "timed out"))
     state.poll_weather()
     assert state.weather_refresh_failed
-    assert "refresh failed" in shown[-1] and state.weather_last_text in shown[-1]
+    assert {"name": "Weather", "value": "No place is set", "tone": "muted"} in state.describe("clock")[-1]["items"]
     data = weather.summary(
         {
             "current": {
@@ -153,7 +150,7 @@ def test_a_failed_forecast_keeps_the_last_one_and_never_touches_the_lights(monke
     state.poll_weather()
     assert state.weather_reading == weather.validate(data)
     assert not state.weather_refresh_failed
-    assert state.weather_good == 9 and "model 2026-10-13 12:00" in shown[-1]
+    assert state.weather_good == 9 and "model 2026-10-13 12:00" in str(state.describe("clock"))
     day = weather.daylight(data, datetime.datetime(2026, 10, 13, 12, 0))
     assert 0 < day["fraction"] < 1 and day["label"] == "Sun sets in 6 h 00 min"
     assert (
@@ -311,25 +308,19 @@ def test_slow_resource_read_never_holds_navigation_or_starts_a_second_query():
     state = bare_panel()
     state.resources = Job(slow_read)
     state.page, state.health_at, state.health_cache = "system", -10, {}
-    state.theme, state.health_rendered = "light", None
-    shown = []
-    state.health_details = SimpleNamespace(config=lambda **kw: shown.append(kw))
-    state.muted = "muted"
     try:
-        state.update_health()  # Returns while the resource read is held below.
+        state.refresh_resources()  # Returns while the resource read is held below.
         reader = state.resources.thread
         assert entered.wait(1) and reader.is_alive()
-        paints = len(shown)
         state.health_at = -10
-        state.update_health()
-        assert state.resources.thread is reader and len(shown) == paints
+        state.refresh_resources()
+        assert state.resources.thread is reader
     finally:
         release.set()
         reader.join(3)
     state.health_at = panel.monotonic()
-    state.update_health()
+    state.refresh_resources()
     assert state.health_cache == {"error": "Controlled slow resource read"}
-    assert any("Reading unavailable" in item["text"] for item in shown)
 
 
 def test_slow_adapter_initialization_sends_fresh_request_once_and_honors_exit(

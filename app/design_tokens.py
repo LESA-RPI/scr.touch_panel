@@ -45,6 +45,9 @@ TEXT = {
     "web": {"display": 84, "figure": 44, "title": 30, "heading": 19, "body": 16, "small": 14},
 }
 WEB = {"tap": 48, "space": 20}  # touch height, and the gap between groups
+# What differs on a phone and on a large screen; app.css has the layouts at the same two widths.
+SCREENS = (("(max-width:760px)", {"title": 24, "heading": 18, "space": 16}),
+           ("(min-width:1600px)", {"title": 34, "heading": 22, "body": 18, "small": 16}))
 
 
 def css():
@@ -53,15 +56,18 @@ def css():
         lines = "".join("  --%s:%s;\n" % (name.replace("_", "-"), value) for name, value in values.items())
         return "%s{\n%s}\n" % (selector, lines)
 
-    scale = {name: "%dpx" % value for name, value in dict(TEXT["web"], **WEB).items()}
+    def pixels(sizes):
+        return {name: "%dpx" % value for name, value in sizes.items()}
+
     return (
         "/* Generated from app/design_tokens.py by app/export_room_content.py. Do not edit. */\n"
-        + block(":root", dict(THEMES["light"], **scale))
+        + block(":root", dict(THEMES["light"], **pixels(dict(TEXT["web"], **WEB))))
         + block("[data-theme=dark]", THEMES["dark"])
         # Follow the device before any script runs, so dark phones never flash light.
         + "@media (prefers-color-scheme: dark){\n"
         + block(":root:not([data-theme=light])", THEMES["dark"])
         + "}\n"
+        + "".join("@media %s{\n%s}\n" % (width, block(":root", pixels(sizes))) for width, sizes in SCREENS)
     )
 
 

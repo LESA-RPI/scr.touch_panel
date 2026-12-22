@@ -298,6 +298,7 @@ class PanelLights:
         self.update_blind_buttons()
         for button in self.programme_buttons:
             update(button, state=enabled(not self.programme_blocker(button._programme)))
+        self.refresh_page()
 
     def update_blind_buttons(self):
         state = self.blind_state()
@@ -308,7 +309,6 @@ class PanelLights:
             row.pack(fill="x", pady=(10, 0)) if state["connected"] else row.pack_forget()
         text = state["detail"] if state["available"] else state["reason"]
         update(self.blind_status_label, text="Check needed" if state["blocked"] else text)
-        update(self.system_blind_status_label, text=text if state["blocked"] else "Blinds · " + text)
 
     def update_power_highlights(self):
         """Highlight only trusted current power; keep dated readback for history."""

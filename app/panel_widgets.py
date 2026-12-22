@@ -281,7 +281,7 @@ class PanelWidgets:
         content.pack(fill="both", padx=4 * GAP, pady=4 * GAP)
         self.label(content, title, "title").pack(anchor="w", pady=(0, 2 * GAP))
         self.text(content, text)
-        ticked = tk.BooleanVar(master=self.root, value=check is None)
+        ticked = tk.BooleanVar(master=self.root, value=not check)
 
         def close():
             dialog.grab_release()

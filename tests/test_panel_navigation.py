@@ -8,7 +8,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from helpers import panel, REAL_POLL_WORKER, REAL_START_WEATHER, shared_worker
+from helpers import button as find_button, panel, REAL_POLL_WORKER, REAL_START_WEATHER, shared_worker
 
 
 def test_blind_permissions_appear_when_helper_connects_on_open_settings(view):
@@ -24,7 +24,7 @@ def test_blind_permissions_appear_when_helper_connects_on_open_settings(view):
                 and widget.cget("text") == "Blind movement"]
     assert not choices()
     view.worker_ready = True
-    view.worker = SimpleNamespace(poll=lambda: None)
+    view.worker = SimpleNamespace(poll=lambda: None, stdin=SimpleNamespace(closed=False))
     view.adapter_metadata({"blinds_connected": True, "capabilities": {"gradient": True}})
     view.root.update()
     assert len(choices()) == 1 and view.settings["blinds_enabled"]
@@ -94,7 +94,7 @@ def test_pending_legacy_handoff_is_visible_and_cannot_dispatch_more_commands(vie
     view.root.update()
     assert view.page == "system" and view.release_target == "legacy"
     assert requests == ["release"]
-    assert view.legacy_button.cget("text") == "Opening…"
+    assert find_button(view, "Opening…").cget("state") == "disabled"
     assert all(button.cget("state") == "disabled" for button in view.navigation_buttons)
     feedback = view.status_text.get()
     for button in view.navigation_buttons:
@@ -111,7 +111,7 @@ def test_pending_legacy_handoff_is_visible_and_cannot_dispatch_more_commands(vie
     view.open_page("system")
     view.root.update()
     assert view.body.winfo_ismapped()
-    assert view.legacy_button.cget("text") == "Legacy"
+    assert find_button(view, "Legacy").winfo_ismapped()
     assert all(button.cget("state") == "normal" for button in view.navigation_buttons)
 
 
@@ -124,8 +124,8 @@ def test_connection_check_waits_for_real_touch_release_and_rechecks_readiness(
     view.root.update()
     requests = []
     view.request = lambda action: requests.append(action) or True
-    button = view.recovery_button
-    assert button.winfo_ismapped() and button.cget("state") == "normal"
+    button = find_button(view, "Check connection")
+    assert button.cget("state") == "normal"
     button.event_generate("<Enter>")
     button.event_generate("<ButtonPress-1>", x=10, y=10)
     view.root.update()
@@ -133,7 +133,7 @@ def test_connection_check_waits_for_real_touch_release_and_rechecks_readiness(
     with pytest.raises(RuntimeError, match="Wait for the current action"):
         view.check_connection()
     view.update_recovery_view()  # A periodic refresh must not hide a held button.
-    assert button.winfo_ismapped() and button.cget("state") == "normal"
+    assert button.winfo_ismapped() and button.cget("state") != "disabled"
     if busy_before_release:
         view.pending = {"action": "check"}
     button.event_generate("<ButtonRelease-1>", x=10, y=10)

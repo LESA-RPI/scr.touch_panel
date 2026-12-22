@@ -28,6 +28,8 @@ from panel_common import (
 from panel_guidance import PanelGuidance
 from panel_helper import PanelHelper
 from panel_lights import PanelLights
+from panel_pages import PanelPages
+from panel_painter import PanelPainter
 from panel_power import PanelPower, PowerActions
 from panel_recovery import PanelRecovery
 from panel_room_power import PanelRoomPower, PowerHistory
@@ -54,7 +56,7 @@ def unhover(event):
 
 
 class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, PanelViews, PanelScreensaver, PanelGuidance, PanelTwin,
-            PanelRoomPower):
+            PanelRoomPower, PanelPages, PanelPainter):
     # Every starting value lives here once; __init__ only builds what needs building.
     recovery = room_actions = power = journal = preferences = control_bridge = None
     # Light helper and the one request it may have.
@@ -76,7 +78,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     legacy_process = legacy_previous_pid = legacy_stopping_at = None
     legacy_returning = False
     restart_save_started = computer_back_by = restore_after_restart = auto_restart_day = recovery_displayed = None
-    power_deadline = power_sequence = power_dialog = power_dialog_close = None
+    power_deadline = power_sequence = None
     power_cleanup_confirmed = power_checkpoint_saved = False
     # Where the panel is.
     page, settings_page, blank_return, lighting_tab, guide_page = "home", "screen", "home", "white", -1
@@ -85,19 +87,19 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     press_active = keyboard_navigation = False
     sequence = control_sequence = 0
     # Weather and this Pi.
-    weather_good = weather_last_text = None
+    weather_good = None
     weather_reading = weather_rendered_minute = None
     weather_checked, weather_refresh_failed = -900, False
     health_at, health_cache = -10, {}
     # Widgets of the page on screen. update() and alive() ignore those of a page that is gone.
     root = page_title = legacy_home = guide_footer_navigation = footer_status = connection_badge = None
-    diagnostics_rows = idle_lights = twin_canvas = feedback_message = light_feedback_card = home_blind_row = None
-    climate_label = fault_label = level_label = legacy_button = recovery_label = blind_status_label = system_blind_status_label = None
-    recovery_button = restart_button = services_button = power_cycle_button = None
+    idle_lights = twin_canvas = feedback_message = light_feedback_card = home_blind_row = None
+    climate_label = fault_label = level_label = recovery_label = blind_status_label = None
+    recovery_button = restart_button = None
     weather_symbol = weather_symbol_size = weather_symbol_key = weather_symbol_item = weather_notice = None
     daylight_label = daylight_canvas = daylight_drawn = None
     weather_metric_cells = weather_metric_values = ()
-    programme_buttons = light_buttons = scene_marks = home_power_buttons = blind_buttons = power_buttons = ()
+    programme_buttons = light_buttons = scene_marks = home_power_buttons = blind_buttons = ()
     navigation_buttons = rail_buttons = ()
 
     def __init__(self, args):
@@ -171,8 +173,6 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.visitor_time, self.visitor_date = tk.StringVar(), tk.StringVar()
         self.idle_digits, self.idle_period = tk.StringVar(), tk.StringVar()
         self.visitor_time.trace_add("write", self.sync_idle_clock)
-        self.preference_text = tk.StringVar(value=self.preference_summary())
-        self.weather_text = tk.StringVar(value="Not configured. A location is needed.")
         self.weather_temperature = tk.StringVar(value="—")
         self.weather_condition = tk.StringVar(value="Weather unavailable")
         self.artwork = None
@@ -503,8 +503,6 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         free = not self.handoff_busy()
         for button in self.navigation_buttons + [self.legacy_home]:
             update(button, state=enabled(free))
-        update(self.legacy_button, state=enabled(free and not self.restart_interlock()),
-               text="Opening…" if self.release_target in ("legacy", "legacy_save") else "Legacy")
         section = "settings" if self.page in SETTINGS else self.page
         for button in self.rail_buttons:
             key, icon = button._rail
@@ -544,7 +542,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             self.footer.pack(side="bottom", fill="x", padx=28, pady=(0, 6), before=self.body)
         previous, self.body = self.body, tk.Frame(self.main, bg="black" if blank else self.bg)
         self.light_buttons, self.home_power_buttons, self.blind_buttons, self.level_buttons = [], [], [], []
-        self.programme_buttons, self.scene_marks, self.power_buttons = [], [], []
+        self.programme_buttons, self.scene_marks, self.painting = [], [], None
         try:
             getattr(self, "settings_view" if self.page in SETTINGS else self.page + "_view")()
         except Exception:
@@ -639,8 +637,6 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             clock_time(datetime.datetime.now(), self.settings["clock_format"]),
         )
         set_changed(self.visitor_date, time.strftime("%A, %d %B"))
-        if self.page in ("screen", "appearance", "clock"):
-            set_changed(self.preference_text, self.preference_summary())
         self.update_connection_badges()
         self.update_blind_buttons()
         self.update_recovery_view()
@@ -654,10 +650,8 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.update_idle()
         self.start_weather()
         self.update_weather()
-        if (self.page == "clock" and self.weather_good is not None
-                and monotonic() - self.weather_good > 1800):
-            set_changed(self.weather_text, "Weather older than 30 minutes:\n" + self.weather_last_text)
-        self.update_health()
+        self.refresh_resources()
+        self.refresh_page()
 
     def close(self, reason):
         if self.closed or self.closing:
