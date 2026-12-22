@@ -5,7 +5,7 @@ import select
 import subprocess
 from panel_common import Job, ago, scheduled_theme, light_selection, confirmed_power, confirmed_scene
 from types import SimpleNamespace
-from io import BytesIO, StringIO
+from io import BytesIO
 import json
 import threading
 

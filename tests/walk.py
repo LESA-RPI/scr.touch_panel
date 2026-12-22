@@ -22,6 +22,7 @@ from help_reference import reference  # noqa: E402
 from panel_common import light_problem  # noqa: E402
 from panel_guides import SUPPORT  # noqa: E402
 from panel_pages import ADDRESSES, Page  # noqa: E402
+import panel_recovery  # noqa: E402
 
 tk = panel.tk
 PASSED = []  # set only by a walk that reached its end
@@ -149,6 +150,7 @@ class Poke(Walk):
 
     def walk(self):
         self.taps = []
+        panel_recovery.COMPUTER_LOOK_S = 2  # the pretend computer is back at once
         pick = random.Random(self.seed)
         yield from self.wait_for("the first reading", self.ready)
         until, trouble, kills = time.monotonic() + self.seconds, time.monotonic() + 3, 0
@@ -169,6 +171,12 @@ class Poke(Walk):
         yield from self.wait_for("the panel to recover", self.ready, nudge=self.nudge)
         yield from self.switch("off")
         yield from self.switch("on")
+        # And once from the bottom: the whole computer restarts, and the panel starts the room software on it.
+        yield from self.wait_for("a restart to be possible", lambda: not self.restart_lights_blocker())
+        self.confirm_restart_lights("restart-computer")
+        assert self.restarting() == "restart-computer"
+        yield from self.wait_for("the room computer", self.ready)
+        assert fake_room.STATUS["ros_master"]
         print("Poked %d times, helper killed %d times, seed %d: recovered." % (len(self.taps), kills, self.seed))
 
     def nudge(self):

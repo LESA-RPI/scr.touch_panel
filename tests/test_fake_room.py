@@ -1,6 +1,7 @@
 """The pretend room answers every light action the real helper sends, so the fake panel works end to end."""
 
 import scr_touch_panel_lights as adapter
+import fake_room
 from fake_room import FakeRoom
 
 
@@ -26,3 +27,12 @@ def test_simulation_needs_both_the_switch_and_the_fake_master(monkeypatch):
     assert not adapter.fake_room("http://room-computer:11311")  # a real master is never simulated
     monkeypatch.delenv("SCR_FAKE_ROOM")
     assert not adapter.fake_room(adapter.FAKE_MASTER)
+
+
+def test_a_restarted_pretend_computer_starts_nothing_by_itself(monkeypatch):
+    monkeypatch.setattr(fake_room, "STATUS", dict(fake_room.STATUS))
+    monkeypatch.setattr(fake_room.subprocess, "Popen", lambda command, **kwargs: None)
+    fake_room.room_computer(["restart-computer"])
+    assert fake_room.STATUS["uptime_days"] == 0 and not fake_room.STATUS["ros_master"]
+    fake_room.room_computer(["restart-services"])
+    assert fake_room.STATUS["ros_master"]

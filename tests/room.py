@@ -21,6 +21,10 @@ FIND = r"""proc find_text {w text} {
   # A dialog first, then from the top of the page: two sliders both have a "+".
   foreach dialog {1 0} { foreach c [winfo children $w] {
     if {([winfo class $c] eq "Toplevel") == $dialog} { set f [find_text $c $text]; if {$f ne ""} {return $f} } } }
+  return ""}
+# Not in the rail: the tour has a "Lights" of its own.
+proc find_in_page {text} {
+  foreach c [lreverse [winfo children .]] {set f [find_text $c $text]; if {$f ne ""} {return $f}}
   return ""}"""
 # Every text and drawing that does not fit its place: too small a box, outside a parent, or no room at all.
 CUT_OFF = r"""proc cut_off {w box} {
@@ -80,12 +84,17 @@ class Finger:
             time.sleep(0.08)
         time.sleep(0.5)
 
-    def press(self, label, patience=8):
+    def go(self, path):
+        """Press one button after the other, as in "Tour > Lights"; after the first, those of the page come first."""
+        for step, label in enumerate(path.split(" > ")):
+            self.press(label, "find_in_page" if step else "find_text .")
+
+    def press(self, label, find="find_text .", patience=8):
         """Press the button with this label, or the point "x,y"; waits while it is disabled."""
         if label.replace(",", "").isdigit():
             return self.tap(*map(int, label.split(",")))
         for _ in range(patience * 4):
-            found = self.tk.tk.splitlist(self.tk.tk.call("send", "tk", "find_text . {%s}" % label))
+            found = self.tk.tk.splitlist(self.tk.tk.call("send", "tk", "%s {%s}" % (find, label)))
             if found and str(found[2]) != "disabled":
                 return self.tap(int(found[0]), int(found[1]))
             time.sleep(0.25)
@@ -113,8 +122,7 @@ def try_lights(finger, read):
               ("Home > Off", "off", "Off")]
     for step, power, scene in steps:
         started = time.monotonic()
-        for label in step.split(" > "):
-            finger.press(label)
+        finger.go(step)
         lights = lights_settled(read)
         wrong = (lights["state"] != "ready" or power and lights["confirmed_power"] not in ((power,) if power != "any" else ("on", "off"))
                  or scene and lights["scene"] != scene)
@@ -132,12 +140,12 @@ def try_fit(finger):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
     from panel_pages import TABS
     found = 0
-    for label in ["Home", "Lights"] + [label for page, tabs in TABS.items() for label in [page.capitalize()] + [tab[0] for tab in tabs]] + ["Home"]:
-        finger.press(label)
+    for path in ["Home", "Lights"] + [page.capitalize() + " > " + tab[0] for page, tabs in TABS.items() for tab in tabs] + ["Home"]:
+        finger.go(path)
         time.sleep(0.6)
         problems = finger.tk.tk.splitlist(finger.tk.tk.call("send", "tk", "all_cut_off"))
         found += len(problems)
-        print("%-16s %s" % (label, "; ".join(problems) or "fits"), flush=True)
+        print("%-32s %s" % (path, "; ".join(problems) or "fits"), flush=True)
     return found
 
 
@@ -155,8 +163,7 @@ def here(arguments):
     for old in Path(SHOTS).glob("*.png"):
         old.unlink()
     for number, path in enumerate(arguments):
-        for label in path.split(" > "):
-            finger.press(label)
+        finger.go(path)
         time.sleep(0.8)
         ImageGrab.grab(xdisplay=":0").save("%s/%02d %s.png" % (SHOTS, number, path.replace(" > ", " - ")))
     finger.press("Home")

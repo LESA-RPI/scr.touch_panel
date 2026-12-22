@@ -79,6 +79,10 @@ def room_computer(command, **kwargs):
     elif verb == "status":
         lines = [STATUS]
     else:
+        # A computer that restarted has just come up and started nothing by itself; the other restarts start it all.
+        away = verb == "restart-computer"
+        STATUS.update(dict.fromkeys(("ros_master", "light_service", "status_service"), not away),
+                      **({"uptime_days": 0} if away else {}))
         lines = [{"step": "stopping", "detail": "Pretend room: stopping."},
                  {"step": "starting", "detail": "Pretend room: starting."},
                  {"result": "done", "lights_answering": 10, "detail": "Pretend room: done."}]
