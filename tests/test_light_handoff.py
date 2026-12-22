@@ -136,7 +136,7 @@ def controller(monkeypatch):
     state.lighting_feedback = state.messages.append
     state.emit = lambda *args, **kwargs: state.events.append((args, kwargs))
     state.cancel_intent = lambda: setattr(state, "queued_intent", None)
-    state.update_light_buttons = lambda: None
+    state.refresh_page = lambda: None
     state.poll_journal = state.poll_power = state.poll_weather = (
         lambda: None
     )

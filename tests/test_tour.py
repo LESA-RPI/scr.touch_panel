@@ -1,5 +1,6 @@
 """Every tour stop and help topic keeps the panel's frame intact and draws its room picture."""
 
+from helpers import shared_worker, words as page_words
 from panel_guides import DEMO
 from panel_twin import scene, watchers
 
@@ -108,13 +109,15 @@ def test_touching_the_floor_says_which_sensors_see_that_spot(view):
 
 
 def test_the_current_scene_shows_on_its_card_and_the_screen_saver(view):
-    view.confirmed_power, view.confirmed_scene, view.light_state = "on", "Fid", "ready"
+    shared_worker(view)
     view.lighting_tab = "scenes"
     view.open_page("lights")
-    view.update_light_buttons()
-    assert [mark._scene for mark in view.scene_marks if mark.cget("text")] == ["Fid"]
+    view.refresh_page()
+    scenes = next(block for block in view.describe("lights") if block["is"] == "cards")["items"]
+    assert [scene["text"] for scene in scenes if scene["current"]] == ["Fid"] and "Current" in page_words(view)
     view.show("saver")
     assert view.idle_lights.cget("text") == "Lights on · Fid"
     view.light_state = "failed"  # old readings are never shown as current
-    view.update_light_buttons()
+    view.refresh_page()
     assert view.idle_lights.cget("text") == ""
+    view.worker = None

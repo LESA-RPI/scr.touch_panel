@@ -83,7 +83,7 @@ def test_delayed_connection_check_stays_visible_and_navigation_responds(view, ou
     else:
         view.pending = None
         view.lighting_feedback("Current light settings checked. No lighting command was sent.")
-        view.update_recovery_view()
+        view.refresh_page()
     view.root.update()
     touch(view, view.guide_button)
     assert view.page in ("help", "tour") and requests == ["check"]
@@ -106,7 +106,7 @@ def test_real_check_then_sun_request_keeps_navigation_responsive(view):
     assert requests == [("check", None)]
     view.pending = None  # The delayed fake helper has completed its read.
     view.lighting_feedback("Current light settings checked. No lighting command was sent.")
-    view.update_light_buttons()
+    view.refresh_page()
     touch(view, button(view, "Lights"))
     touch(view, button(view, "Programmes"))
     touch(view, button(view, "Start Sun"))
@@ -147,7 +147,7 @@ def test_pending_check_clears_uncertain_handoff_only_after_bounded_success(view)
     view.recovery_result({"action": "return_legacy", "request_id": "test-check"},
                          {"state": "ready", "fixtures": 10})
     view.light_state = "ready"
-    view.update_light_buttons()
+    view.refresh_page()
     view.root.update()
     assert view.connection_badge.cget("text") == "Ready"
     assert view.recovery.state["status"] == "normal" and not view.ownership_blocked()

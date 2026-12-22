@@ -9,6 +9,7 @@ from lighting_recovery import LightingRecovery
 from panel_common import Job
 from panel_power import PowerActions
 from room_actions import RoomActions
+from touch_slider import TouchSlider
 
 REAL_POLL_WORKER = panel.Panel.poll_worker
 REAL_START_WEATHER = panel.Panel.start_weather
@@ -87,6 +88,17 @@ def words(view):
     """Every text the page shows, in order."""
     view.root.update_idletasks()
     return [w.cget("text") for w in widgets(view.body) if isinstance(w, panel.tk.Label) and w.winfo_ismapped()]
+
+
+def shown(view, *labels):
+    """These buttons on the page, each tall enough to touch."""
+    found = [button(view, label) for label in labels]
+    assert all(control.winfo_height() >= 44 for control in found)
+    return found
+
+
+def sliders(view):
+    return [w for w in widgets(view.body) if isinstance(w, TouchSlider)]
 
 
 def finish(writer):

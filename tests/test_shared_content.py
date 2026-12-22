@@ -20,15 +20,7 @@ def test_browser_fallback_is_current_generated_content():
     assert tokens.read_text(encoding="utf-8") == css(), "Regenerate browser/tokens.css"
 
 
-def test_browser_and_panel_scenes_use_the_qualified_mixtures():
-    exported = content()
+def test_scenes_and_programmes_stay_separate_things():
     assert set(scene["id"] for scene in SCENES) == set(PRESETS) - {"Off"}
-    assert exported["presets"] == PRESETS
-
-
-def test_browser_extended_lighting_uses_shared_metadata_and_separate_actions():
-    exported = content()
-    assert exported["gradient"] == GRADIENT
-    assert exported["programmes"] == PROGRAMMES
     assert GRADIENT["id"] not in PRESETS
     assert {programme["id"] for programme in PROGRAMMES} == {"Sun", "Circ"}

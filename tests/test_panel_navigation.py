@@ -8,7 +8,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from helpers import button as find_button, panel, REAL_POLL_WORKER, REAL_START_WEATHER, shared_worker
+from helpers import button as find_button, shown, sliders, widgets, panel, REAL_POLL_WORKER, REAL_START_WEATHER, shared_worker
 
 
 def test_blind_permissions_appear_when_helper_connects_on_open_settings(view):
@@ -132,7 +132,7 @@ def test_connection_check_waits_for_real_touch_release_and_rechecks_readiness(
     assert view.press_active and not view.recovery_snapshot()["can_check"]
     with pytest.raises(RuntimeError, match="Wait for the current action"):
         view.check_connection()
-    view.update_recovery_view()  # A periodic refresh must not hide a held button.
+    view.refresh_page()  # A periodic refresh must not hide a held button.
     assert button.winfo_ismapped() and button.cget("state") != "disabled"
     if busy_before_release:
         view.pending = {"action": "check"}
@@ -147,10 +147,9 @@ def test_connection_check_waits_for_real_touch_release_and_rechecks_readiness(
 def test_unchanged_controls_and_recovery_do_not_schedule_geometry_work(view, monkeypatch):
     view.open_page("system")
     view.root.update()
-    view.update_light_buttons()
+    view.refresh_page()
     changes = []
-    widgets = [view.recovery_label, view.recovery_button, *view.light_buttons]
-    for widget in widgets:
+    for widget in list(widgets(view.body)):
         original = widget.config
 
         def configure(*args, _original=original, **kwargs):
@@ -159,7 +158,7 @@ def test_unchanged_controls_and_recovery_do_not_schedule_geometry_work(view, mon
 
         monkeypatch.setattr(widget, "config", configure)
     for unused in range(3):
-        view.update_light_buttons()
+        view.refresh_page()
         view.root.update()
     assert not changes
 
@@ -172,30 +171,29 @@ def test_home_highlight_tracks_trusted_confirmation_across_navigation(view, them
     view.root.update()
     for confirmed in ("on", "off"):
         view.confirmed_power = confirmed
-        view.update_light_buttons()
+        view.refresh_page()
         view.root.update()
-        for button, power, label in view.home_power_buttons:
+        for label, power in (("Lights on", "on"), ("Lights off", "off")):
+            button, = shown(view, label)
             selected = power == confirmed
-            assert button.cget("text") == label
             assert button.cget("bg") == (view.accent if selected else view.control)
             assert button.cget("fg") == (view.selected_ink if selected else view.ink)
             assert button.cget("highlightbackground") == button.cget("bg")
-            assert button.winfo_height() >= 44
         view.pending = {"action": "channels"}
-        view.update_light_buttons()
-        assert all(button.cget("bg") == view.control for button, _, _ in view.home_power_buttons)
+        view.refresh_page()
+        assert all(button.cget("bg") == view.control for button in shown(view, "Lights on", "Lights off"))
         view.pending = None
     view.open_page("lights")
     view.open_home()
     view.root.update()
-    assert [button.cget("bg") for button, _, _ in view.home_power_buttons] == [view.control, view.accent]
+    assert [button.cget("bg") for button in shown(view, "Lights on", "Lights off")] == [view.control, view.accent]
     view.recovery.mark_uncertain("A prior lighting result is unconfirmed")
     view.light_state = "failed"
-    view.update_light_buttons()
+    view.refresh_page()
     view.root.update()
     assert all(button.cget("bg") == view.control and button.cget("state") == "disabled"
-               for button, _, _ in view.home_power_buttons)
-    assert view.recovery_button.winfo_ismapped() and view.recovery_button.winfo_height() >= 44
+               for button in shown(view, "Lights on", "Lights off"))
+    shown(view, "Check connection")
     assert not worker.stdin.getvalue()
     view.worker = None
 
@@ -207,8 +205,7 @@ def test_programme_cards_keep_their_start_and_stop_actions_after_navigation(view
     for unused in range(2):
         view.open_lighting("programmes")
         view.root.update()
-        assert len(view.programme_buttons) == 3
-        for button in view.programme_buttons:
+        for button in shown(view, "Start Sun", "Start Circ", "Stop programmes"):
             assert button.cget("state") == "normal"
             button.invoke()
         view.open_home()
@@ -222,20 +219,17 @@ def test_warm_white_preset_only_applies_explicitly_and_keeps_lighting_guards(vie
     view.request = lambda action, arguments=None: requests.append((action, arguments)) or True
     view.open_lighting()
     view.root.update()
-    apply, = [button for button in view.light_buttons
-              if isinstance(button, panel.tk.Button) and button.cget("text") == "Apply Warm white"]
+    apply, = shown(view, "Apply Warm white")
     assert not requests and apply.cget("state") == "normal"
     apply.invoke()
     assert requests == [("cct", {"cct": 3500, "intensity": 1000})]
     view.recovery.mark_uncertain("A previous test result was not confirmed")
     view.light_state = "failed"
     view.lighting_feedback("Lighting result unconfirmed. Check before trying again.")
-    view.update_light_buttons()
+    view.refresh_page()
     view.root.update()
     assert apply.cget("state") == "disabled"
-    assert view.recovery_button.winfo_ismapped() and view.recovery_button.winfo_height() >= 44
-    assert view.light_feedback_card.winfo_height() >= view.light_feedback_card.winfo_reqheight()
-    assert all(control.winfo_height() >= 44 for control in view.light_buttons)
+    shown(view, "Check connection")
     apply.invoke()
     assert len(requests) == 1
     view.worker = None
@@ -257,11 +251,10 @@ def test_lighting_tabs_keep_uncertain_recovery_and_controls_inside_the_view(view
     view.recovery.mark_uncertain("A previous test result was not confirmed")
     view.light_state = "failed"
     view.lighting_feedback("Lighting result unconfirmed. Check before trying again.")
-    view.update_light_buttons()
+    view.refresh_page()
     view.root.update()
-    assert view.recovery_button.winfo_ismapped() and view.recovery_button.winfo_height() >= 44
-    assert view.light_feedback_card.winfo_height() >= view.light_feedback_card.winfo_reqheight()
-    for control in view.light_buttons + view.programme_buttons + [view.recovery_button]:
+    shown(view, "Check connection")
+    for control in [w for w in widgets(view.body) if isinstance(w, (panel.tk.Button, TouchSlider))]:
         assert control.winfo_ismapped() and control.winfo_height() >= 44
         left, top = control.winfo_rootx(), control.winfo_rooty()
         right, bottom = left + control.winfo_width(), top + control.winfo_height()
@@ -346,10 +339,8 @@ def test_lights_page_retains_uncertainty_and_disables_actuators_without_reconnec
     view.root.update()
     assert view.page == "lights" and view.worker is worker
     assert view.light_state == "failed" and view.light_changes_requested
-    assert view.light_buttons
-    assert all(button.cget("state") == "disabled" for button in view.light_buttons)
-    assert all(button.cget("state") == "disabled" for button in view.programme_buttons)
-    assert all(button.cget("state") == "disabled" for button in view.blind_buttons)
+    changers = [w for w in sliders(view) + shown(view, "Apply Warm white")]
+    assert len(changers) == 3 and all(control.cget("state") == "disabled" for control in changers)
     view.open_home()
     view.root.update()
     assert view.worker is worker and view.light_state == "failed"
@@ -363,15 +354,13 @@ def test_lights_page_sliders_work_after_navigation(view, tab, action):
     view.open_page("lights")
     view.root.update()
     calls = []
-    view.cct_apply = lambda: calls.append("cct")
-    view.channels_apply = lambda: calls.append("channels")
+    view.apply_sliders = calls.append
     for unused in range(4):
         view.open_home()
         view.open_page("lights")
         view.root.update()
-        sliders = [control for control in view.light_buttons if isinstance(control, TouchSlider)]
-        assert sliders
-        for slider in sliders:
+        assert sliders(view)
+        for slider in sliders(view):
             assert slider.cget("state") == "normal"
             slider.on_start()
             slider.command(str(slider.variable.get()))

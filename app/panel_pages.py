@@ -10,19 +10,27 @@ always say and do the same. A new page, or a new part of the room, is a function
     link(words, path)            something that opens another page
     buttons(items, columns)      several of those side by side
     choice(title, now, options)  one of several; the current one is shown
-    chart(data), picture(name), columns(parts)
+    row(title, text, items)      words on the left, what to press about them on the right
+    slider(...), cards(items)    a value to drag; things to choose from, each with its own button
+    chart(data), picture(name), columns(parts), card(blocks)
+
+Any block may also say foot=True (kept at the bottom of the page) or fill=True (takes the space that is
+left), and a button icon="..." or current=True. Only Home's clock and weather are drawn by each side itself.
 """
 
 import time
 from time import monotonic
 
-from panel_common import ago
+from panel_common import CHANNELS, CHANNEL_COLOURS, ago
 from panel_guides import DEMO, SUPPORT
 from panel_remote import COMMANDS, blockers
 from panel_version import BUILD_COMMIT, VERSION
 from preferences import SETTINGS, shown
 from room_actions import OUTLETS, RESTART_NAMES, RESTART_NOTES
-from room_controls import ROOM_NETWORK_NAME, ROOM_NETWORK_PASSWORD, WEBSITE_URL
+from room_controls import (
+    BLIND_ACTIONS, GRADIENT, LIGHTING_TABS, PRESETS, PREVIOUS_ON, PROGRAMMES, ROOM_NETWORK_NAME, ROOM_NETWORK_PASSWORD,
+    SCENES, WEBSITE_URL, WHITE_LIGHT,
+)
 
 STUCK = "Still stuck? Open Legacy on the touch panel, or ask at the CSCMS Suite (CII 7015)."
 QUIET = "Nobody is recording or running an experiment"  # the box to tick before something that would interrupt them
@@ -79,6 +87,19 @@ def columns(parts, widths=()):
     return {"is": "columns", "items": parts, "widths": list(widths) or [1] * len(parts)}
 
 
+def row(title, words, items=(), tone="", **more):
+    return dict({"is": "row", "title": title, "text": words, "items": list(items), "tone": tone}, **more)
+
+
+def card(blocks):
+    return {"is": "card", "blocks": blocks}
+
+
+def cards(items):
+    """Buttons with a card around each: its name, a note, perhaps a colour `mix`, and `verb` on the button."""
+    return {"is": "cards", "items": [dict({"mix": [], "current": False}, **item) for item in items]}
+
+
 class Page:
     """What a page function works with: the panel, who will see the page, and why each command cannot run now."""
 
@@ -86,12 +107,12 @@ class Page:
         self.panel, self.web = panel, web
         self.why = blockers(panel, touch=not web)
 
-    def button(self, words, do, args=None, note="", tone="muted", why="", ask=None):
+    def button(self, words, do, args=None, note="", tone="muted", why="", ask=None, **more):
         """`ask` is (title, text) or (title, text, box to tick): the question before it happens."""
         entry, args = COMMANDS[do], args or {}
-        return {"is": "button", "text": words, "do": do, "args": args, "why": why or self.why[entry.needs],
-                "note": note, "tone": tone, "touch_only": bool(entry.valid and not entry.valid(args)),
-                "ask": ask and dict(zip(("title", "text", "tick"), tuple(ask) + ("",)))}
+        return dict({"is": "button", "text": words, "do": do, "args": args, "why": why or self.why[entry.needs],
+                     "note": note, "tone": tone, "touch_only": bool(entry.valid and not entry.valid(args)),
+                     "ask": ask and dict(zip(("title", "text", "tick"), tuple(ask) + ("",)))}, **more)
 
     def restart(self, verb, note, why="", tick="", tone="muted"):
         name, busy = RESTART_NAMES[verb], self.panel.restart_in_progress() and self.panel.restart_verb == verb
@@ -104,6 +125,27 @@ class Page:
         return self.button(name, "power", {"operation": operation, "confirmed": True, "acknowledged": True}, note,
                            why=why, ask=(name, words, QUIET))
 
+    def check(self, note=""):
+        checking = self.panel.recovery_snapshot(ignore_touch=True)["status"] == "checking"
+        return self.button("Checking…" if checking else "Check connection", "check_connection", note=note)
+
+    def slider(self, item, do, args, field, nudge=0, colour=""):
+        """Changes `field` of the whole command `args`; the light follows when it is let go."""
+        return {"is": "slider", "name": item["label"], "unit": item["unit"], "low": item["low"], "high": item["high"],
+                "step": item["step"], "nudge": nudge or item["step"], "colour": colour, "do": do, "args": args,
+                "field": field, "value": (args["values"] if do == "channels" else args)[field], "why": self.why["lights"]}
+
+    def lights(self, foot=False):
+        """What the lights are doing, and what helps when that is not right."""
+        panel, state = self.panel, self.panel.recovery_snapshot(ignore_touch=True)
+        title, words, tone = panel.lights_said()
+        items = [self.button("Undo", "undo", icon="return")] if panel.undo_available() else []
+        if panel.lights_in_trouble() and (state["can_check"] or state["status"] == "checking"):
+            items.append(self.check())
+        if panel.restart_lights_available(state):
+            items.append(self.restart("restart-lights", ""))
+        return row(title, words, items, tone, live=True, foot=foot)
+
     def step(self, action):
         """The button beside a help step."""
         words = {"home": ("Go to Home", "home"), "lights": ("Go to Lights", "lights/white"), "legacy": ("Open Legacy", "legacy"),
@@ -111,7 +153,7 @@ class Page:
                  "about": ("Open About", "settings/about")}
         if action in words:
             return link(*words[action])
-        return self.button("Check connection", "check_connection") if action == "check" else self.restart(action, "")
+        return self.check() if action == "check" else self.restart(action, "")
 
     def settings(self, name):
         """The saved settings of one page (preferences.SETTINGS)."""
@@ -121,6 +163,77 @@ class Page:
                        SETTINGS[key].note)
                 for key in shown(panel.settings, name, panel.blind_state()["connected"])] + (
                     [text(trouble, "warning", "small")] if trouble else [])
+
+
+# ---------- Home and Lights ----------
+
+def home(page):
+    panel, power, blinds = page.panel, page.panel.current_power(), page.panel.blind_state()
+    left = [
+        group("Lights", [
+            dict(buttons([page.button("Lights on", "on", icon="on", current=power == "on"),
+                          page.button("Lights off", "off", icon="off", current=power == "off")]), big=True),
+            {"is": "level", "text": panel.level_text(),
+             "items": [page.button("Dimmer", "dimmer"), page.button("Brighter", "brighter")]},
+            page.lights()], [link("More light settings", "lights")]),
+        # One problem at a time: one with the lights comes first, with its buttons.
+        text("" if panel.lights_in_trouble() else panel.fault_text(), "warning")]
+    if panel.settings["home_blinds"]:
+        left.append(dict(group(
+            "Blinds", [buttons([page.button(label, "blind", {"name": name}) for name, label in BLIND_ACTIONS])]
+            if blinds["connected"] else [],
+            [text("Check needed" if blinds["blocked"] else blinds["detail" if blinds["available"] else "reason"], "muted")]),
+            foot=True))
+    side = card([{"is": "clock"}, text(panel.climate_text(), size="small"), {"is": "weather"}])
+    return [dict(columns([left, [dict(side, fill=True)]], (57, 43)), fill=True)]
+
+
+def white_light(page):
+    args = {"cct": page.panel.cct.get(), "intensity": page.panel.intensity.get()}
+    return [text("Whole room. Changes apply when you let go.", "muted")] + [
+        page.slider(item, "cct", args, item["id"]) for item in WHITE_LIGHT] + [
+        row(PREVIOUS_ON["label"], PREVIOUS_ON["detail"],
+            [page.button("Apply " + PREVIOUS_ON["label"], "cct", PREVIOUS_ON["arguments"])])]
+
+
+def scenes(page):
+    now = page.panel.confirmed_scene if page.panel.current_power() == "on" else None
+    return [text("Each scene changes the whole room. The bars show how much of each light colour it uses.", "muted"),
+            cards([page.button(scene["label"], "preset", {"name": scene["id"]}, scene["detail"],
+                               verb="Apply " + scene["label"], current=now == scene["id"],
+                               mix=list(zip(PRESETS[scene["id"]], CHANNEL_COLOURS))) for scene in SCENES]
+                  + [page.button(GRADIENT["label"], "gradient", {}, GRADIENT["detail"], verb="Apply Gradient",
+                                 current=now == "Gradient")])]
+
+
+def programmes(page):
+    return [text("The light changes by itself until you stop it. Any other light setting stops it too.", "muted"),
+            cards([page.button(item["label"], "programme", {"name": item["id"]}, item["detail"],
+                               verb="Start " + item["label"]) for item in PROGRAMMES]),
+            buttons([page.button("Stop programmes", "stop")]),
+            text("The room cannot tell this panel whether a programme is still running.", "muted", "small")]
+
+
+def channels(page):
+    args = {"values": [value.get() for value in page.panel.channel_values]}
+    return [text("Eight colours, each from 0 to 100%. Changes apply when you let go.", "muted"),
+            {"is": "mixer", "fill": True, "items": [
+                page.slider({"label": name, "low": 0, "high": 100, "step": 1, "unit": "%"}, "channels", args, index, 5, colour)
+                for index, (name, colour) in enumerate(zip(CHANNELS, CHANNEL_COLOURS))]}]
+
+
+LIGHTS = {"white": white_light, "scenes": scenes, "programmes": programmes, "channels": channels}
+
+
+def lights(page, tab=""):
+    tab = tab or page.panel.lighting_tab
+    return [dict(buttons([dict(link(label, "lights/" + key), current=key == tab) for label, key in LIGHTING_TABS]),
+                 **{"is": "tabs"})] + LIGHTS[tab](page) + [page.lights(foot=True)]
+
+
+def tour(page):
+    """What can be tried from the tour's stop about the lights."""
+    return [buttons([page.button("Lights on (Fid)", "on"), page.button("Show Gradient", "gradient"), link("Go to Lights", "lights")])]
 
 
 # ---------- Settings pages ----------
@@ -167,11 +280,11 @@ def system(page):
     blinds = panel.blind_state()
     rows.append(("Blinds", blinds["detail"] if blinds["available"] else blinds["reason"],
                  "warning" if blinds["blocked"] else "muted"))
-    problem, checking = panel.problem_text(), panel.recovery_snapshot(ignore_touch=True)["status"] == "checking"
+    problem = panel.problem_text()
     return [
         group("Room health", [values(rows)], [text(*checked, size="small"), page.button("Check now", "refresh_status")]),
         group("Fix a problem", [
-            buttons([page.button("Checking…" if checking else "Check connection", "check_connection", note="Light levels stay."),
+            buttons([page.check("Light levels stay."),
                      page.restart("restart-lights", "Lights stay on. 30 s."),
                      page.restart("restart-services", "All room software. 2 min."),
                      page.restart("power-cycle-lights", "Dark for about 1 min."),
@@ -224,16 +337,19 @@ def about(page):
         text(WEBSITE_URL.split("//")[1].rstrip("/"), "muted", "small")]], (7, 3))]
 
 
-PAGES = {"screen": screen, "appearance": appearance, "clock": clock, "system": system, "power": power, "about": about}
+PAGES = {"home": home, "lights": lights, "tour": tour, "screen": screen, "appearance": appearance, "clock": clock, "system": system, "power": power, "about": about}
 
 
 class PanelPages:
     def describe(self, name, web=False):
-        return PAGES[name](Page(self, web))
+        """The page at this address, such as "power" or "lights/scenes"."""
+        name, _, part = name.partition("/")
+        return PAGES[name](Page(self, web), *([part] if part else []))
 
     def web_pages(self):
         """Every described page, for the website."""
         page = Page(self, web=True)
         actions = {action for topic in DEMO for _, action in topic.get("steps", ()) if action}
-        return dict({name: draw(page) for name, draw in PAGES.items()},
+        return dict({name: draw(page) for name, draw in PAGES.items() if name != "lights"},
+                    **{"lights/" + tab: lights(page, tab) for tab in LIGHTS},
                     steps={action: page.step(action) for action in sorted(actions)})

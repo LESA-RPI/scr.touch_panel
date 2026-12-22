@@ -188,7 +188,7 @@ def test_blinds_need_permission_and_a_connection():
     state.blinds_connected = state.worker_ready = True
     state.worker = SimpleNamespace(poll=lambda: None)
     state.request = lambda action, args: calls.append((action, args)) or True
-    state.lighting_feedback = state.update_light_buttons = lambda *unused: None
+    state.lighting_feedback = state.refresh_page = lambda *unused: None
     for field, value in [
         ("pending", {}),
         ("queued_intent", True),
@@ -347,8 +347,9 @@ def test_every_website_command_is_in_the_shared_table(remote_owner):
     import re
     from panel_remote import COMMANDS
     js = "".join(p.read_text(encoding="utf-8") for p in (Path(__file__).resolve().parents[1] / "browser" / "js").glob("*.js"))
-    sent = set(re.findall(r"\b(?:button|slider|blocked|why)\('([a-z_]+)'", js)) | {"preset"}
-    described = set(re.findall(r'"do": "([a-z_]+)"', json.dumps([remote_owner.web_pages(), remote_owner.describe("power")])))
+    sent = set(re.findall(r"\b(?:button|slider|blocked|why)\('([a-z_]+)'", js)) | {"preset", "blind", "undo"}  # shown only when they can be used
+    described = set(re.findall(r'"do": "([a-z_]+)"', json.dumps([remote_owner.web_pages(), remote_owner.describe("power"),
+                                                                      remote_owner.describe("home")])))
     assert sent | described == set(COMMANDS), (sent | described) ^ set(COMMANDS)
     assert all(entry.run for entry in COMMANDS.values())
 

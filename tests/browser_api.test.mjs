@@ -4,9 +4,9 @@ import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { store, blocked } from '../browser/js/api.js';
-import { home } from '../browser/js/home.js';
+import { weather } from '../browser/js/weather.js';
 import { settings } from '../browser/js/settings.js';
-import { question } from '../browser/js/painter.js';
+import { page, question } from '../browser/js/painter.js';
 import { tour, spotAt } from '../browser/js/tour.js';
 import { help } from '../browser/js/help.js';
 
@@ -107,11 +107,11 @@ test('the panel decides what each button may do, and says why not', () => {
 test('daily weather details disappear for a stale reading', () => {
   store.state.weather = { temperature_f: 60, high_f: 65, low_f: 45, rain_chance: 20,
     sunrise: '2026-10-30T06:00', sunset: '2026-10-30T18:00', daily_current: true };
-  assert.match(home(), /Rain today.*20%/);
-  assert.match(home(), /Sunrise 6:00 AM/);
+  assert.match(weather(), /Rain today.*20%/);
+  assert.match(weather(), /Sunrise 6:00 AM/);
   store.state.weather.daily_current = false;
-  assert.match(home(), /60°/);
-  assert.doesNotMatch(home(), /Rain today|Sunrise|Sunset|<dt>High<\/dt>|<dt>Low<\/dt>/);
+  assert.match(weather(), /60°/);
+  assert.doesNotMatch(weather(), /Rain today|Sunrise|Sunset|<dt>High<\/dt>|<dt>Low<\/dt>/);
 });
 
 const press = (values) => ({ is: 'button', text: 'Go', do: 'on', args: {}, why: '', note: '', tone: 'muted', touch_only: false, ask: null, ...values });
@@ -131,6 +131,33 @@ test('a page the panel describes is drawn as it says', () => {
   assert.match(html, /Only on the touch panel: Shut down\./);
   store.state.pages.system = [press({ why: 'Wait for the restart to finish.' })];
   assert.match(settings('system'), /disabled title="Wait for the restart to finish\."/);
+});
+
+test('what the lights do gives way to what this page just sent, and is never told as current when offline', () => {
+  store.state.can = { on: '', off: '' };
+  store.state.pages = { home: [
+    { is: 'buttons', big: true, items: [press({ text: 'Lights on', current: true }), press({ text: 'Lights off', do: 'off', current: false })] },
+    { is: 'row', live: true, title: 'Lights on · Fid', text: 'Confirmed just now.', tone: '', items: [] }] };
+  assert.match(page('home'), /aria-pressed="true"[^>]*>Lights on/);
+  assert.match(page('home'), /Lights on · Fid.*Confirmed just now/s);
+  store.pending = { label: 'Lights off', status: 'sending' };
+  assert.match(page('home'), /Sending Lights off…/);
+  store.pending = null;
+  store.awaiting = { label: 'Lights off', since: 0 };
+  assert.match(page('home'), /Lights off sent.*Waiting for the lights/s);
+  store.awaiting = null;
+  store.reachable = false;
+  assert.doesNotMatch(page('home'), /aria-pressed="true"|Confirmed just now/);
+});
+
+test('a slider sends the whole setting with only its own part changed', () => {
+  store.state.can = { channels: '' };
+  const slider = { is: 'slider', name: 'Blue 1', unit: '%', low: 0, high: 100, step: 1, nudge: 5, do: 'channels', args: { values: [98, 7] }, field: 0, value: 98, why: '' };
+  store.state.pages = { 'lights/channels': [slider] };
+  const html = page('lights/channels');
+  assert.ok(html.includes('{&quot;values&quot;:[93,7]}') && html.includes('{&quot;values&quot;:[100,7]}')); // held to its limits
+  slider.why = 'Not now.';
+  assert.match(page('lights/channels'), /<input[^>]*disabled/);
 });
 
 test('a question with a box waits for the tick, a choice marks the current one', () => {

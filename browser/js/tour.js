@@ -1,7 +1,8 @@
 // The room tour: the panel's own scenes (app/panel_twin.py), drawn as SVG.
 import { store } from './api.js';
 import { esc, icon } from './ui.js';
-import { S, content, button, link, links, tabs } from './blocks.js';
+import { S, content, tabs } from './blocks.js';
+import { paint } from './painter.js';
 
 const K = 100; // drawing units per metre
 const project = ([x, y, z]) => {
@@ -70,6 +71,5 @@ export function tour(index) {
   const [topic, at] = stops.find(([, i]) => i === index) || stops[0];
   return `${picture(topic.twin)}${tabs(stops.map(([stop, i]) => [`#tour/${i}`, stop.chip]), `#tour/${at}`, 'Tour stops')}
     <article class="stack"><h2>${icon(topic.icon)}${esc(topic.title)}</h2><p>${esc(topic.text)}</p>
-    ${topic.actions ? `<div class="row wrap">${button('on', 'Lights on (Fid)', { label: 'Lights on' })}${button('gradient', 'Show Gradient', { label: 'Gradient' })}</div>
-      ${links([link('#lights/white', 'Go to Lights')])}` : ''}</article>`;
+    ${topic.actions ? paint(S().pages?.tour) : ''}</article>`;
 }

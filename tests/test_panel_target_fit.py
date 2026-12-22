@@ -5,7 +5,7 @@ from tkinter.font import Font
 from types import SimpleNamespace
 
 from panel_guides import DEMO
-from helpers import panel, widgets
+from helpers import panel, shown, widgets, words
 
 
 def visible_buttons(view):
@@ -34,9 +34,9 @@ def test_guide_and_home_recovery_keep_full_touch_targets(view, theme):
     view.open_home()
     for enabled in (False, True):
         view.settings["blinds_enabled"] = enabled
-        view.update_light_buttons()
+        view.refresh_page()
         view.root.update()
-        assert view.recovery_button.winfo_ismapped() and view.recovery_button.winfo_height() >= 44
+        shown(view, "Check connection")
     view.recovery.mark_uncertain("A previous test result was not confirmed")
     view.light_state = "failed"
     for enabled, controller, reason in (
@@ -47,13 +47,12 @@ def test_guide_and_home_recovery_keep_full_touch_targets(view, theme):
         view.settings["blinds_enabled"] = enabled
         view.blinds_connected = view.worker_ready = controller is not None
         view.worker = SimpleNamespace(poll=lambda: None, stdin=SimpleNamespace(closed=False)) if controller else None
-        view.update_light_buttons()
+        view.refresh_page()
         view.root.update()
-        assert view.blind_status_label.cget("text") == reason
-        assert view.recovery_button.winfo_ismapped() and view.recovery_button.winfo_height() >= 44
-        assert view.light_feedback_card.winfo_height() >= view.light_feedback_card.winfo_reqheight()
+        assert reason in words(view)
+        shown(view, "Check connection")
     view.choose_guide(next(i for i, topic in enumerate(DEMO) if topic.get("actions")))
     view.root.update()
     assert all(button.winfo_height() >= 44 for button in visible_buttons(view))
     # The tour's Try buttons are blocked while the lights need attention; repair lives on Lights.
-    assert all(button.cget("state") == "disabled" for button in view.light_buttons)
+    assert all(button.cget("state") == "disabled" for button in shown(view, "Lights on (Fid)", "Show Gradient"))

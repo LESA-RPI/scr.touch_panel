@@ -105,7 +105,7 @@ def test_room_services_start_once_the_computer_is_back(remote_owner, monkeypatch
     now, started, said = [1000.0], [], []
     monkeypatch.setattr(panel_recovery, "monotonic", lambda: now[0])
     owner = remote_owner
-    owner.lighting_feedback, owner.update_light_buttons, owner.refresh_room_views = said.append, lambda: None, lambda: None
+    owner.lighting_feedback, owner.refresh_page = said.append, lambda: None
     result = {"verb": "restart-computer", "result": "done", "detail": "The room computer is restarting."}
     owner.room_actions = actions = SimpleNamespace(
         configured=True, running=None, status=dict(STATUS), status_at=900.0, reachable=True, progress="", result=None,

@@ -73,7 +73,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     reconnect_wait = 60
     view_generation = 0
     room_intent = undo_intent = None  # Undo: the confirmed lighting before the last change
-    undoing, level_mix, level_buttons = False, None, ()
+    undoing, level_mix = False, None
     # Legacy, room restarts and panel power.
     legacy_process = legacy_previous_pid = legacy_stopping_at = None
     legacy_returning = False
@@ -93,13 +93,10 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     health_at, health_cache = -10, {}
     # Widgets of the page on screen. update() and alive() ignore those of a page that is gone.
     root = page_title = legacy_home = guide_footer_navigation = footer_status = connection_badge = None
-    idle_lights = twin_canvas = feedback_message = light_feedback_card = home_blind_row = None
-    climate_label = fault_label = level_label = recovery_label = blind_status_label = None
-    recovery_button = restart_button = None
+    idle_lights = twin_canvas = None
     weather_symbol = weather_symbol_size = weather_symbol_key = weather_symbol_item = weather_notice = None
     daylight_label = daylight_canvas = daylight_drawn = None
     weather_metric_cells = weather_metric_values = ()
-    programme_buttons = light_buttons = scene_marks = home_power_buttons = blind_buttons = ()
     navigation_buttons = rail_buttons = ()
 
     def __init__(self, args):
@@ -470,7 +467,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
                     self.worker.stdin.close()
             elif not self.pending:
                 self.request("release")
-            self.update_light_buttons()
+            self.refresh_page()
             return
         if page == "legacy" and self.args.live_lights:
             if recovery.state["status"] != "legacy":
@@ -479,7 +476,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
                 self.release_target = "legacy_save"
                 self.legacy_save_started = monotonic()
                 self.status_text.set("Opening Legacy…")
-                self.update_light_buttons()
+                self.refresh_page()
                 return
             if not self.start_legacy():
                 return
@@ -501,7 +498,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     def update_navigation_buttons(self):
         """Make a pending handoff visible instead of accepting ignored touches."""
         free = not self.handoff_busy()
-        for button in self.navigation_buttons + [self.legacy_home]:
+        for button in (*self.navigation_buttons, self.legacy_home):
             update(button, state=enabled(free))
         section = "settings" if self.page in SETTINGS else self.page
         for button in self.rail_buttons:
@@ -541,8 +538,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             self.banner.pack(fill="x", padx=28, pady=(12, 4), before=self.body)
             self.footer.pack(side="bottom", fill="x", padx=28, pady=(0, 6), before=self.body)
         previous, self.body = self.body, tk.Frame(self.main, bg="black" if blank else self.bg)
-        self.light_buttons, self.home_power_buttons, self.blind_buttons, self.level_buttons = [], [], [], []
-        self.programme_buttons, self.scene_marks, self.painting = [], [], None
+        self.painting = None
         try:
             getattr(self, "settings_view" if self.page in SETTINGS else self.page + "_view")()
         except Exception:
@@ -637,16 +633,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             clock_time(datetime.datetime.now(), self.settings["clock_format"]),
         )
         set_changed(self.visitor_date, time.strftime("%A, %d %B"))
-        self.update_connection_badges()
-        self.update_blind_buttons()
-        self.update_recovery_view()
-        self.update_navigation_buttons()
-        self.refresh_confirmation_age()
         self.twin_refresh()
-        if self.page == "home":
-            update(self.climate_label, text=self.climate_text())
-            # One problem at a time: the lighting one, with its buttons, comes first.
-            update(self.fault_label, text="" if self.recovery_label._card.winfo_manager() else self.fault_text())
         self.update_idle()
         self.start_weather()
         self.update_weather()

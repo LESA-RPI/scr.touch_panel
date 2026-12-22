@@ -7,18 +7,9 @@ from panel_guides import DEMO, SUPPORT, GUIDE_SECTIONS
 from panel_twin import web_twin
 from design_tokens import css
 from help_reference import reference
-from room_controls import (
-    SCENES,
-    GRADIENT,
-    PROGRAMMES,
-    BLIND_ACTIONS,
-    PRESETS,
-    PREVIOUS_ON,
-    WHITE_LIGHT,
-    DEFAULT_ROOM_NETWORK_NAME,
-)
+from room_controls import DEFAULT_ROOM_NETWORK_NAME
 from panel_version import VERSION
-from panel_common import CHANNELS, CHANNEL_COLOURS, SETTINGS_PAGES
+from panel_common import SETTINGS_PAGES
 import xml.etree.ElementTree as ET
 
 
@@ -27,7 +18,9 @@ def content():
         "tools": "sliders-horizontal",
         "home": "house",
         "lighting": "lightbulb",
-        "white": "lightbulb",
+        "on": "lightbulb",
+        "return": "arrow-left",
+        "dropdown": "chevron-right",
         "off": "lightbulb-off",
         "scenes": "layers",
         "sensors": "flask-conical",
@@ -72,15 +65,7 @@ def content():
         "version": 1,
         "app_version": VERSION,
         "icons": icons,
-        "scenes": SCENES,
-        "gradient": GRADIENT,
-        "programmes": PROGRAMMES,
-        "presets": PRESETS,
-        "previous_on": PREVIOUS_ON,
-        "white_light": WHITE_LIGHT,
-        "blind_actions": BLIND_ACTIONS,
         "network_name": DEFAULT_ROOM_NETWORK_NAME,
-        "channels": [{"label": name, "colour": colour} for name, colour in zip(CHANNELS, CHANNEL_COLOURS)],
         "settings_pages": SETTINGS_PAGES,
         "guide": list(DEMO),
         "guide_sections": GUIDE_SECTIONS,

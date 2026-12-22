@@ -43,7 +43,7 @@ def test_home_buttons_step_from_the_confirmed_light(view):
     view.request = lambda action, arguments=None: sent.append((action, arguments)) or True
     view.open_home()
     view.room_intent = FID
-    view.update_light_buttons()
+    view.refresh_page()
     view.root.update()
     dimmer, brighter = button(view, "Dimmer"), button(view, "Brighter")
     assert dimmer.winfo_height() >= 44
@@ -51,7 +51,7 @@ def test_home_buttons_step_from_the_confirmed_light(view):
     dimmer.invoke()
     assert sent == [("channels", {"values": [35, 5, 22, 50, 51, 90, 3, 5]})]
     view.recovery.mark_uncertain("An earlier result is not confirmed")
-    view.update_light_buttons()
+    view.refresh_page()
     assert dimmer.cget("state") == "disabled"
     view.worker = None
 

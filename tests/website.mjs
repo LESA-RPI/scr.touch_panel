@@ -129,19 +129,24 @@ try {
   const visitor = async () => {
     const tab = await Tab.start('phone');
     await tab.open(urls.pressed, 'home');
-    await tab.press('Lights off', 'Lights are off');
-    await tab.press('Lights on', 'Lights are on');
+    const lit = (label) => tab.until(label, `document.querySelector('[aria-pressed=true]')?.innerText.trim() === '${label}'`);
+    await tab.press('Lights off');
+    await lit('Lights off');
+    await tab.press('Lights on');
+    await lit('Lights on');
     await tab.open(urls.pressed, 'lights/scenes');
-    await tab.press('Sat', 'Lights are on · Sat');
+    await tab.press('Apply Sat', 'Lights on · Sat');
     await tab.open(urls.pressed, 'settings/clock');
     await tab.press('Time format');
     await tab.press('24-hour');
     await tab.until('the saved choice', "document.querySelector('.list .v').innerText === '24-hour'");
     await tab.open(urls.pressed, 'home');
     await tab.press('Dimmer', '· 90%');
-    await tab.press('Undo', 'Lights are on · Sat');
-    await tab.press('Ready', 'Check connection');
-    await tab.picture('phone-sheet');
+    await tab.press('Undo');
+    await tab.until('the light before', "!document.body.innerText.includes('90%')");
+    await tab.open(urls.pressed, 'settings/system');
+    await tab.press('Restart lights', 'Restart lights?');
+    await tab.picture('phone-question');
   };
   await Promise.all([everyPage('phone', 'light'), everyPage('phone', 'dark'), everyPage('tablet', 'light'),
     everyPage('desktop', 'light'), everyPage('desktop', 'dark'),

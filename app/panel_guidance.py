@@ -131,8 +131,6 @@ class PanelGuidance:
                     button = self.button(card, text_, command)
                     button.config(width=16)
                     button.pack(side="right", padx=GAP, pady=GAP)
-                    if action == "legacy":
-                        self.legacy_button = button
                 self.text(card, text, side="left", expand=True, pady=GAP + 4)
             self.guide_footer(indices, position)
             return
@@ -151,15 +149,8 @@ class PanelGuidance:
         self.label(self.body, topic["title"], "heading").pack(anchor="w")
         self.text(self.body, topic["text"], muted=True, pady=(GAP // 2, GAP))
         if topic.get("actions"):
-            actions = self.row_buttons(
-                self.body,
-                [("Lights on (Fid)", self.lights_on, False),
-                 ("Show Gradient", lambda: self.apply("gradient", immediate=True), False),
-                 ("Go to Lights  ›", lambda: self.open_page("lights"), False)],
-            )
-            actions[1]._gradient = True
-            self.light_buttons.extend(actions[:2])  # disabled whenever the lights are not safe to use
-            self.update_light_buttons()
+            self.painting = self.paint(self.body, self.describe("tour"))
+            self.painting.frame.pack(fill="x")
 
     def guide_footer(self, indices, position):
         buttons = self.row_buttons(self.footer, [

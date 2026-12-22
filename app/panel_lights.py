@@ -1,15 +1,13 @@
 """Lights, blinds and programmes as the buttons see them: what may change now, what was chosen, what was confirmed."""
 
 import json
-import tkinter as tk
-from panel_common import (
-    TOUCH, UNDOABLE, ago, alive, confirmed_power, confirmed_scene, enabled, light_selection, set_changed,
-    update,
-)
+from panel_common import UNDOABLE, ago, confirmed_power, confirmed_scene, light_selection
 from panel_recovery import BLINDS_UNCONFIRMED
 from room_controls import BLIND_ACTIONS, PREVIOUS_ON, UNAVAILABLE_LIGHTING, blind_readiness, light_level, nudged
 from scr_touch_panel_lights import PRESETS
 from time import monotonic
+
+ROUTINE = "Light settings confirmed.", "Lighting ready.", "Current light settings checked."  # nothing to add to the light itself
 
 
 class PanelLights:
@@ -95,7 +93,7 @@ class PanelLights:
             self.lighting_feedback(
                 "The lights cannot be reached. Open Settings → System."
             )
-        self.update_light_buttons()
+        self.refresh_page()
 
     def preset(self, name):
         if name == "Gradient":
@@ -106,18 +104,20 @@ class PanelLights:
     def lights_on(self):
         self.preset("Fid")
 
-    def previous_on(self):
-        self.apply("cct", immediate=True, **PREVIOUS_ON["arguments"])
+    def slider_value(self, item):
+        """The panel's own value behind a slider: what is dragged now, or what the room confirmed."""
+        return self.channel_values[item["field"]] if item["do"] == "channels" else getattr(self, item["field"])
 
-    def cct_apply(self):
-        self.apply("cct", cct=self.cct.get(), intensity=self.intensity.get())
+    def apply_sliders(self, action):
+        if action == "channels":
+            self.apply("channels", values=[value.get() for value in self.channel_values])
+        else:
+            self.apply("cct", cct=self.cct.get(), intensity=self.intensity.get())
 
-    def channels_apply(self):
-        self.apply("channels", values=[item.get() for item in self.channel_values])
-
-    def step_slider(self, variable, low, high, step):
-        variable.set(max(low, min(high, variable.get() + step)))
-        self.cct_apply()
+    def nudge_slider(self, item, sign):
+        value = self.slider_value(item)
+        value.set(max(item["low"], min(item["high"], value.get() + sign * item["nudge"])))
+        self.apply_sliders(item["do"])
 
     def level_change(self, step):
         """What Dimmer or Brighter would send now, or why it cannot; from the newest light asked for."""
@@ -162,12 +162,12 @@ class PanelLights:
 
     def slider_changed(self, scale, action):
         if self.slider_drag == (scale, action, self.view_generation):
-            self.cct_apply() if action == "cct" else self.channels_apply()
+            self.apply_sliders(action)
 
     def slider_released(self, event):
         drag, self.slider_drag = self.slider_drag, None
         if drag and drag[2] == self.view_generation and self.page == "lights":
-            self.cct_apply() if drag[1] == "cct" else self.channels_apply()
+            self.apply_sliders(drag[1])
 
     def sliders_follow(self, action, arguments, response):
         """The sliders show the light the room confirmed, so the next nudge starts from there."""
@@ -251,7 +251,7 @@ class PanelLights:
             return False
         self.light_state = "applying"
         self.lighting_feedback("Moving the blinds…")
-        self.update_light_buttons()
+        self.refresh_page()
         return True
 
     def programme_blocker(self, name):
@@ -275,145 +275,44 @@ class PanelLights:
             return False
         self.light_state = "applying"
         self.lighting_feedback("Asked the room computer to start it…")
-        self.update_light_buttons()
+        self.refresh_page()
         return True
 
-    def update_light_buttons(self):
-        self.update_navigation_buttons()
-        self.update_recovery_view()
-        if self.connection_badge is not None:
-            self.update_connection_badges()
-        ready = not self.lights_blocker()
-        lights = self.lights_now()
-        update(self.idle_lights, text=lights)
-        for card in self.scene_marks:
-            update(card, text="Current" if lights and card._scene == self.confirmed_scene else "")
-        for button in self.light_buttons:
-            needs_gradient = getattr(button, "_gradient", False)
-            update(button, state=enabled(ready and (not needs_gradient or self.light_capabilities.get("gradient"))))
-        update(self.level_label, text=self.level_text())
-        for button, step in self.level_buttons:
-            update(button, state=enabled(not self.level_blocker(step)))
-        self.update_power_highlights()
-        self.update_blind_buttons()
-        for button in self.programme_buttons:
-            update(button, state=enabled(not self.programme_blocker(button._programme)))
-        self.refresh_page()
-
-    def update_blind_buttons(self):
-        state = self.blind_state()
-        for button in self.blind_buttons:
-            update(button, state=enabled(state["available"]))
-        row = self.home_blind_row
-        if alive(row) and state["connected"] != bool(row.winfo_manager()):
-            row.pack(fill="x", pady=(10, 0)) if state["connected"] else row.pack_forget()
-        text = state["detail"] if state["available"] else state["reason"]
-        update(self.blind_status_label, text="Check needed" if state["blocked"] else text)
-
-    def update_power_highlights(self):
-        """Highlight only trusted current power; keep dated readback for history."""
-        current = self.confirmed_power
-        worker, recovery = self.worker, self.recovery
-        available = (
-            current in ("on", "off")
-            and self.confirmed_at is not None
-            and self.args.live_lights
-            and self.light_state == "ready"
-            and self.worker_ready
-            and worker is not None and worker.poll() is None and not worker.stdin.closed
-            and recovery.state["status"] == "normal"
-            and not self.ownership_blocked() and not self.light_busy()
-            and self.page != "legacy" and not self.press_active and not self.closed
-        )
-        for button, power, label in self.home_power_buttons:
-            if button.winfo_exists():
-                selected = available and current == power
-                background = self.accent if selected else self.control
-                foreground = self.selected_ink if selected else self.ink
-                icon_colour = foreground if selected else self.icon_colour
-                style = (background, foreground, icon_colour, selected)
-                if getattr(button, "_power_style", None) == style:
-                    continue
-                button._power_style = style
-                button.config(
-                    bg=background,
-                    highlightbackground=background,
-                    highlightcolor=self.ink if self.keyboard_navigation else background,
-                    fg=foreground,
-                    activeforeground=foreground,
-                    activebackground=background if selected else self.pressed_colour(),
-                    font=self.font("title", selected),
-                    text=label,
-                    image=self.icon(power, icon_colour),
-                )
-
-    def feedback_card(self, parent, padding=8):
-        """Keep dated readback inline; show another line for work or a problem."""
-        if self.feedback_message is None:
-            self.feedback_message = tk.StringVar()
-            self.feedback_detail = tk.StringVar()
-        card = tk.Frame(
-            parent,
-            bg=parent.cget("bg"),
-            highlightbackground=self.border,
-            highlightthickness=0,
-        )
-        card.pack(fill="x", pady=(padding, 0))
-        self.light_feedback_card = card
-        top = tk.Frame(card, bg=card.cget("bg"))
-        top.pack(fill="x")
-        # Undo sits in a fixed slot on the right, so it appearing never moves anything.
-        slot = self.fixed(top, 150, TOUCH, side="right", anchor="n")
-        card._undo = self.button(slot, "Undo", self.undo_light_change)
-        card._undo.config(image=self.icon("return", self.ink, 20), compound="left")
-        message = self.text(top)
-        message.config(textvariable=self.feedback_message, font=self.font(bold=True))
-        detail = self.text(top, muted=True, pady=(2, 0))
-        detail.config(textvariable=self.feedback_detail)
-        card._message, card._detail = message, detail
-        self.recovery_contents(card)
-        self.refresh_confirmation_age()
+    def current_power(self):
+        """"on" or "off" when that is known to be true now, or None. An older reading is only told with its age."""
+        worker = self.worker
+        known = (self.confirmed_at is not None and self.args.live_lights and self.light_state == "ready"
+                 and self.worker_ready and worker is not None and worker.poll() is None and not worker.stdin.closed
+                 and self.recovery.state["status"] == "normal" and not self.ownership_blocked()
+                 and not self.light_busy() and self.page != "legacy" and not self.closed)
+        return self.confirmed_power if known else None
 
     def lighting_feedback(self, message):
         problem = self.light_problem
         self.light_message = message + (" " + problem if problem else "")
-        self.refresh_confirmation_age()
+        self.refresh_page()
 
-    def refresh_confirmation_age(self):
-        if self.feedback_message is not None:
-            suffix = "" if self.confirmed_at is None else " · " + ago(monotonic() - self.confirmed_at)
-            recovery = self.recovery_snapshot() if self.args.live_lights else {"status": "normal"}
-            set_changed(
-                self.feedback_message,
-                recovery["title"] if recovery["status"] not in ("normal", "writing") else self.light_message,
-            )
-            recent = self.confirmed_light
-            if suffix:
-                power = {"on": "Lights on", "off": "Lights off"}.get(self.confirmed_power)
-                said = power if power == "Lights off" else recent.replace(" scene", "") or power
-                recent = "Last confirmed: " + (said or "not known") + suffix
-            elif recent == "Not checked":
-                recent = "Lighting not checked yet."
-            set_changed(self.feedback_detail, recent)
-            card = self.light_feedback_card
-            if alive(card):
-                routine = (
-                    self.light_message in ("Light settings confirmed.", "Lighting ready.")
-                    and self.light_state == "ready"
-                    and recovery["status"] == "normal"
-                    and not any(getattr(self, name, None) for name in (
-                        "pending", "queued_intent", "release_target", "closing"
-                    ))
-                )
-                message = card._message
-                if routine and message.winfo_manager():
-                    message.pack_forget()
-                elif not routine and not message.winfo_manager():
-                    message.pack(fill="x", before=card._detail)
-                offer = self.undo_available()
-                if offer != bool(card._undo.winfo_manager()):
-                    card._undo.pack(fill="both", expand=True) if offer else card._undo.pack_forget()
-                colour = self.warning if self.light_state == "failed" or recovery.get("needs_staff") else self.ink
-                if message.cget("fg") != colour:
-                    message.config(fg=colour)
-        self.update_power_highlights()
+    def lights_in_trouble(self):
+        """Something about the lights or blinds needs a person, or is being put right."""
+        return self.args.live_lights and bool(
+            self.recovery_snapshot(ignore_touch=True)["status"] not in ("normal", "writing")
+            or self.light_problem or self.blind_state()["blocked"])
+
+    def lights_said(self):
+        """What the lights are doing, for both front ends: (title, more, tone)."""
+        state = self.recovery_snapshot(ignore_touch=True) if self.args.live_lights else {"status": "normal"}
+        age = "" if self.confirmed_at is None else ago(monotonic() - self.confirmed_at)
+        name = self.confirmed_light.replace(" scene", "")
+        last = "Lights off" if self.confirmed_power == "off" else "Lights on · " + name if self.confirmed_power else name
+        if state["status"] not in ("normal", "writing"):
+            title = state["title"]
+        elif self.light_message.startswith(ROUTINE) and age and self.light_state == "ready" and not (
+                self.pending or self.queued_intent or self.release_target or self.closing):
+            title = last
+        else:
+            title = self.light_message
+        words = [self.problem_text()] if self.lights_in_trouble() else []
+        if age:
+            words.append("Confirmed %s." % age if title == last else "Last confirmed: %s, %s." % (last, age))
+        warning = self.light_state == "failed" or self.light_problem or state.get("needs_staff")
+        return title, " ".join(words).strip(), "warning" if warning else ""

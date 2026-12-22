@@ -1,18 +1,16 @@
 // Routing, drawing and input. Pages are pure markup; app.css alone fits them to the screen.
 import { store, onChange, poll, send, notify } from './api.js';
 import { esc, icon, applyStyles, progress, num, morph } from './ui.js';
-import { button, chip } from './blocks.js';
-import { home } from './home.js';
-import { lights } from './lights.js';
+import { button, chip, status } from './blocks.js';
 import { help, topic } from './help.js';
 import { tour, spotAt } from './tour.js';
-import { settings, settingsTitle, connection } from './settings.js';
-import { question } from './painter.js';
+import { settings, settingsTitle } from './settings.js';
+import { page as described, question } from './painter.js';
 
 // page: [icon, name in the menu, heading, markup, title of an opened subpage]
 const PAGES = {
-  home: ['home', 'Home', '<span class="long">Smart </span>Conference Room', () => home()],
-  lights: ['lighting', 'Lights', 'Lights', (rest) => lights(rest || 'white')],
+  home: ['home', 'Home', '<span class="long">Smart </span>Conference Room', () => described('home')],
+  lights: ['lighting', 'Lights', 'Lights', (rest) => described(`lights/${rest || 'white'}`)],
   guide: ['help', 'Help', 'Help', (rest) => help(rest && Number(rest)), (rest) => topic(rest)?.title],
   tour: ['tour', 'Tour', 'Room tour', (rest) => tour(Number(rest))],
   settings: ['tools', 'Settings', 'Settings', (rest) => settings(rest), (rest) => rest && settingsTitle(rest)],
@@ -20,7 +18,7 @@ const PAGES = {
 const $ = (id) => document.getElementById(id);
 const dark = matchMedia('(prefers-color-scheme: dark)');
 const theme = new URLSearchParams(location.search).get('theme'); // ?theme=dark|light for pictures
-let asked = null; // the open dialog: 'status', or the button or choice that opened it
+let asked = null; // the button or choice whose question is open
 let ticked = false; // the box in that dialog
 let interacting = false; // a finger is down: don't redraw under it
 
@@ -47,26 +45,26 @@ function render() {
   draw($('tabbar'), menu);
   const legacy = store.reachable && store.state?.page === 'legacy'
     ? `<div class="notice"><p>The original app is open on the touch panel.</p>${button('home', 'Return panel to Home')}</div>` : '';
-  const { text, warn } = store.notice || {};
+  const now = status(), { text, warn } = store.notice || {};
+  const away = store.lastOk && !(store.reachable && store.state?.available) ? `<p class="notice"><b>${esc(now.label)}</b> ${esc(now.detail)}</p>` : '';
   draw($('page'), `${legacy}${text ? `<p class="notice ${warn ? 'warn-text' : ''}" role="alert">${esc(text)} <button class="link" data-dismiss>Dismiss</button></p>` : ''}
     <header class="pagehead ${sub ? 'sub' : ''}">${sub ? `<a class="back" href="#${page}" aria-label="Back">${icon('chevron-left')}</a>` : ''}
-      <h1><span class="main">${heading} <small class="beta">Beta</small></span>${sub ? `<span class="subtitle">${esc(sub)}</span>` : ''}</h1>${chip()}</header>
+      <h1><span class="main">${heading} <small class="beta">Beta</small></span>${sub ? `<span class="subtitle">${esc(sub)}</span>` : ''}</h1>${chip()}</header>${away}
     ${store.content && store.lastOk ? body(rest) : '<p class="muted">Connecting to the touch panel…</p>'}`);
   if (asked) {
-    draw($('sheet').firstElementChild, asked === 'status' ? connection() : question(asked, ticked));
+    draw($('sheet').firstElementChild, question(asked, ticked));
     if (!$('sheet').open) $('sheet').showModal();
   } else if ($('sheet').open) $('sheet').close();
 }
 
 // ---------- Input ----------
 document.addEventListener('click', async ({ target }) => {
-  const el = target.closest('[data-cmd],[data-status],[data-ask],[data-dismiss],[data-close],[data-spot],#sheet a');
+  const el = target.closest('[data-cmd],[data-ask],[data-dismiss],[data-close],[data-spot],#sheet a');
   if (target === $('sheet')) asked = null; // outside the dialog
   if (!el || el.disabled) return render();
   interacting = false;
   const { cmd, args, label } = el.dataset;
-  if ('status' in el.dataset) asked = 'status';
-  else if (el.dataset.ask) [asked, ticked] = [JSON.parse(el.dataset.ask), false];
+  if (el.dataset.ask) [asked, ticked] = [JSON.parse(el.dataset.ask), false];
   else if (cmd) {
     if (el.closest('#sheet')) asked = null;
     await send(cmd, JSON.parse(args), label);
@@ -91,14 +89,14 @@ document.addEventListener('input', ({ target }) => {
 });
 document.addEventListener('change', async ({ target }) => {
   if (target.matches('[data-tick]')) ticked = target.checked;
-  const { slide, args, field, name, unit } = target.dataset;
+  const { slide, args, field, name } = target.dataset;
   if (slide) {
     interacting = false;
     const command = JSON.parse(args), value = Number(target.value);
     if (command.values) command.values[field] = value;
     else command[field] = value;
     drawn.delete($('page')); // a refused change puts the slider back
-    await send(slide, command, `${name} ${num(value)}${unit}`);
+    await send(slide, command, `${name} ${num(value)}`);
   }
   render();
 });

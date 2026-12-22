@@ -35,14 +35,14 @@ state before continuing. The browser never automatically resends a command.
 |---|---|
 | `version`, `app_version`, `build_commit` | Schema 1, shared About version and build identifier. |
 | `session`, `revision`, `page`, `timezone` | Panel run ID, `session:control_sequence:view_generation`, the page on the panel and configured timezone. Pages are `home`, `lights`, `help`, `tour`, the settings pages `screen`, `appearance`, `clock`, `system`, `power`, `about`, then `saver`, `blank` and `legacy`. |
-| `status` | One answer to how the room is, for the header, status dialog and System: `key`, `label`, `icon`, `tone` (`good`, `busy`, `warning`, `off`) and `detail`. |
+| `status` | One answer to how the room is, for the header and System: `key`, `label`, `icon`, `tone` (`good`, `busy`, `warning`, `off`) and `detail`. |
 | `can` | One entry per controller command: `""` when it may be sent now, otherwise the reason not. `execute()` reads the same rules, so a button and the panel cannot disagree. |
 | `busy` | A touch, a pending or queued change, or a handoff is under way. |
 | `place` | Forecast area label. |
 | `lights` | `capabilities` (`gradient`, `programmes` when advertised), `programme`, `level` (as Home shows it), `state`, guarded `power` and `scene` (null when the lights cannot be changed now), and input `cct`, `intensity`, `channels`. Historical readback uses `confirmed_power`, `fixture_words`, `recent`, `confirmed_age_s`. Feedback uses `message`, `problem`. |
 | `twin` | The tour's live picture as the panel draws it: `lights` (one colour per light from confirmed readings, null when off, empty until read) and `live` (status line). |
 | `preferences` | Every key of the `SETTINGS` table in `app/preferences.py` with its saved value, plus `resolved_theme`. |
-| `pages` | The settings pages as lists of blocks, exactly as the touch panel draws them (`app/panel_pages.py` names the kinds). A button carries its command (`do`, `args`), `why` it cannot run now ("" when it can), the question to `ask` first and `touch_only`. `steps` holds the buttons beside help steps. |
+| `pages` | Home, Lights (`lights/<tab>`) and the settings pages as lists of blocks, exactly as the touch panel draws them (`app/panel_pages.py` names the kinds). A button carries its command (`do`, `args`), `why` it cannot run now ("" when it can), the question to `ask` first and `touch_only`. `steps` holds the buttons beside help steps. |
 | `blinds` | Readiness with `enabled` (saved permission, allowed by default), `connected`, `available`, `detail`, `reason`. |
 | `blinds.blocked` | Boolean. A blind result is unconfirmed and needs acknowledgement through Check connection. |
 | `weather`, `weather_age_s` | Cached `temperature_f`, `temperature_c`, `condition`, `code`, `sunrise`, `sunset`, `model_time`. Optional `feels_like_f`, `high_f`, `low_f` have corresponding `_c` values. Optional `rain_chance` is today's maximum forecast probability, 0–100. Age is monotonic. |
@@ -174,9 +174,7 @@ events with `epoch_s`, `pid` and `baseline` when established.
 
 Run `python app/export_room_content.py browser/room-content.json` after editing shared content.
 It regenerates schema-1 JSON and `browser/tokens.css` from the panel sources. Tests check drift.
-The export includes `version`, `app_version`, `icons`,
-`scenes`, `gradient`, `programmes`, `presets`, `previous_on`, `white_light`,
-`blind_actions`, `network_name` (default), `channels`, `settings`, `guide`,
+The export includes `version`, `app_version`, `icons`, `network_name` (default), `settings_pages`, `guide`,
 `guide_sections`, `twin` and `help`. Icons are arrays of SVG `tag`/`attributes` records.
 
 Help has `title`, `text`, `commands`, `reference`. The reference exposes

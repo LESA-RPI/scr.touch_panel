@@ -65,6 +65,7 @@ class Room:
         else:
             words = [20000 if values.get("intensity", 1) else 0] * 8
         reply = {"state": "completed", "fixtures": 10, "words": words, "fixture_words": [[light, words] for light in FIXTURES]}
+        self.panel.light_message = "Light settings confirmed."
         self.panel.set_confirmed(light_selection(action, values), reply)
         self.panel.remember_for_undo(action, values, reply)
         self.panel.sliders_follow(action, values, reply)

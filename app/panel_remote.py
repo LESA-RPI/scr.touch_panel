@@ -13,7 +13,8 @@ def blockers(panel, touch=False):
     this and check it again when pressed. A `touch` at the panel does not wait for itself or for its own dialog."""
     busy = ("The panel is busy. Wait for the current touch or command to finish."
             if panel.light_busy() or panel.press_active and not touch else "")
-    lights = busy or panel.lights_blocker()
+    waits = "" if touch else busy  # a touch may choose the next light while one is on its way: apply() keeps the newest
+    lights = waits or panel.lights_blocker()
     dialog = "Someone is using a dialog on the touch panel." if panel.dialog_open() and not touch else ""
     blinds, power = panel.blind_state(), panel.power_snapshot()
     return {
@@ -22,8 +23,8 @@ def blockers(panel, touch=False):
         "gradient": lights or ("" if panel.light_capabilities.get("gradient")
                                else "Gradient is not available right now."),
         "undo": lights or ("" if panel.undo_available() else "Nothing to undo."),
-        "dimmer": busy or panel.level_blocker(-1),
-        "brighter": busy or panel.level_blocker(1),
+        "dimmer": waits or panel.level_blocker(-1),
+        "brighter": waits or panel.level_blocker(1),
         "restart": busy or dialog or panel.restart_lights_blocker() or "",
         "programme": busy or panel.programme_blocker("Sun"),
         "stop": busy or panel.programme_blocker("Stop"),

@@ -34,7 +34,7 @@ def recoverable(tmp_path, monkeypatch):
     view.lighting_feedback = view.messages.append
     view.emit = lambda event, **values: view.events.append((event, values))
     view.cancel_intent = lambda: setattr(view, "queued_intent", None)
-    view.update_light_buttons = view.update_recovery_view = view.activity = lambda *unused: None
+    view.refresh_page = view.activity = lambda *unused: None
     view.poll_journal = view.poll_power = view.poll_weather = lambda: None
     view.power_busy = lambda: False
     monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: pytest.fail("No external process is allowed"))

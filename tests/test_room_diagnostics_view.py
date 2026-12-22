@@ -4,7 +4,8 @@ from panel_recovery import BLINDS_UNCONFIRMED
 from types import SimpleNamespace
 
 import pytest
-from helpers import button, fake_room_actions, panel, shared_worker, widgets, words
+from room_controls import BLIND_ACTIONS
+from helpers import button, fake_room_actions, panel, shared_worker, shown, widgets, words
 
 
 import panel_recovery
@@ -57,14 +58,14 @@ def test_restart_and_legacy_controls_show_current_blocker_at_panel_size(view, th
     assert button(view, "Legacy").cget("state") == "normal"
 
     view.room_actions.running = "restart-lights"
-    view.update_light_buttons()
+    view.refresh_page()
     assert view.connection_badge.cget("text") == "Restarting"
     assert button(view, "Restarting…").cget("state") == "disabled"
     assert button(view, "Legacy").cget("state") == "disabled"
 
     view.room_actions.running = None
     view.recovery.begin_restart()
-    view.update_light_buttons()
+    view.refresh_page()
     assert view.connection_badge.cget("text") == "Check needed"
     assert button(view, "Legacy").cget("state") == "disabled"
 
@@ -97,15 +98,19 @@ def test_contextual_status_opens_visible_lighting_recovery_without_a_room_action
     view.worker = None
 
 
+def blind_buttons(view):
+    view.root.update()
+    names = [label for _, label in BLIND_ACTIONS]
+    return [w for w in widgets(view.body) if isinstance(w, panel.tk.Button) and w.winfo_ismapped() and w.cget("text") in names]
+
+
 def test_home_and_system_blind_status_follow_connection_permission_and_busy_state(view):
     worker = shared_worker(view)
-    controls = tuple(view.blind_buttons)
-    assert len(controls) == 3
     view.settings["blinds_enabled"], view.blinds_connected = False, False
     view.tick()
-    assert view.blind_status_label.cget("text") == "Not connected"
+    assert "Not connected" in words(view)
     view.root.update()
-    assert not any(control.winfo_ismapped() for control in controls), "one line, no dead buttons"
+    assert not blind_buttons(view), "one line, no dead buttons"
     view.open_page("system")
     assert "Not connected" in words(view)
     view.adapter_metadata({"blinds_connected": True})
@@ -120,24 +125,21 @@ def test_home_and_system_blind_status_follow_connection_permission_and_busy_stat
     view.pending = None
     view.open_home()
     view.root.update()
-    controls = view.blind_buttons
-    assert len(controls) == 3
-    assert all(control.winfo_ismapped() and control.cget("state") == "normal" for control in controls)
+    controls = blind_buttons(view)
+    assert len(controls) == 3 and all(control.cget("state") == "normal" for control in controls)
     view.adapter_metadata({"blinds_connected": False})
     view.tick()
-    assert view.blind_status_label.cget("text") == "Not connected"
+    assert "Not connected" in words(view)
     view.root.update()
-    assert all(not control.winfo_ismapped() and control.cget("state") == "disabled" for control in controls)
+    assert not blind_buttons(view)
 
     view.recovery.begin_write("blind-test", blind=True)
     view.recovery.finish_write("blind-test")
     view.tick()
     view.root.update()
     assert (view.root.winfo_width(), view.root.winfo_height()) == (1280, 800)
-    assert view.recovery_button.winfo_ismapped()
-    assert view.recovery_label.cget("text") == BLINDS_UNCONFIRMED
-    assert view.recovery_label.winfo_height() >= view.recovery_label.winfo_reqheight()
-    assert all(button.cget("state") == "normal" for button, _, _ in view.home_power_buttons)
+    assert any(BLINDS_UNCONFIRMED in text for text in words(view))
+    assert all(control.cget("state") == "normal" for control in shown(view, "Check connection", "Lights on", "Lights off"))
     view.open_page("system")
     view.root.update()
     assert BLINDS_UNCONFIRMED in words(view)

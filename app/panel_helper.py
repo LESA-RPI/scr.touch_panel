@@ -379,7 +379,7 @@ class PanelHelper:
             self.status_text.set(detail if action == "blind" else detail + (" " + RECONNECTING if self.reconnect_after_exit else " Press Check connection to try again."))
         elif self.queued_intent and self.intent_timer is None:
             self.dispatch_intent()
-        self.update_light_buttons()
+        self.refresh_page()
 
     def adapter_metadata(self, response):
         previous = self.blinds_connected
@@ -422,7 +422,7 @@ class PanelHelper:
             self.power_after_release(worker.returncode)
         elif target == "check_connection":
             self.start_worker(legacy_return=True)
-        self.update_light_buttons()
+        self.refresh_page()
         return False
 
     def show_recovery_saved(self):
@@ -433,7 +433,7 @@ class PanelHelper:
             if recovery.error:
                 self.fail_worker("Lighting state could not be saved. Ask at the CSCMS Suite (CII 7015).")
             else:
-                self.update_light_buttons()
+                self.refresh_page()
 
     def fail_worker(self, message, lost="The lights did not confirm the last change."):
         """The one way a helper failure ends: nothing pending, nothing resent, helper told to stop.
@@ -455,4 +455,4 @@ class PanelHelper:
         self.cancel_intent()
         self.status_text.set(message)
         self.lighting_feedback(RECONNECTING if self.reconnect_after_exit else "The lights cannot be controlled. Press Check connection to try again.")
-        self.update_light_buttons()
+        self.refresh_page()

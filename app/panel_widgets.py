@@ -6,7 +6,6 @@ import tkinter as tk
 from design_tokens import THEMES
 from io import BytesIO
 from panel_common import FONT, GAP, TEXT, TIPS, TOUCH
-from preferences import SETTINGS
 
 
 class PanelWidgets:
@@ -54,12 +53,6 @@ class PanelWidgets:
         button.config(image=self.icon(icon, self.icon_colour, 24), compound="left", anchor="w")
         return button
 
-    def text_link(self, parent, text, action):
-        """Words that open a page, without a box around them."""
-        button = self.button(parent, text + "  ›", action)
-        button.config(bg=parent.cget("bg"), highlightbackground=parent.cget("bg"), padx=0)
-        return button
-
     def button(self, parent, text, action, accent=False, size="body"):
         """TOUCH tall in any font: the padding is whatever the text leaves over."""
         button = tk.Button(
@@ -101,12 +94,6 @@ class PanelWidgets:
             and self.light_state != "failed"
         ):
             tip = TIPS.get(text)
-            if text in ("Fid", "Sat", "Dul"):
-                tip = (
-                    "Applies the room's "
-                    + text
-                    + " spectral scene to all lights. The name matches Legacy."
-                )
             if tip:
                 self.status_text.set(tip)
 
@@ -188,36 +175,6 @@ class PanelWidgets:
             activebackground=self.pressed_colour(), activeforeground=self.ink, activeborderwidth=6,
         )
         return menu
-
-    def setting(self, parent, key):
-        """A saved setting: name on the left, its current value on the right."""
-        item = SETTINGS[key]
-        frame = tk.Frame(parent, bg=parent.cget("bg"))
-        frame.pack(fill="x", pady=(0, 2 * GAP))
-        row = tk.Frame(frame, bg=frame.cget("bg"))
-        row.pack(fill="x")
-        self.label(row, item.title).pack(side="left")
-        values = dict(item.choices)
-        self.selector(row, list(values), next(label for label, value in item.choices if value == self.settings[key]),
-                      lambda label: self.choose(key, values[label])).pack(side="right")
-        if item.note:
-            self.note(frame, item.note)
-
-    def action_grid(self, parent, items, columns=2):
-        """Buttons with a one-line note under each, read left to right, top to bottom."""
-        grid = tk.Frame(parent, bg=parent.cget("bg"))
-        grid.pack(fill="x")
-        buttons = []
-        for index, (text, action, note) in enumerate(items):
-            row, column = divmod(index, columns)
-            grid.columnconfigure(column, weight=1, uniform="actions")
-            cell = tk.Frame(grid, bg=grid.cget("bg"))
-            cell.grid(row=row, column=column, sticky="nsew", padx=(0 if column == 0 else GAP, 0), pady=(0, GAP))
-            button = self.button(cell, text, action)
-            button.pack(fill="x")
-            self.note(cell, note)
-            buttons.append(button)
-        return buttons
 
     def row_buttons(self, parent, items, height=TOUCH, gap=GAP):
         row = tk.Frame(parent, bg=parent.cget("bg"), height=height)

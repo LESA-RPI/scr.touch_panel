@@ -102,17 +102,17 @@ def try_lights(finger, read):
     steps = [("Home > Lights on", "on", "Fid"), ("Dimmer", "on", None), ("Dimmer", "on", None), ("Brighter", "on", None),
              ("Brighter", "on", "Fid"), ("Home > Lights off", "off", "Off"), ("Undo", "on", None),
              ("Lights > Scenes", None, None)]
-    steps += [((270 + 540 * (n % 2), 304 + 146 * (n // 2)), "on", name) for n, name in enumerate(("Fid", "Sat", "Dul", "Gradient"))]
+    steps += [("Apply " + name, "on", name) for name in ("Fid", "Sat", "Dul", "Gradient")]
     steps += [("Programmes > Start Sun", None, None), ("Stop programmes", None, None), ("Start Circ", None, None),
               ("Stop programmes", None, None), ("Home > Lights off", "off", "Off")]
     for step, power, scene in steps:
         started = time.monotonic()
-        for label in (step.split(" > ") if isinstance(step, str) else ["%d,%d" % step]):
+        for label in step.split(" > "):
             finger.press(label)
         lights = lights_settled(read)
         wrong = (lights["state"] != "ready" or power and lights["confirmed_power"] != power
                  or scene and lights["scene"] != scene)
-        print("%-28s %-7s %-9s %.1f s%s" % (step if isinstance(step, str) else scene, lights["confirmed_power"],
+        print("%-28s %-7s %-9s %.1f s%s" % (step, lights["confirmed_power"],
                                             lights["scene"], time.monotonic() - started, "  WRONG" if wrong else ""), flush=True)
         failures += [step] if wrong else []
     if found["confirmed_power"] == "on":

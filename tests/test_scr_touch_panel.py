@@ -35,14 +35,6 @@ def test_lights_on_uses_fid_channel_mixture():
     assert sent == [("channels", {"immediate": True, "values": list(adapter.PRESETS["Fid"])})]
 
 
-def test_previous_on_preserves_former_white_light_setting():
-    state = bare_panel()
-    sent = []
-    state.apply = lambda action, **kwargs: sent.append((action, kwargs))
-    state.previous_on()
-    assert sent == [("cct", {"immediate": True, "cct": 3500, "intensity": 1000})]
-
-
 def test_sliders_show_the_light_the_room_confirmed():
     state = bare_panel(confirmed_power="off")
     state.sliders_follow("channels", {}, {"words": [0] * 8})
@@ -200,7 +192,7 @@ def test_latest_touch_intent_is_copied_serialized_and_cancelled_before_release(
         return True
 
     state.request = request
-    state.update_light_buttons = lambda: None
+    state.refresh_page = lambda: None
     values = [10] * 8
     state.apply("channels", values=values)
     values[0] = 99
@@ -264,7 +256,7 @@ def test_button_intents_dispatch_without_slider_delay_but_stay_serialized():
 
     state.root = SimpleNamespace(after=delayed, after_cancel=cancelled.append)
     state.status_text = SimpleNamespace(set=lambda value: None)
-    state.update_light_buttons = lambda: None
+    state.refresh_page = lambda: None
 
     def request(action, arguments):
         sent.append((action, arguments))
@@ -347,7 +339,7 @@ def test_slow_adapter_initialization_sends_fresh_request_once_and_honors_exit(
         state.closed, state.page = False, "home"
         state.status_text = SimpleNamespace(set=lambda value: None)
         state.emit = lambda *args, **kwargs: None
-        state.cancel_intent = state.update_light_buttons = (
+        state.cancel_intent = state.refresh_page = (
             lambda: None
         )
         state.start_worker()
@@ -397,11 +389,10 @@ def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch
     state.recovery.begin_write("one")  # as request() does before sending
     state.release_target = state.queued_intent = state.intent_timer = None
     state.poll_journal = state.poll_weather = (
-        state.update_light_buttons
+        state.refresh_page
     ) = lambda: None
     state.emit = lambda *args, **kwargs: None
     state.root = SimpleNamespace(after=lambda *args: None)
-    feedback = capture_lighting_feedback(state)
     status = []
     state.status_text = SimpleNamespace(set=status.append)
     monkeypatch.setattr(select, "select", lambda *args: ([], [], []))
@@ -420,7 +411,7 @@ def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch
     assert state.confirmed_intent == ("cct", {"cct": 3500, "intensity": 1000})
     assert (
         state.pending is None
-        and "3500 K white · 53%" in feedback["feedback_detail"]
+        and "3500 K white · 53%" in state.lights_said()[0]
     )
     assert status[-1] == ""
     confirmed_at = state.confirmed_at
@@ -443,7 +434,7 @@ def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch
         state.light_state == "failed"
         and state.confirmed_light == "3500 K white · 53%"
     )
-    assert state.confirmed_at == confirmed_at and "1 min ago" in feedback["feedback_detail"]
+    assert state.confirmed_at == confirmed_at and "1 min ago" in state.lights_said()[1]
     assert raw[-1]["detail"] == failure["detail"]
     assert "could not be confirmed" in status[-1]
 
@@ -568,32 +559,11 @@ def test_idle_guards_and_wake_do_not_dispatch_a_touch(monkeypatch):
     assert ago(None) == "not yet"
 
 
-def capture_lighting_feedback(state):
-    values = {}
-    vars(state.args).update(live_lights=False)
-    state.light_message, state.confirmed_at = "Settings confirmed.", 0
-    for name in ("feedback_message", "feedback_detail"):
-        setattr(state, name, SimpleNamespace(
-            get=lambda name=name: values.get(name, ""),
-            set=lambda value, name=name: values.__setitem__(name, value),
-        ))
-    return values
-
-
-@pytest.mark.parametrize("recent,expected", [
-    ("Not checked", "Lighting not checked yet."),
-    ("Programme request accepted; live state unavailable", "Programme request accepted; live state unavailable"),
-    ("Session ended", "Session ended"),
-])
-def test_untimed_feedback_does_not_claim_confirmed_lighting(recent, expected):
-    state = bare_panel()
-    state.confirmed_light, state.confirmed_power = recent, "on"
-    feedback = capture_lighting_feedback(state)
-    state.confirmed_at = None
-    state.light_message = "Sending a lighting request. Waiting for confirmation."
-    state.refresh_confirmation_age()
-    assert feedback["feedback_detail"] == expected
-    assert feedback["feedback_message"] == state.light_message
+@pytest.mark.parametrize("recent", ["Programme started", "Session ended"])
+def test_a_request_without_a_reading_does_not_claim_confirmed_lighting(recent):
+    state = bare_panel(confirmed_light=recent, confirmed_power="on", light_state="ready",
+                       light_message="Asked the room computer to start it…")
+    assert state.lights_said() == ("Asked the room computer to start it…", "", "")
 
 
 @pytest.mark.parametrize("queued,pending,light_state,blocked,message,expected", [
@@ -610,7 +580,7 @@ def test_navigation_cancels_only_unsent_selection_wording(
     state = bare_panel()
     set_clock(monkeypatch, lambda: 60)
     state.confirmed_light, state.confirmed_power = "Fid scene", "on"
-    feedback = capture_lighting_feedback(state)
+    state.confirmed_at = 0
     state.light_message = message
     state.pending, state.light_state = pending, light_state
     state.ownership_blocked = lambda: blocked
@@ -621,55 +591,43 @@ def test_navigation_cancels_only_unsent_selection_wording(
     state.root = SimpleNamespace(after_cancel=cancelled.append)
     state.render = lambda: rebuilt.append(state.lighting_tab)
     state.request = lambda *args: pytest.fail("Cancelled navigation must not send or replay a room action")
-    state.refresh_confirmation_age()
+    state.refresh_page()
     state.choose_lighting_tab("scenes")
     state.dispatch_intent()
     assert state.queued_intent is state.intent_timer is state.slider_drag is None
     assert state.view_generation == 1 and rebuilt == ["scenes"]
     assert cancelled == ([7] if queued else [])
     assert state.light_message == (expected or message)
-    assert feedback["feedback_message"] == (expected or message)
-    assert feedback["feedback_detail"] == "Last confirmed: Fid · 1 min ago"
+    assert state.lights_said()[:2] == (expected or message, "Last confirmed: Lights on · Fid, 1 min ago.")
 
 
-def test_compact_feedback_keeps_progress_and_warning_beside_dated_readback(monkeypatch):
-    state = bare_panel()
+def ready_panel(monkeypatch, **values):
+    """Lights read 1 minute ago and ready to use."""
     set_clock(monkeypatch, lambda: 60)
-    state.light_state, state.confirmed_power, state.confirmed_light = "ready", "on", "Fid scene"
-    state.ink, state.warning = "ink", "warning"
-    state.pending = state.queued_intent = state.release_target = state.closing = None
-    feedback = capture_lighting_feedback(state)
-    state.light_message = "Light settings confirmed."
-    layout, options = {"manager": "pack"}, {"fg": "ink"}
-    message = SimpleNamespace(
-        winfo_manager=lambda: layout["manager"],
-        pack_forget=lambda: layout.update(manager=""),
-        pack=lambda **kwargs: layout.update(manager="pack", **kwargs),
-        cget=options.get,
-        config=lambda **kwargs: options.update(kwargs),
-    )
-    card = state.light_feedback_card = SimpleNamespace(
-        winfo_exists=lambda: True, _message=message, _detail=object(), _undo=SimpleNamespace(winfo_manager=lambda: ""),
-    )
-    state.refresh_confirmation_age()
-    assert not message.winfo_manager()
-    assert feedback["feedback_detail"] == "Last confirmed: Fid · 1 min ago"
-    for flag in ("pending", "queued_intent", "release_target", "closing"):
-        setattr(state, flag, True)
-        state.refresh_confirmation_age()
-        assert message.winfo_manager() and layout["before"] is card._detail
-        assert feedback["feedback_detail"].endswith("· 1 min ago")
-        setattr(state, flag, None)
-        state.refresh_confirmation_age()
-        assert not message.winfo_manager()
-    state.light_state, state.light_message = "failed", "Result unconfirmed. Controls disabled."
-    state.refresh_confirmation_age()
-    assert message.winfo_manager()
-    assert feedback["feedback_message"] == "Result unconfirmed. Controls disabled."
-    assert feedback["feedback_detail"] == "Last confirmed: Fid · 1 min ago"
+    state = bare_panel(**dict(dict(
+        light_state="ready", light_message="Light settings confirmed.", confirmed_at=0, confirmed_power="on",
+        confirmed_light="Fid scene", confirmed_scene="Fid", worker_ready=True,
+        worker=SimpleNamespace(poll=lambda: None, stdin=BytesIO())), **values))
+    state.args.live_lights = True
+    return state
 
 
-def test_home_power_highlight_uses_confirmed_readback_and_clears_during_changes(monkeypatch):
+def test_what_the_lights_say_always_comes_with_its_age(monkeypatch):
+    state = ready_panel(monkeypatch)
+    assert state.lights_said() == ("Lights on · Fid", "Confirmed 1 min ago.", "")
+    state.light_message = "Sending: Sat"
+    state.queued_intent = ("channels", {}, 0)
+    assert state.lights_said() == ("Sending: Sat", "Last confirmed: Lights on · Fid, 1 min ago.", "")
+    state.queued_intent, state.confirmed_power = None, "off"
+    state.light_message = "Lighting ready."
+    assert state.lights_said()[0] == "Lights off"
+    state.light_state = "failed"
+    title, words, tone = state.lights_said()
+    assert title == "The lights are not connected" and tone == "warning"
+    assert "Press Check connection" in words and words.endswith("Last confirmed: Lights off, 1 min ago.")
+
+
+def test_only_a_trusted_reading_marks_the_current_light(monkeypatch):
     assert confirmed_power({"state": "ready", "baseline": "Off"}) == "off"
     assert confirmed_power({"state": "ready", "baseline": "Fid"}) == "on"
     assert confirmed_power({"state": "completed", "words": [0] * 8}) == "off"
@@ -683,91 +641,32 @@ def test_home_power_highlight_uses_confirmed_readback_and_clears_during_changes(
         {"state": "completed", "intensity": 0},
     ):
         assert confirmed_power(reply) is None
-    state = bare_panel()
-    set_clock(monkeypatch, lambda: 60)
-    state.light_state, state.confirmed_power = "ready", "off"
-    state.confirmed_light = "Off scene"
-    state.pending = state.queued_intent = state.release_target = state.closing = None
-    state.control, state.ink, state.icon_colour, state.border = (
-        "neutral",
-        "ink",
-        "icon",
-        "border",
-    )
-    state.icon = lambda *args: None
-    state.accent, state.selected_ink = "confirmed", "page"
-    state.page, state.worker_ready = "home", True
-    state.worker = SimpleNamespace(poll=lambda: None, stdin=BytesIO())
-    state.recovery = SimpleNamespace(restart_pending=False, state={"status": "normal"}, error=None, pending=False)
-    state.recovery_snapshot = lambda **kwargs: {
-        "status": state.recovery.state["status"], "title": "Lighting unavailable",
-    }
-    state.power_busy = lambda: False
-    buttons = [
-        SimpleNamespace(winfo_exists=lambda: True, config=lambda **kw: None)
-        for _ in range(2)
-    ]
-    for button in buttons:
-        button.config = lambda button=button, **kw: setattr(button, "options", kw)
-    state.home_power_buttons = [
-        (buttons[0], "on", "Lights on"),
-        (buttons[1], "off", "Lights off"),
-    ]
-    feedback = capture_lighting_feedback(state)
-    state.args.live_lights = True
-    state.refresh_confirmation_age()
-    assert feedback["feedback_detail"] == "Last confirmed: Lights off · 1 min ago"
-    assert [button.options["text"] for button in buttons] == ["Lights on", "Lights off"]
-    assert [button.options["bg"] for button in buttons] == ["neutral", "confirmed"]
-    assert buttons[1].options["fg"] == "page" and buttons[1].options["font"][-1] == "bold"
-    for field in ("pending", "queued_intent", "release_target", "closing",
-                  "legacy_stopping_at", "press_active"):
-        setattr(state, field, True)
-        state.light_message = "Waiting for lighting confirmation."
-        state.refresh_confirmation_age()
-        assert feedback["feedback_message"] == "Waiting for lighting confirmation."
-        assert feedback["feedback_detail"].startswith("Last confirmed: Lights off · ")
-        assert all(button.options["bg"] == "neutral" for button in buttons)
-        setattr(state, field, None)
-        state.update_power_highlights()
-        assert buttons[1].options["bg"] == "confirmed"
-    for status in ("uncertain", "legacy", "recovering", "writing"):
-        state.recovery.state["status"] = status
-        state.update_power_highlights()
-        assert all(button.options["bg"] == "neutral" for button in buttons)
-    state.recovery.state["status"] = "normal"
-    state.confirmed_at = None
-    state.update_power_highlights()
-    assert all(button.options["bg"] == "neutral" for button in buttons)
-    state.confirmed_at, state.worker_ready = 0, False
-    state.update_power_highlights()
-    assert all(button.options["bg"] == "neutral" for button in buttons)
-    state.worker_ready, state.confirmed_power = True, "on"
-    state.update_power_highlights()
-    assert [button.options["bg"] for button in buttons] == ["confirmed", "neutral"]
+    state = ready_panel(monkeypatch)
+
+    def marked():
+        both = state.describe("home")[0]["items"][0][0]["blocks"][0]["items"]
+        return [item["text"] for item in both if item["current"]]
+    assert marked() == ["Lights on"]
     state.confirmed_power = "off"
-    state.light_state = "failed"
-    state.light_message = "Result unconfirmed. Controls disabled."
-    state.refresh_confirmation_age()
-    assert feedback["feedback_message"] == "Result unconfirmed. Controls disabled."
-    assert feedback["feedback_detail"] == "Last confirmed: Lights off · 1 min ago"
-    assert all(button.options["bg"] == "neutral" for button in buttons)
+    assert marked() == ["Lights off"]
+    for change in ({"pending": {"action": "cct"}}, {"queued_intent": ("cct", {}, 0)}, {"release_target": "legacy"},
+                   {"confirmed_at": None}, {"worker_ready": False}, {"worker": None}, {"light_state": "failed"}):
+        before = {name: getattr(state, name) for name in change}
+        vars(state).update(change)
+        assert marked() == [], change
+        vars(state).update(before)
+    state.recovery.mark_uncertain("Not confirmed")
+    assert marked() == []
 
 
 def test_scene_confirmation_uses_exact_words(monkeypatch):
-    state = bare_panel()
-    set_clock(monkeypatch, lambda: 60)
-    state.light_state = "ready"
-    state.pending = state.queued_intent = state.release_target = state.closing = None
-    feedback = capture_lighting_feedback(state)
+    state = ready_panel(monkeypatch)
     for name, preset in adapter.PRESETS.items():
         assert confirmed_scene({"state": "ready", "baseline": name}) == name
-        reply = {"state": "completed", "words": list(adapter.setter_words(preset))}
-        state.confirmed_scene = confirmed_scene(reply)
+        state.confirmed_scene = confirmed_scene({"state": "completed", "words": list(adapter.setter_words(preset))})
         assert state.confirmed_scene == name
-        state.confirmed_light = name + " scene"
-        state.refresh_confirmation_age()
-        assert feedback["feedback_detail"] == "Last confirmed: %s · 1 min ago" % name
+        cards = next(block for block in state.describe("lights/scenes") if block["is"] == "cards")["items"]
+        assert [card["text"] for card in cards if card["current"]] == ([name] if name != "Off" else [])
     custom = list(adapter.setter_words(adapter.PRESETS["Fid"]))
     custom[0] += 1  # Even a one-word difference is not the known scene.
     for reply in (
@@ -778,11 +677,7 @@ def test_scene_confirmation_uses_exact_words(monkeypatch):
             "words": list(adapter.setter_words(adapter.PRESETS["Fid"])),
         },
     ):
-        state.confirmed_scene = confirmed_scene(reply)
-        assert state.confirmed_scene is None
-        state.confirmed_light = "Own colour mix"
-        state.refresh_confirmation_age()
-        assert "Own colour mix" in feedback["feedback_detail"]
+        assert confirmed_scene(reply) is None
 
 
 def test_blank_screen_returns_to_its_page_but_idle_opens_home():

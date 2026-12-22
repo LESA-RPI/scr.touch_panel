@@ -4,7 +4,7 @@ import pytest
 
 from panel_guides import DEMO
 from scr_touch_panel_lights import PRESETS
-from helpers import shared_worker, widgets
+from helpers import shared_worker, widgets, shown
 
 
 PAGES = ("home", "lights", "system", "screen", "about")
@@ -60,16 +60,13 @@ def test_tour_light_actions_use_the_shared_requests(view):
     view.choose_guide(next(i for i, topic in enumerate(DEMO) if topic.get("actions")))
     view.root.update()
     assert not requests  # Opening the story never operates the lights.
-    assert len(view.light_buttons) == 2
-    for button in view.light_buttons:
+    for button in shown(view, "Lights on (Fid)", "Show Gradient"):
         view.light_state = "ready"  # Each mock request has received its confirmation.
-        view.update_light_buttons()
+        view.refresh_page()
         assert button.cget("state") == "normal"
         button.invoke()
     assert requests == [("channels", {"values": list(PRESETS["Fid"])}), ("gradient", {})]
-    lighting, = [w for w in widgets(view.body)
-                 if w.winfo_class() == "Button" and w.cget("text") == "Go to Lights  ›"]
-    assert lighting not in view.light_buttons and lighting.winfo_height() >= 44
+    lighting, = shown(view, "Go to Lights")
     lighting.invoke()
     view.root.update()
     assert view.page == "lights"
@@ -90,13 +87,11 @@ def test_guide_light_actions_retain_control_and_capability_guards(view, guard):
     view.request = lambda *args: requests.append(args) or True
     view.choose_guide(next(i for i, topic in enumerate(DEMO) if topic.get("actions")))
     view.root.update()
-    assert len(view.light_buttons) == 2
     assert all(w.winfo_height() >= 44 for w in widgets(view.body)
                if w.winfo_class() == "Button" and w.winfo_ismapped())
     # The tour never repairs lights itself; it always offers the way to the Lights page.
-    assert any(w.cget("text") == "Go to Lights  ›" and w.winfo_ismapped()
-               for w in widgets(view.body) if w.winfo_class() == "Button")
-    for index, button in enumerate(view.light_buttons):
+    assert shown(view, "Go to Lights")[0].cget("state") == "normal"
+    for index, button in enumerate(shown(view, "Lights on (Fid)", "Show Gradient")):
         disabled = guard != "unsupported-gradient" or index == 1
         assert button.cget("state") == ("disabled" if disabled else "normal")
         if disabled:
@@ -110,6 +105,4 @@ def test_every_help_topic_survives_a_recovery_update(view):
     for index, topic in enumerate(DEMO):
         view.choose_guide(index)
         view.root.update()
-        view.update_recovery_view()
-        view.update_light_buttons()
-        view.refresh_confirmation_age()
+        view.refresh_page()
