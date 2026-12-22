@@ -2,6 +2,7 @@
 
 from io import BytesIO
 import json
+import os
 import sys
 from types import SimpleNamespace
 
@@ -72,6 +73,27 @@ def shared_worker(view):
     view.light_changes_requested = True
     view.request_seq = 23
     return worker
+
+
+class RoomComputer:
+    """The room computer at the other end of ssh: it writes down what it was asked and answers at once."""
+
+    def __init__(self, view, clock, key, **status):
+        self.status, self.replies, self.asked = status, {}, []
+        view.room_actions = RoomActions("room@host", key, popen=self.popen, clock=clock)
+
+    def popen(self, command, **options):
+        verb = command[-1]
+        self.asked.append(verb)
+        reply = dict(self.status, result="status") if verb == "status" else self.replies.get(verb)
+        out, into = os.pipe()
+        with os.fdopen(into, "w") as line:
+            line.write(json.dumps(reply) + "\n" if reply else "")
+        return SimpleNamespace(stdout=os.fdopen(out, "rb"), poll=lambda: 0, wait=lambda: 0, kill=lambda: None)
+
+    @property
+    def restarts(self):
+        return [verb for verb in self.asked if verb != "status"]
 
 
 class RoomLights:

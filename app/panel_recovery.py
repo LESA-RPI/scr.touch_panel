@@ -330,10 +330,11 @@ class PanelRecovery:
         self.refresh_page()
 
     def room_software_missing(self):
-        """The room computer came up today (a power cut, a restart) and, as always, started nothing by itself."""
+        """The room computer came up today (a power cut, a restart) and, as always, started nothing by itself.
+        Only a look from the last minute counts: since then somebody may have started it."""
         actions = self.room_actions
         status = actions.status or {}
-        return bool(actions.reachable and actions.running is None and not self.legacy_active() and self.page != "legacy"
+        return bool(actions.reachable and actions.clock() - actions.status_at < 60 and actions.running is None and not self.legacy_active() and self.page != "legacy"
                     and status.get("uptime_days") == 0 and status.get("ros_master") is False)
 
     def services_after_computer(self):

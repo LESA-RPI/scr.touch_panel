@@ -4,7 +4,7 @@ import datetime
 import json
 from types import SimpleNamespace
 
-from helpers import button, fake_room_actions, shared_worker
+from helpers import RoomComputer, button, fake_room_actions, set_clock, shared_worker
 from panel_pages import QUIET
 from panel_room_power import KEEP, STEP_S, PowerHistory
 import panel_recovery
@@ -151,28 +151,52 @@ def test_climate_shows_only_what_can_be_believed(remote_owner, air, unit, text):
     assert remote_owner.climate() == text
 
 
-def test_after_a_power_cut_the_room_software_is_started_once(remote_owner, monkeypatch):
-    now, asked = [1000.0], []
-    monkeypatch.setattr(panel_recovery, "monotonic", lambda: now[0])
+@pytest.fixture
+def room(remote_owner, monkeypatch, tmp_path):
+    """The panel's real restart code, with a pretend room computer and a clock that only the test moves."""
+    now, key = [100000.0], tmp_path / "key"
+    key.write_text("test key")
     owner = remote_owner
-    owner.programme, owner.legacy_active, owner.refresh_room_views = "Sun", lambda: False, lambda: None
-    owner.restart_lights_blocker = lambda: None
-    owner.confirm_restart_lights = asked.append
-    owner.room_actions = actions = SimpleNamespace(
-        configured=True, running=None, reachable=True, progress="", due=lambda: False, poll=lambda: None,
-        status={"uptime_days": 0, "ros_master": True})
-    owner.poll_room_actions()
-    actions.status = {"uptime_days": 3, "ros_master": False}  # stopped by hand on a running computer: leave it
-    owner.poll_room_actions()
-    assert asked == []
-    actions.status = {"uptime_days": 0, "ros_master": False}
-    owner.poll_room_actions()
-    owner.poll_room_actions()
-    assert asked == ["restart-services"] and owner.programme is None
-    now[0] += panel_recovery.SERVICES_RETRY_S
-    owner.poll_room_actions()
-    assert asked == ["restart-services"] * 2
+    set_clock(monkeypatch, lambda: now[0])
+    owner.last_touch, owner.confirmed_at = now[0], now[0]
+    owner.legacy_active, owner.said = lambda: False, []
+    owner.lighting_feedback, owner.refresh_page = owner.said.append, lambda: None
+    owner.check_connection = lambda **how: None
+    computer = RoomComputer(owner, lambda: now[0], str(key), uptime_days=3, ros_master=True, light_service=True)
 
+    def wait(seconds, step=5):
+        for _ in range(0, seconds, step):
+            now[0] += step
+            owner.poll_room_actions()
+
+    computer.wait = wait
+    return computer
+
+
+def test_after_a_power_cut_the_room_software_is_started_once(remote_owner, room):
+    room.wait(600)
+    room.status.update(ros_master=False)  # stopped by hand on a running computer: leave it
+    room.wait(600)
+    assert room.restarts == []
+    remote_owner.programme = "Sun"
+    room.replies["restart-services"] = {"result": "done"}
+    room.status.update(uptime_days=0)
+    room.wait(400)
+    assert room.restarts == ["restart-services"] and remote_owner.programme is None
+
+
+def test_a_failed_start_waits_for_a_person_and_never_acts_on_an_old_reading(remote_owner, room):
+    room.replies["restart-services"] = {"result": "failed", "detail": "It did not start."}
+    room.status.update(uptime_days=0, ros_master=False)
+    room.wait(2 * 3600)
+    assert room.restarts == ["restart-services"] and remote_owner.recovery.restart_pending
+    assert room.asked.count("status") > 20  # the panel keeps looking
+    room.status.update(ros_master=True)  # somebody starts it at the computer
+    room.wait(200)
+    remote_owner.recovery.finish_restart_check()  # and the lights answer
+    remote_owner.light_state = "ready"
+    room.wait(3600)
+    assert room.restarts == ["restart-services"]
 
 def test_home_says_what_stays_down_and_since_when(remote_owner, monkeypatch):
     import panel_room_power
