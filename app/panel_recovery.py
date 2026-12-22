@@ -55,10 +55,10 @@ class PanelRecovery:
 
     def command_lost(self, reason):
         recovery = self.recovery
+        returning, self.legacy_returning = self.legacy_returning, False
         if recovery.error:
             return
-        if self.legacy_returning:
-            self.legacy_returning = False
+        if returning:
             recovery.mark_uncertain(reason)
         elif recovery.request_id:
             recovery.finish_write(recovery.request_id)
@@ -67,7 +67,7 @@ class PanelRecovery:
     def reconnect_when_due(self):
         """After an outage the lights come back by themselves: read them again after 1, 2, 4… 10 minutes.
         It only reads. An uncertain change or an open Legacy still waits for a person."""
-        if self.light_state != "failed" or self.recovery.state["status"] != "normal" or self.recovery.error:
+        if self.light_state not in ("failed", "disconnected") or self.recovery.state["status"] != "normal" or self.recovery.error:
             self.reconnect_at = None
             if self.light_state == "ready":
                 self.reconnect_wait = 60
@@ -226,8 +226,8 @@ class PanelRecovery:
         if self.confirmed_power != "off" and self.confirmed_scene != "Off":
             if self.confirmed_scene:
                 self.restore_after_restart = ("preset", self.confirmed_scene)
-            elif self.confirmed_intent:
-                self.restore_after_restart = ("apply", self.confirmed_intent)
+            elif self.room_intent:
+                self.restore_after_restart = ("apply", self.room_intent)
         self.restart_light_revision = self.light_command_revision
         self.restart_verb = verb
         self.cancel_intent()
@@ -269,9 +269,9 @@ class PanelRecovery:
         elif self.computer_back_by is not None:
             self.services_after_computer()
         elif self.room_software_missing() and monotonic() >= self.services_retry_at:
-            self.services_retry_at = monotonic() + SERVICES_RETRY_S
             self.programme = None  # whatever ran before stopped with the computer
             if not self.restart_lights_blocker():
+                self.services_retry_at = monotonic() + SERVICES_RETRY_S
                 self.emit("auto_restart", reason="room computer started")
                 self.confirm_restart_lights("restart-services")
         elif self.auto_restart_due():
@@ -535,7 +535,8 @@ class PanelRecovery:
             if self.recovery.restart_pending:
                 if response.get("stable") is not True or response.get("fixtures") != 10 or response.get("manual_blocked"):
                     self.restore_after_restart = None
-                    self.lighting_feedback("Lighting could not be confirmed. Press Check connection to try again.")
+                    # The next check starts fresh: this light process may remember a Sun or Circ that is long gone.
+                    self.fail_worker("The lights are still changing. Press Check connection to try again.")
                     return
                 self.recovery.finish_restart_check()
                 self.light_state = "ready"

@@ -7,7 +7,7 @@ import subprocess
 import sys
 import uuid
 from io import FileIO
-from panel_common import HELPER_ACTIONS, LIGHT_WRITES, UNDOABLE, WRITES, light_problem, light_selection
+from panel_common import HELPER_ACTIONS, LIGHT_WRITES, WRITES, light_problem, light_selection
 from panel_recovery import BLINDS_UNCONFIRMED
 from scr_touch_panel_lights import PRESETS
 from time import monotonic
@@ -317,11 +317,6 @@ class PanelHelper:
         status_offline = (state == "failed" and response.get("status_offline") is True
                           and response.get("outcome_unknown") is False)
         self.adapter_metadata(response)
-        self.confirmed_intent = (
-            (action, completed_request["arguments"])
-            if state == "completed" and action in UNDOABLE
-            else None
-        )
         self.light_state = {
             "completed": "ready",
             "released": "disconnected",
@@ -339,10 +334,13 @@ class PanelHelper:
         if state == "completed" and action not in ("programme", "blind"):
             self.set_confirmed(light_selection(action, completed_request["arguments"]), response)
             detail = "Light settings confirmed."
-        elif state == "completed" and action == "programme":
+        elif state == "completed" and action == "programme" and "power" not in response:
             self.set_confirmed("Programme started")
-        elif state == "ready" or (state == "checked" and response.get("stable") is True):
-            if state == "ready":
+        elif "power" not in response and state == "ready":  # two readings differed: nothing is confirmed
+            detail = "Lighting ready."
+            self.set_confirmed("Lights are changing")
+        elif "power" in response and (state in ("ready", "completed") or response.get("stable") is True):
+            if state != "checked":  # connected, or Sun/Circ stopped
                 detail = "Lighting ready."
             baseline = response.get("baseline")
             self.set_confirmed(baseline + " scene" if baseline in PRESETS else "Current room settings",
@@ -351,8 +349,9 @@ class PanelHelper:
                 self.confirmed_light = "Gradient scene"
         elif state == "released":
             self.set_confirmed("Session ended")
-        self.sliders_follow(action, completed_request["arguments"], response)
-        self.remember_for_undo(action, completed_request["arguments"], response)
+        if action != "blind" and not status_offline:  # those two leave the lights as they were
+            self.sliders_follow(action, completed_request["arguments"], response)
+            self.remember_for_undo(action, completed_request["arguments"], response)
         self.lighting_feedback(detail)
         self.recovery_result(completed_request, response)
         self.status_text.set("" if state in ("ready", "completed", "checked") or status_offline else detail)

@@ -80,7 +80,7 @@ def test_programme_uses_existing_owner_and_survives_interface_release(name):
     result = lights.run_programme(name)
     assert programmes.requests == ["stop both", name]
     assert result["programme"] == name and result["programme_confirmed"] is False
-    assert result["manual_blocked"] and "accepted" in result["detail"]
+    assert result["manual_blocked"] and "asked to start" in result["detail"]
     assert room.actions == room.writes == []
     lights.release()
     assert programmes.requests == ["stop both", name]

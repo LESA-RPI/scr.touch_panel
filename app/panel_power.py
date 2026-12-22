@@ -146,8 +146,6 @@ class PanelPower:
             message = "Wait for confirmed lighting before restarting or shutting down."
         elif power.phase == "failed":
             message += " Power controls stay off until the panel restarts."
-            if self.light_state == "disconnected" and self.worker is None:
-                message += " Open Legacy, then Home, to reconnect lighting."
         return {
             "available": power.phase == "ready" and clear,
             "actions": {name: name in power.commands for name in ("reboot", "shutdown")},

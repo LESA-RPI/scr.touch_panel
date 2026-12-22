@@ -224,8 +224,6 @@ def light_problem(response, previous=""):
 
 def confirmed_power(response):
     """Describe confirmed drive readback, never optical or continuously live state."""
-    if response.get("state") == "completed" and response.get("scene") == "Gradient" and response.get("fixtures") == 10:
-        return "on"
     readback = response.get("state") == "ready" or (
         response.get("state") == "checked" and response.get("stable") is True
     )

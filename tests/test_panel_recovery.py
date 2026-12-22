@@ -16,7 +16,7 @@ import panel_recovery
 from lighting_recovery import LightingRecovery
 import lighting_recovery
 import panel_remote
-from helpers import bare_panel, panel, REAL_POLL_WORKER
+from helpers import bare_panel, panel, REAL_POLL_WORKER, set_clock
 
 
 
@@ -626,7 +626,7 @@ def test_restart_checks_during_touch_and_restores_only_an_unsuperseded_on_scene(
     worker = live_helper(view)
     view.confirmed_scene = snapshot if snapshot != "custom off" else None
     view.confirmed_power = "on" if snapshot == "Fid" else "off"
-    view.confirmed_intent = ("cct", {"cct": 3500, "intensity": 0})
+    view.room_intent = ("cct", {"cct": 3500, "intensity": 0})
     view.light_problem = "9 of 10 lights answer; light 2,0 is not answering."
     assert view.restart_lights_available()
     view.confirm_restart_lights()
@@ -688,11 +688,45 @@ def test_every_restart_exit_requires_a_successful_check(recoverable, tmp_path, r
         view.check_connection()
     finish_restart_check(view, stable=False)
     assert view.ownership_blocked() and LightingRecovery(view.recovery.path).restart_pending
+    assert worker.stdin.closed  # it may remember a Sun or Circ from before the restart: the next check starts fresh
+    live_helper(view)
     view.check_connection()
     finish_restart_check(view)
     assert not panel_remote.snapshot(view)["can"]["on"] and view.blind_state()["available"]
     assert not view.legacy_entry_blocker() and not view.restart_lights_blocker()
     assert not LightingRecovery(view.recovery.path).restart_pending
+
+
+def test_a_failed_save_while_coming_back_from_legacy_leaves_check_connection_working(recoverable):
+    view = recoverable
+    view.legacy_returning, view.recovery.error = True, "No space left on device"
+    view.command_lost("The light controls stopped.")
+    assert view.recovery_snapshot()["can_check"]
+
+
+def test_lights_come_back_by_themselves_after_a_power_action_that_did_not_happen(recoverable, monkeypatch):
+    view, checks = recoverable, []
+    view.light_state = "disconnected"
+    monkeypatch.setattr(view, "check_connection", lambda **unused: checks.append(1))
+    now = panel.monotonic()
+    view.reconnect_when_due()
+    set_clock(monkeypatch, lambda: now + 61)
+    view.reconnect_when_due()
+    assert checks == [1]
+
+
+def test_a_blocked_automatic_start_does_not_use_up_its_turn(recoverable, tmp_path):
+    view = recoverable
+    view.room_actions, _ = room_computer(tmp_path, {"result": "done"})
+    view.room_actions.status_at = panel.monotonic()
+    view.room_actions.status, view.room_actions.reachable = {"uptime_days": 0, "ros_master": False}, True
+    view.light_state, asked = "connecting", []
+    view.confirm_restart_lights = asked.append
+    view.poll_room_actions()
+    assert not asked
+    view.light_state = "failed"
+    view.poll_room_actions()
+    assert asked == ["restart-services"]
 
 
 def test_restart_checkpoint_is_durable_before_dispatch_and_blocks_on_boot(recoverable, tmp_path, monkeypatch):

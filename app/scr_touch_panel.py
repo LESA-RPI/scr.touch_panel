@@ -60,14 +60,14 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     # Every starting value lives here once; __init__ only builds what needs building.
     recovery = room_actions = power = journal = preferences = control_bridge = None
     # Light helper and the one request it may have.
-    worker = worker_started = worker_poll_due = pending = unsent_request = release_target = closing = None
+    worker = worker_started = worker_poll_due = pending = unsent_request = unsent_request_at = release_target = closing = None
     worker_buffer = ""
     worker_ready = closed = release_confirmed = reconnect_after_exit = light_changes_requested = False
     last_heartbeat, request_seq, light_command_revision = -10, 0, 0
     # What the lights last confirmed, and the selection waiting to be sent.
     light_state, confirmed_light, light_message, light_problem = "disconnected", "Not checked", "Lighting not connected", ""
     light_capabilities, blinds_connected, programme = {}, False, None
-    confirmed_at = confirmed_power = confirmed_scene = confirmed_fixture_words = confirmed_intent = None
+    confirmed_at = confirmed_power = confirmed_scene = confirmed_fixture_words = None
     queued_intent = intent_timer = slider_drag = None
     helper_stopping_at = reconnect_at = None
     reconnect_wait = 60
@@ -76,7 +76,8 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     undoing, level_mix = False, None
     # Legacy, room restarts and panel power.
     legacy_process = legacy_previous_pid = legacy_stopping_at = None
-    legacy_returning = False
+    legacy_returning = legacy_killed = False
+    legacy_save_started = restore_until = restart_light_revision = None
     restart_save_started = computer_back_by = restore_after_restart = auto_restart_day = recovery_displayed = None
     power_deadline = power_sequence = None
     power_cleanup_confirmed = power_checkpoint_saved = False
@@ -294,7 +295,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
 
     def update_idle(self):
         if self.page == "saver":
-            if self.light_state == "failed":
+            if self.light_state == "failed" and not self.restart_interlock():  # a planned restart stays dark
                 self.return_from_idle()
             return
         if self.idle_eligible() and monotonic() - self.last_touch >= self.settings["idle_timeout"]:

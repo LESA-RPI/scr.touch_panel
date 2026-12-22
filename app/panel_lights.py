@@ -30,7 +30,7 @@ class PanelLights:
         # A button always reaches the lights: something else may have changed them since they
         # were confirmed. Only a slider let go where it already was sends nothing.
         if selection == (pending.get("action"), pending.get("arguments")) or (
-            not immediate and not self.pending and selection == self.confirmed_intent
+            not immediate and not self.pending and selection == self.room_intent
         ):
             if self.intent_timer is not None:
                 self.root.after_cancel(self.intent_timer)
@@ -202,15 +202,15 @@ class PanelLights:
             else:
                 self.undo_intent = None
             self.undoing = False
-        elif state == "ready" or (state == "checked" and response.get("stable") is True):
+        elif "power" in response and state != "failed":  # a reading
             words = response.get("words")
             self.room_intent = (("gradient", {}) if self.confirmed_scene == "Gradient" else
                                 ("channels", {"values": [round(w * 100 / 65535) for w in words]})
                                 if words else None)
-            if state == "ready":  # a new connection: the lights may have been used from elsewhere
+            if state != "checked":  # a new connection, or Sun/Circ ended: not our last change any more
                 self.undo_intent = None
-        elif state in ("failed", "completed"):
-            self.room_intent = self.undo_intent = None  # scenes and programmes: no single setting to put back
+        elif state in ("failed", "completed", "ready"):
+            self.room_intent = self.undo_intent = None  # unknown, or a programme: no setting to put back
 
     def undo_available(self):
         """One rule for the panel's and the website's Undo: the light before the last change."""
@@ -274,7 +274,7 @@ class PanelLights:
         if not self.request("programme", {"name": name}):
             return False
         self.light_state = "applying"
-        self.lighting_feedback("Asked the room computer to start it…")
+        self.lighting_feedback("Stopping Sun and Circ…" if name == "Stop" else "Starting %s…" % name)
         self.refresh_page()
         return True
 

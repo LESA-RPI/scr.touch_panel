@@ -194,6 +194,17 @@ def preset_name(snapshot):
     return None
 
 
+def reading(state):
+    """What the lights show, in the one form every reply uses."""
+    result = {"baseline": preset_name(state), "power": power(state), "fixtures": 10, "fixture_words": fixture_words(state)}
+    uniform = list(state.values())[0]  # read() guarantees at least eight lights
+    if all(values == uniform for values in state.values()):
+        result["words"] = list(uniform)
+    if state == dict((xy, setter_words(GRADIENT[xy])) for xy in state):
+        result["scene"] = "Gradient"
+    return result
+
+
 class Lights:
     def __init__(self, call, can_write=lambda: None, programmes=None, sleep=time.sleep,
                  blinds_connected=False, gradient_connected=True):
@@ -264,14 +275,7 @@ class Lights:
             result.update(self.capabilities())
             return result
         self.baseline = self.current = state
-        result = {
-            "state": "ready",
-            "baseline": preset_name(state),
-            "power": power(state),
-            "fixtures": 10,
-        }
-        result.update(self.capabilities())
-        return result
+        return dict(reading(state), state="ready", **self.capabilities())
 
     def check(self):
         """Check identities during requested programmes; otherwise read drives twice."""
@@ -314,10 +318,6 @@ class Lights:
         result = {
             "state": "failed" if blocked else "checked",
             "stable": stable,
-            "fixtures": 10,
-            "fixture_words": fixture_words(state),
-            "baseline": preset_name(state),
-            "power": power(state),
             "ownership_verified": False,
             "outcome_unknown": self.failed,
             "detail": (FLAPPING if flapping else
@@ -327,13 +327,7 @@ class Lights:
                        if blocked else
                        "Current settings read twice on 10 lights."),
         }
-        uniform = list(state.values())[0]  # read() guarantees at least eight lights
-        if all(values == uniform for values in state.values()):
-            result["words"] = list(uniform)
-        if state == dict((xy, setter_words(GRADIENT[xy])) for xy in state):
-            result["scene"] = "Gradient"
-        result.update(self.capabilities())
-        return result
+        return dict(reading(state), **dict(result, **self.capabilities()))
 
     def return_legacy(self):
         """Stop original programmes, then acquire the current scene without a setter.
@@ -351,7 +345,6 @@ class Lights:
             if result.get("manual_blocked") is not False:
                 raise ValueError("Legacy programmes stopped but light settings are still changing")
             result["detail"] = "Legacy programmes stopped; current settings confirmed on 10 lights"
-            result["fixture_words"] = fixture_words(self.current)
             return result
         except Exception:
             self.failed = True
@@ -405,10 +398,12 @@ class Lights:
                 "state": "completed",
                 "detail": (STATUS_OFFLINE + " Lights are steady, so no programme is running."
                            if self.status_offline else
-                           "Programme stop accepted; drive settings stable."
-                           if name == "Stop" else name + " start request accepted; running status unavailable."),
+                           "Sun and Circ are stopped."
+                           if name == "Stop" else name + " was asked to start. Press Stop programmes to end it."),
                 "manual_blocked": name != "Stop",
             }
+            if name == "Stop":
+                result.update(reading(self.current))
             result.update(self.capabilities())
             return result
         except StatusOffline:
@@ -529,6 +524,18 @@ class Lights:
         except Exception:
             self.failed = True
             raise
+
+    def do(self, action, arguments):
+        """One request from the panel, and its reply."""
+        if action in ("acquire", "return_legacy", "check", "release"):
+            return getattr(self, action)()
+        if action == "gradient":
+            return self.apply_gradient()
+        if action == "programme":
+            return self.run_programme(arguments.get("name"))
+        if action == "blind":
+            return self.move_blinds(arguments.get("name"))
+        return self.apply(action, arguments)
 
     def release(self):
         if self.failed:
@@ -736,22 +743,7 @@ def main():
             try:
                 if action in ("acquire", "return_legacy", "check"):
                     find_services()
-                if action == "acquire":
-                    result = lights.acquire()
-                elif action == "return_legacy":
-                    result = lights.return_legacy()
-                elif action == "check":
-                    result = lights.check()
-                elif action == "release":
-                    result = lights.release()
-                elif action == "gradient":
-                    result = lights.apply_gradient()
-                elif action == "programme":
-                    result = lights.run_programme(item.get("arguments", {}).get("name"))
-                elif action == "blind":
-                    result = lights.move_blinds(item.get("arguments", {}).get("name"))
-                else:
-                    result = lights.apply(action, item.get("arguments", {}))
+                result = lights.do(action, item.get("arguments", {}))
                 respond(request_id, result)
                 if action == "release" or result.get("state") == "failed":
                     break

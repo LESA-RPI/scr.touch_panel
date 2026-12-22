@@ -278,7 +278,7 @@ def test_button_intents_dispatch_without_slider_delay_but_stay_serialized():
     state.dispatch_intent()
     assert sent[-1] == ("channels", {"values": [0] * 8})
     state.pending, state.light_state = None, "ready"
-    state.confirmed_intent = sent[-1]
+    state.room_intent = sent[-1]
     state.apply("channels", values=[0] * 8)
     assert len(sent) == 2 and state.queued_intent is None  # a slider let go where it already was
     state.apply("channels", immediate=True, values=[0] * 8)
@@ -408,7 +408,7 @@ def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch
     state.worker_buffer = json.dumps(dict(reply, request_id="one")) + "\n"
     state.poll_worker()
     assert state.confirmed_light == "3500 K white · 53%"
-    assert state.confirmed_intent == ("cct", {"cct": 3500, "intensity": 1000})
+    assert state.room_intent == ("cct", {"cct": 3500, "intensity": 1000})
     assert (
         state.pending is None
         and "3500 K white · 53%" in state.lights_said()[0]

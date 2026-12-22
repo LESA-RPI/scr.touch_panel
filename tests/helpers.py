@@ -1,14 +1,17 @@
 """What several test files share: a panel without a screen, the room fakes and widget finders."""
 
 from io import BytesIO
+import json
 import sys
 from types import SimpleNamespace
 
 import scr_touch_panel as panel
+from fake_room import FakeRoom
 from lighting_recovery import LightingRecovery
 from panel_common import Job
 from panel_power import PowerActions
 from room_actions import RoomActions
+from scr_touch_panel_lights import Lights, StatusOffline
 from touch_slider import TouchSlider
 
 REAL_POLL_WORKER = panel.Panel.poll_worker
@@ -68,6 +71,41 @@ def shared_worker(view):
     view.light_changes_requested = True
     view.request_seq = 23
     return worker
+
+
+class RoomLights:
+    """The real light process logic in front of the pretend room: what it answers is what the panel gets."""
+
+    def __init__(self, view):
+        self.view, self.room, self.offline, self.actions = view, FakeRoom(), False, []
+        self.lights = Lights(self.room.call, programmes=self, sleep=lambda seconds: None, blinds_connected=True)
+        worker = shared_worker(view)
+        worker.stdin = SimpleNamespace(closed=False, write=self.write, flush=lambda: None, close=lambda: None)
+        view.request("acquire")
+        self.answer()
+
+    def write(self, raw):
+        item = json.loads(raw)
+        if item["action"] != "heartbeat":
+            self.item = item
+        return len(raw)
+
+    def stop(self):
+        if self.offline:
+            raise StatusOffline("Status is offline.")
+
+    def start(self, name):
+        pass
+
+    def answer(self):
+        """The room does what was last asked and the panel hears about it."""
+        self.actions.append(self.item["action"])
+        try:
+            result = self.lights.do(self.item["action"], self.item["arguments"])
+        except Exception as error:
+            result = {"state": "failed", "detail": str(error), "status_offline": isinstance(error, StatusOffline),
+                      "outcome_unknown": self.lights.failed or self.lights.blinds_failed}
+        self.view.handle_result(dict(result, **self.lights.capabilities()))
 
 
 def widgets(parent):
