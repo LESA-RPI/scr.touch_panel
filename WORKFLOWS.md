@@ -39,7 +39,7 @@
    The website runs from the same place: `~/scr-browser-status/current` is a link to `~/scr-panel/current`.
    To go back to an older version, check it out and deploy it again.
 4. In an empty room, `python tests/room.py HOST --lights` presses every light control on the real panel and turns
-   the lights off again. `python tests/room.py HOST "Tour > Combo" "Lights > Scenes"` brings back pictures in `room-pictures/`.
+   the lights off again. `python tests/room.py HOST "Tour > Combo" "Settings > Power"` brings back pictures in `room-pictures/`.
    `python tests/room.py HOST --fit` opens every page and lists text that is cut off on the real screen.
 5. If `room/room_action.py` changed, copy it to the room computer too (see Room actions), keeping the old file.
 6. Look at the website once, and update the private `.local/README.md`.
@@ -71,7 +71,7 @@ or remove only the added one. Use an authorized reboot test.
   confirmation. If uncertain, block changes and retries until checked. A replacement helper reads first
   and never replays. A panel that crashed comes back by itself; what was uncertain before stays blocked until checked.
 - "This panel's memory card cannot save": the lights still work, but restarts, Legacy and the blinds wait, because
-  they need a note that survives a power cut. **Check connection** tries the card again. Replace the card if it stays.
+  they need a note that survives a power cut. **Check connection** saves the lighting note again; a setting clears when one is saved again, the log when the panel restarts. Replace the card if it returns.
 - Use **Restart lights** on the panel only after checking state and coordinating the potential blackout.
   Wait for the automatic check after `done` or `partial`. After failure, timeout or reboot, run
   **Check connection**. The durable interlock blocks lighting, blinds and Legacy until the check succeeds.

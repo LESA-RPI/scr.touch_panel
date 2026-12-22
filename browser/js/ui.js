@@ -34,6 +34,7 @@ function patchChildren(old, next) {
       [...current.attributes].forEach((attr) => !node.hasAttribute(attr.name) && current.removeAttribute(attr.name));
       [...node.attributes].forEach((attr) => current.getAttribute(attr.name) !== attr.value && current.setAttribute(attr.name, attr.value));
       if (current.tagName === 'INPUT' && current.value !== node.getAttribute('value')) current.value = node.getAttribute('value');
+      if (current.type === 'checkbox') current.checked = node.hasAttribute('checked');
       patchChildren(current, node);
     }
   });

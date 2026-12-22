@@ -5,7 +5,6 @@ import os
 
 PREVIOUS_ON = {
     "label": "Warm white",
-    "detail": "Ordinary office light: 3,500 K, 53%.",
     "arguments": {"cct": 3500, "intensity": 1000},
 }
 # `per` is how much of the room's own scale makes one shown unit.
@@ -29,10 +28,8 @@ SCENES = tuple(
 GRADIENT = {"id": "Gradient", "label": "Gradient",
             "detail": "Colours across the room."}
 PROGRAMMES = (
-    {"id": "Sun", "label": "Sun",
-     "detail": "Colour and light-level curve, staggered across the room."},
-    {"id": "Circ", "label": "Circ",
-     "detail": "Colour and light-level curve across the whole room."},
+    {"id": "Sun", "label": "Sun"},
+    {"id": "Circ", "label": "Circ"},
 )
 
 
@@ -97,7 +94,7 @@ def blind_readiness(enabled, connected, wait=""):
     return {"enabled": bool(enabled), "connected": bool(connected), "available": reason == "Ready", "reason": reason}
 
 
-# Room website shown as a QR code on the panel's About page. After changing it,
+# Room website shown as a QR code in Help > Everyday use. After changing it,
 # regenerate the image: npx qrcode -o assets/website-qr.png -w 200 -q 2 "<address>"
 WEBSITE_URL = "http://192.168.0.28:8768/"
 # The room host confirmed this name. Other deployments can override it privately.

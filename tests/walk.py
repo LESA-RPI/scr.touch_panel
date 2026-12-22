@@ -76,11 +76,6 @@ class Walk(panel.Panel):
         self.lights_on() if power == "on" else self.preset("Off")
         yield from self.wait_for("lights " + power, lambda: self.ready() and self.confirmed_power == power)
 
-    def cancel_dialogs(self):
-        for window in self.root.winfo_children():
-            if hasattr(window, "_buttons"):
-                window._buttons[0].invoke()  # Cancel
-
 
 class Pictures(Walk):
     def walk(self):
@@ -105,13 +100,13 @@ class Pictures(Walk):
         # From the app's own lists: a page added there is drawn and measured here without another word.
         everyday = [show(address) for address in ADDRESSES if not address.startswith("tour")] + [("clock", lambda: self.show("saver"))]
         yield from everyday + [show(address) for address in ADDRESSES if address.startswith("tour")]
-        for title, _, _, commands in SUPPORT:
+        for title, _, commands in SUPPORT:
             guide = "settings/system/" + title
             yield from [show(guide)] + [show(guide + "/%d" % (step + 1)) for step in range(len(reference(title)["steps"]) if commands else 0)]
         yield from [
             show("settings/system"),
             ("confirm", lambda: self.press(Page(self).restart("restart-lights", ""))),
-            ("confirm-cancelled", self.cancel_dialogs),
+            ("confirm-cancelled", self.put_away),
         ]
         self.sample_weather()
         self.choose("theme", "dark")
@@ -167,7 +162,7 @@ class Poke(Walk):
             yield 0.05
         # The room is well again: without a restart, the panel must get back to working lights.
         os.environ["SCR_FAKE_SILENT"], fake_room.STATUS["result"] = "0", "status"
-        self.cancel_dialogs()
+        self.put_away()
         self.open_home()
         yield from self.wait_for("the panel to recover", self.ready, nudge=self.nudge)
         yield from self.switch("off")

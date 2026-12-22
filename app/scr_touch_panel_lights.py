@@ -310,6 +310,7 @@ class Lights:
         result = {
             "state": "failed" if blocked else "checked",
             "stable": stable,
+            "changing": not stable and not flapping,
             "ownership_verified": False,
             "outcome_unknown": self.failed,
             "detail": (FLAPPING if flapping else

@@ -288,28 +288,39 @@ class PanelRecovery:
 
     def fix_lights(self):
         """The steps of the help page by themselves: read the lights, then restart only while they do not answer."""
-        without = (self.room_actions.status or {}).get("ros_master") is False  # then the lights alone cannot start
+        self.check_connection(ignore_touch=True, acknowledge_blinds=False)
         self.room_actions.result = None  # an old answer says nothing about this one
-        self.fixing = ["restart-services"] if without else ["restart-lights", "restart-services"]
-        try:
-            self.check_connection(ignore_touch=True)
-        except RuntimeError:
+        self.room_actions.look_soon()  # what to restart depends on what runs there now
+        self.fixing = ["restart-lights", "restart-services"]
+
+    def end_fix(self, words):
+        if self.fixing is not None:
             self.fixing = None
-            raise
+            self.lighting_feedback(words)
 
     def step_fix(self):
-        """Once a check or restart is over: were the lights read, or is there something left to try?"""
-        if self.fixing is None or self.restart or self.restarting() or self.light_busy() or self.light_state in ("connecting", "applying"):
+        """One step, once everything under way is over: were the lights read, or is there something left to try?"""
+        actions = self.room_actions
+        if (self.fixing is None or self.restart or actions.running or self.recovery.pending or self.light_busy()
+                or self.light_state in ("connecting", "applying")):
             return
         if self.light_state == "ready" and not self.light_problem and not self.ownership_blocked():
-            self.fixing = None
-            self.lighting_feedback("All ten lights answer.")
-        elif self.fixing and not self.restart_lights_blocker():
-            self.confirm_restart_lights(self.fixing.pop(0))
-        else:
-            self.fixing, last = None, self.room_actions.result or {}
-            why = last.get("detail", "") if last.get("result") != "done" else ""
-            self.lighting_feedback((why + " The lights still do not all answer. Try the steps in Help.").strip())
+            return self.end_fix("All ten lights answer.")
+        if self.fixing[:1] == ["restart-lights"] and (actions.status or {}).get("ros_master") is False:
+            self.fixing.pop(0)  # the lights alone cannot start without the rest
+        last = actions.result or {}
+        why = last.get("detail", "") if last.get("result") != "done" else ""
+        if self.fixing:
+            why = "The room computer does not answer." if actions.reachable is False else self.restart_lights_blocker()
+        if self.fixing and not why:
+            step = self.fixing.pop(0)
+            if step != "look":
+                return self.confirm_restart_lights(step)
+            try:
+                return self.check_connection(ignore_touch=True, acknowledge_blinds=False)
+            except RuntimeError as error:
+                why = str(error)
+        self.end_fix((why + " The lights still do not all answer. Try the steps in Help.").strip())
 
     def restart_answered(self, result):
         restart, outcome, actions = self.restart, result.get("result"), self.room_actions
@@ -332,6 +343,8 @@ class PanelRecovery:
                 self.recovery.finish_restart_check()  # nothing was stopped, so nothing needs to be proven
         else:
             self.restart = None
+            if self.fixing is not None:
+                self.fixing.insert(0, "look")  # the lights may be back all the same
             self.lighting_feedback((result.get("detail") or "Lights could not be restarted.")
                                    + " Press Check connection before using room controls.")
 
@@ -353,7 +366,7 @@ class PanelRecovery:
                 self.check_connection(acknowledge_blinds=False)
         elif result:
             self.emit("room_action_result", result=result)
-            actions.status_at = actions.status_at and actions.status_at - 3600  # look again soon
+            actions.look_soon()
             if result["verb"] in RESTARTS:
                 self.restart_answered(result)
         self.step_fix()
@@ -393,12 +406,14 @@ class PanelRecovery:
                 and monotonic() - self.last_touch >= AUTO_RESTART_IDLE_S
                 and not self.restart_lights_blocker() and not self.recovery.restart_pending)
 
-    def restore_scene_after_restart(self, restore, revision, deadline):
-        if (self.light_state != "ready" or self.ownership_blocked()
-                or self.light_busy() or self.page in ("legacy", "blank") or monotonic() > deadline
-                or self.light_command_revision != revision):
+    def restart_over(self, restart):
+        """The lights were read: only now is the restart over. Put the light back if its power was cut."""
+        self.restart = None
+        if (not restart.restore or self.light_state != "ready" or self.ownership_blocked()
+                or self.light_busy() or self.page in ("legacy", "blank") or monotonic() > restart.until
+                or self.light_command_revision != restart.revision):
             return
-        kind, value = restore
+        kind, value = restart.restore
         if kind == "preset" and (value in PRESETS or value == "Gradient"):
             self.preset(value)
         elif kind == "apply" and value:
@@ -589,12 +604,14 @@ class PanelRecovery:
             self.lighting_feedback(response["detail"] if response.get("programme") in ("Sun", "Circ") else "Current light settings checked.")
         elif state == "failed" and action in ("acquire", "check"):
             self.lighting_feedback("Lighting could not be read. Press Check connection to try again.")
+            if response.get("changing"):  # a restart would stop somebody's work
+                self.end_fix("Something else is changing the lights. Press Check connection when it is done.")
         if action not in ("acquire", "check", "return_legacy"):
             return
         restart = self.restart
         if not restart or restart.phase != "checking":
             return
-        if state == "failed" or action == "return_legacy" or not self.recovery.restart_pending:
+        if state == "failed" or action == "return_legacy":
             self.restart = None
-        if state != "failed" and restart.restore and not self.recovery.restart_pending:
-            self.root.after(300, lambda: self.restore_scene_after_restart(restart.restore, restart.revision, restart.until))
+        elif not self.recovery.restart_pending:
+            self.root.after(300, lambda: self.restart_over(restart))

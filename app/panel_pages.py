@@ -423,7 +423,7 @@ def about(page):
 def staff_guide(title, step="", web=False):
     """Commands for the people who look after the room: to read, never run from here. The touch panel
     shows one step at a time, the website all of them."""
-    _, _, words, commands = next(topic for topic in SUPPORT if topic[0] == title)
+    _, words, commands = next(topic for topic in SUPPORT if topic[0] == title)
     here, guide = "settings/system/" + title, reference(title) if commands else {"steps": []}
     count, number = len(guide["steps"]), int(step or 0)
 

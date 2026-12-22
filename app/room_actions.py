@@ -78,6 +78,9 @@ class RoomActions:
         return (self.configured and self.process is None
                 and (self.status_at is None or self.clock() - self.status_at > every))
 
+    def look_soon(self):
+        self.status_at = self.status_at and self.status_at - 3600
+
     def poll(self):
         """Read new lines; return the finished verb's result line, or None."""
         if self.process is None:
@@ -123,7 +126,9 @@ class RoomActions:
                 self.status = finished
                 self.status_seen = self.status_at
         else:
-            self.result, self.progress = finished, ""
+            self.result = finished
+            if not self.running:  # after lost contact it says so until the time is up
+                self.progress = ""
         return finished
 
     def rows(self):

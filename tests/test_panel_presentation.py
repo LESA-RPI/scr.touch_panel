@@ -12,7 +12,7 @@ from help_reference import reference
 
 
 def test_help_steps_preserve_copy_text_and_explain_machine_purpose_and_result():
-    for title, kind, guidance, commands in SUPPORT:
+    for title, guidance, commands in SUPPORT:
         guide = reference(title)
         if not commands:
             assert guide["steps"] == []

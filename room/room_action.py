@@ -424,7 +424,7 @@ def in_use():
     if code == 0 and (set(sessions) - SESSIONS or any(v != "0" for v in sessions.values())):
         return "Someone else is using the room computer's terminals. Ask at the CSCMS Suite (CII 7015)."
     code, output = run(ROS + "rosnode list", 15)
-    if code == 124:
+    if code == 124 or code and port_open(11311):  # no answer although ROS runs
         return unclear
     if code == 0:
         others = [n for n in output.split() if n not in NODES and not n.startswith("/scr_panel_lights")]
@@ -452,6 +452,8 @@ def restart_services():
     deadline = time.time() + 20
     while time.time() < deadline and (port_open(11311) or server_pid() is not None):
         time.sleep(1)
+    if server_pid() is not None:  # never two light services
+        return say(result="failed", detail="The light service did not stop, so nothing was started. Ask at the CSCMS Suite (CII 7015).")
     say(step="starting", detail="Starting the light, blind and sensor services.")
     run(START_ROS, 120)
     deadline = time.time() + 60
@@ -469,8 +471,8 @@ def restart_services():
           "Sun/Circ and TV display": port_open(5000)}
     down = [name for name, ok in sorted(up.items()) if not ok]
     if down or not (passes and passes[0] == passes[1]):
-        return say(result="partial", detail="Room software restarted, but %s did not come back. Ask at the CSCMS Suite (CII 7015)." %
-                   (", ".join(down) if down else "the lights could not be read"))
+        return say(result="partial", detail="Room software restarted, but %s. Ask at the CSCMS Suite (CII 7015)." %
+                   (", ".join(down) + " did not come back" if down else "not every light could be read"))
     return say(result="done", memory=memory(), detail="Room software restarted; all lights answer.")
 
 

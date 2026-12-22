@@ -66,17 +66,19 @@ def wait(seconds, done):
 def switch(release):
     """Close the panel, point `current` at this version and start it. True once its lights are confirmed.
     systemd ends a panel that does not close; its light helper then lets go by itself and leaves the lights alone."""
+    # Whatever needs room on the card comes first, while the panel still runs.
+    link, unit, installed = PANEL / ".next", release / "app" / SERVICE, Path.home() / ".config/systemd/user" / SERVICE
+    link.unlink(missing_ok=True)
+    link.symlink_to(release.relative_to(PANEL))
+    if unit.exists():  # versions from before this file run under the one already installed
+        shutil.copy(unit, installed.with_suffix(".next"))
     systemctl("stop", WEBSITE, SERVICE)
     if not wait(45, lambda: subprocess.run(["pgrep", "-f", "/scr_touch_panel_lights.py"], capture_output=True).returncode):
         systemctl("start", SERVICE, WEBSITE)
         sys.exit("The light controls did not close. Nothing was switched.")
-    link = PANEL / ".next"
-    link.unlink(missing_ok=True)
-    link.symlink_to(release.relative_to(PANEL))
     link.replace(PANEL / "current")
-    unit = release / "app" / SERVICE
-    if unit.exists():  # versions from before this file run under the one already installed
-        shutil.copy(unit, Path.home() / ".config/systemd/user" / SERVICE)
+    if unit.exists():
+        installed.with_suffix(".next").replace(installed)
         systemctl("daemon-reload")
     systemctl("start", SERVICE, WEBSITE)
     return wait(90, lambda: ready(read_panel()) and read_panel().get("build_commit") == release.name[-7:])

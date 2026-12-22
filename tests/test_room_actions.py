@@ -274,16 +274,17 @@ def test_restart_services_refuses_before_stopping_anything(room_script, tmp_path
     assert not (tmp_path / "restart-services.last").exists()
 
 
-@pytest.mark.parametrize("slow", ["tmux list-sessions", "rosnode list"])
-def test_restart_services_refuses_when_it_cannot_tell_who_is_using_the_room(room_script, tmp_path, slow, capsys):
+@pytest.mark.parametrize("slow, code", [("tmux list-sessions", 124), ("rosnode list", 124), ("rosnode list", 1)])
+def test_restart_services_refuses_when_it_cannot_tell_who_is_using_the_room(room_script, tmp_path, slow, code, capsys):
     room_script.STATE = str(tmp_path)
+    room_script.port_open = lambda port: True  # ROS runs
     room_script.programme_running = lambda: False
     commands = []
 
     def run(command, timeout=20):
         commands.append(command)
         if slow in command:
-            return 124, ""  # timed out
+            return code, ""  # 124: timed out
         return 0, "ROS 0\nStatus 0" if command.startswith("tmux list-sessions") else "/rosout"
 
     room_script.run = run
@@ -347,3 +348,16 @@ def test_climate_comes_from_the_log_and_old_readings_do_not_count(room_script):
         line % (now - 900, "rh reading is 40.0 RH"), line % (now - 70, "t1 reading is 20.0 degree C"),
         line % (now - 9, "t1 reading is 23.5 degree C"), line % (now - 5, "co2 reading is 400.0 PPM")]))
     assert room_script.climate() == {"temperatures_c": [23.5], "humidity": None, "co2_ppm": 400.0}
+
+
+def test_a_light_service_that_does_not_stop_never_gets_a_second_one(room_script, tmp_path, capsys):
+    script, now, commands = room_script, [0.0], []
+    script.STATE = str(tmp_path)
+    script.programme_running, script.in_use, script.port_open = lambda: False, lambda: None, lambda port: False
+    script.server_pid = lambda: 101
+    script.time = SimpleNamespace(time=lambda: now[0], sleep=lambda seconds: now.__setitem__(0, now[0] + seconds),
+                                  strftime=time.strftime)
+    script.run = lambda command, timeout=20: commands.append(command) or (0, "")
+    script.restart_services()
+    reply = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert reply["result"] == "failed" and script.START_ROS not in commands

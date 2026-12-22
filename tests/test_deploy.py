@@ -62,3 +62,20 @@ def test_nothing_is_replaced_while_someone_uses_the_room(pi):
     assert not pi.switched
     deploy.install(pi.new, False, True)  # --recover does not ask a stuck panel
     assert pi.switched == ["release-2222222"]
+
+
+def test_a_full_card_stops_the_install_before_the_panel_is_stopped(tmp_path, monkeypatch):
+    release, asked = tmp_path / "releases/release-2222222", []
+    (release / "app").mkdir(parents=True)
+    (release / "app" / deploy.SERVICE).write_text("new")
+    monkeypatch.setattr(deploy, "PANEL", tmp_path)
+    monkeypatch.setattr(deploy, "systemctl", lambda *what: asked.append(what))
+    monkeypatch.setattr(deploy.Path, "symlink_to", lambda *unused: None)
+
+    def full(*unused):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(deploy.shutil, "copy", full)
+    with pytest.raises(OSError):
+        deploy.switch(release)
+    assert not asked

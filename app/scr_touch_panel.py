@@ -43,6 +43,8 @@ from room_actions import RoomActions
 from scr_touch_panel_lights import PRESETS
 from time import monotonic
 
+QUESTION_S = 120  # how long an open question waits for an answer
+
 
 def unhover(event):
     """Show a button as active only while a finger is down on it."""
@@ -274,7 +276,16 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             and not (self.light_busy() or self.intent_timer or self.slider_drag or self.press_active)
         )
 
+    def put_away(self):
+        """Cancel the open question or list."""
+        for window in self.root.winfo_children():
+            if hasattr(window, "_buttons"):
+                window._buttons[0].invoke()
+        self.root.tk.call("tk::MenuUnpost", "")
+
     def update_idle(self):
+        if monotonic() - self.last_touch >= QUESTION_S and self.dialog_open():
+            self.put_away()  # nobody is there any more, and the website waits for it
         if self.page == "saver":
             if self.light_state == "failed" and not self.restart_interlock():  # a planned restart stays dark
                 self.return_from_idle()
@@ -676,6 +687,7 @@ def still_alive():
 
 
 def main(argv=None):
+    still_alive()  # from here on a start that hangs is started again too
     args = arguments(argv)
     os.environ["TZ"] = args.timezone
     if hasattr(time, "tzset"):

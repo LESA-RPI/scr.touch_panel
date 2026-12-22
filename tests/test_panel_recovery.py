@@ -14,7 +14,7 @@ import pytest
 import panel_recovery
 from lighting_recovery import LightingRecovery
 import panel_remote
-from helpers import REAL_POLL_WORKER, bare_panel, on_card, panel, saved_at_once, set_clock
+from helpers import REAL_POLL_WORKER, RoomComputer, RoomLights, bare_panel, on_card, panel, saved_at_once, set_clock
 
 
 
@@ -862,7 +862,6 @@ def test_fix_the_lights_restarts_only_while_they_do_not_answer(recoverable, monk
     monkeypatch.setattr(view, "check_connection", lambda **unused: None)
     monkeypatch.setattr(view, "restart_lights_blocker", lambda: None)
     monkeypatch.setattr(view, "confirm_restart_lights", asked.append)
-    monkeypatch.setattr(view, "restarting", lambda: None)
     view.fix_lights()
     for unused in range(5):
         view.light_state = "ready" if len(asked) >= helps_after else "failed"
@@ -885,3 +884,103 @@ def test_fix_the_lights_waits_for_the_check_and_stops_at_a_refusal(recoverable, 
     view.restart, view.light_state = None, "failed"
     view.step_fix()
     assert not asked and view.fixing is None and "Somebody is using the room." in view.messages[-1]
+
+
+@pytest.fixture
+def fixing(recoverable, tmp_path, monkeypatch):
+    """Fix the lights with the real light logic and a room computer: run(seconds) lets the panel work,
+    `during` holds what happens in the room at each request."""
+    view, now = recoverable, [1000.0]
+    set_clock(monkeypatch, lambda: now[0])
+    key = tmp_path / "scr_room_action"
+    key.write_text("test key")
+    lights = RoomLights(view)
+    computer = RoomComputer(view, lambda: now[0], str(key), ros_master=True, light_service=True)
+    done = {"result": "done", "detail": "Room software restarted."}
+    computer.replies = {"restart-lights": {"result": "partial", "detail": "9 of 10 lights answer."}, "restart-services": done}
+    monkeypatch.setattr(view, "cancel_intent", lambda: setattr(view, "intent_timer", None))
+
+    def fresh_helper(**unused):
+        view.worker = None
+        lights.__init__(view)
+
+    view.start_worker, popen, during = fresh_helper, computer.popen, {}
+
+    def ssh(command, **options):
+        during.get(command[-1], lambda: None)()
+        return popen(command, **options)
+
+    view.room_actions.popen = ssh
+
+    def run(seconds):
+        for unused in range(int(seconds * 10)):
+            now[0] += 0.1
+            due, view.scheduled[:] = [item[-1] for item in view.scheduled], []
+            for action in due:
+                action()
+            if view.pending:
+                lights.answer()
+            view.poll_room_actions()
+
+    return SimpleNamespace(view=view, lights=lights, computer=computer, during=during, run=run)
+
+
+def test_fix_the_lights_waits_for_a_slow_look_and_puts_the_light_back(fixing):
+    view, room, computer = fixing.view, fixing.lights.room, fixing.computer
+    room.silent = {(2, 0)}  # one light stays lost whatever is restarted
+    fixing.during["restart-lights"] = lambda: setattr(room, "state", dict.fromkeys(room.state, (0,) * 8))  # power cut
+    computer.replies["restart-lights"]["power_cycled"] = computer.slow = True
+    view.fix_lights()
+    fixing.run(5)
+    assert not computer.restarts and view.fixing  # what to restart depends on that look
+    computer.answer()
+    fixing.run(5)
+    assert computer.restarts == ["restart-lights"] and view.fixing
+    computer.answer()
+    fixing.run(5)
+    computer.answer()
+    fixing.run(5)
+    assert computer.restarts == ["restart-lights", "restart-services"] and view.fixing is None
+    assert "do not all answer" in view.messages[-1]
+    assert view.confirmed_scene == "Fid" and any(room.state[(0, 0)])
+
+
+@pytest.mark.parametrize("reply, wait", [({"result": "failed", "detail": "It did not stop."}, 5), (None, 340)])
+def test_fix_the_lights_looks_again_after_a_restart_that_failed_or_lost_contact(fixing, reply, wait):
+    view, room, computer = fixing.view, fixing.lights.room, fixing.computer
+    room.silent, computer.replies["restart-lights"] = {(2, 0)}, reply
+    fixing.during["restart-lights"] = lambda: setattr(room, "silent", set())  # it came back all the same
+    view.fix_lights()
+    fixing.run(1)
+    if reply is None:
+        assert "Lost contact" in view.recovery_snapshot()["detail"]
+    fixing.run(wait)
+    assert computer.restarts == ["restart-lights"] and view.fixing is None
+    assert view.messages[-1] == "All ten lights answer." and not view.ownership_blocked()
+
+
+def test_fix_the_lights_leaves_somebody_elses_programme_and_the_blinds_alone(fixing):
+    view, room, call = fixing.view, fixing.lights.room, fixing.lights.lights.call
+    view.recovery._save(blinds_blocked=True)
+
+    def moving(name, *arguments):
+        if name == "get_sources":
+            room.state = {xy: tuple((value + 1) % 1000 for value in values) for xy, values in room.state.items()}
+        return call(name, *arguments)
+
+    fixing.lights.lights.call = moving
+    view.fix_lights()
+    fixing.run(5)
+    assert not fixing.computer.restarts and view.fixing is None
+    assert any("Something else is changing the lights" in message for message in view.messages)
+    assert view.recovery.state["blinds_blocked"]  # nobody looked at them
+
+
+def test_fix_the_lights_says_why_it_cannot_go_on(fixing):
+    view = fixing.view
+    fixing.lights.room.silent, fixing.computer.status = {(2, 0)}, {"result": "none"}
+    view.room_actions.popen = lambda *unused, **options: (_ for _ in ()).throw(OSError())
+    view.room_actions.reachable = False
+    view.fix_lights()
+    fixing.run(1)
+    assert view.fixing is None and view.messages[-1].startswith("The room computer does not answer.")

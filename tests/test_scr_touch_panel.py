@@ -481,6 +481,7 @@ def test_idle_guards_and_wake_do_not_dispatch_a_touch(monkeypatch):
     state.show = show
     state.status_text = SimpleNamespace(set=lambda value: None)
     state.root = SimpleNamespace(focus_set=lambda: None, after_idle=deferred.append)
+    state.dialog_open = lambda: False
     set_clock(monkeypatch, lambda: 299)
     state.update_idle()
     assert not shown

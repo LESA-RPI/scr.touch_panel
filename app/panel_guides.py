@@ -113,27 +113,23 @@ TOUR = (
 SUPPORT = (
     (
         "Lighting",
-        "room",
         "Check connection reads current settings without changing the lights. If a change cannot be confirmed, the panel reads the lights again; press the control again if needed.",
         "",
     ),
     (
         "Power",
-        "on",
         "Low supply voltage can slow the Pi and affect storage reliability. Check its supply, cable and connector; a separately powered LCD does not rule out a Pi power problem.\n\n"
         "Open the reference to distinguish current warnings from earlier ones. Do not hide warnings or repeatedly power-cycle. Shut down normally before changing power.",
         reference_commands("Power"),
     ),
     (
         "Ubuntu checks",
-        "health",
         "Use a Terminal on the Ubuntu room computer. These commands inspect state; they do not start devices.\n\n"
         "ROS owns room controls. Status owns the TV display and its clients. Session presence alone does not prove health.",
         reference_commands("Ubuntu checks"),
     ),
     (
         "Start services",
-        "health",
         "Room host only: stop experiments and check tmux sessions first. "
         "startROS.py replaces the ROS session; startStatus.py replaces Status. Do not use them as a quick connection fix.\n\n"
         "Installed paths below are instructions only, not automatic recovery.",
@@ -141,7 +137,6 @@ SUPPORT = (
     ),
     (
         "Restart computer",
-        "off",
         "Room host only: stop recordings and coordinate with other room users. Restarting interrupts shared controls and feeds.\n\n"
         "Use the Ubuntu Restart action or its Terminal command below. After the desktop and network return, check ROS and Status; service autostart is not verified.",
         reference_commands("Restart computer"),

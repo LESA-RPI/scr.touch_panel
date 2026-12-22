@@ -59,7 +59,7 @@ guides) is in `browser/room-content.json`.
 | `programme` | `name` = `Sun`, `Circ`. Requires the Status service and ready lights. |
 | `stop` | `{}`. Stops Sun/Circ, also while the lights are not ready, subject to ownership and recovery guards. |
 | `blind` | `name` = `lift`, `open`, `close`. Requires connected and allowed blinds. |
-| `fix` | `{confirmed: true}`. "Fix the lights": reads them, then restarts the light software and after that all room software, only while they do not all answer. |
+| `fix` | `{confirmed: true}`. "Fix the lights": reads them, then restarts the light software and after that all room software, only while they do not all answer. It reads them again after each restart, stops when something else is changing them, and leaves a blind warning standing. |
 | `check_connection` | `{}`. Reads current settings or runs the recovery path below. |
 | `refresh_status` | `{}`. Asks the room computer for a new report, including during a held touch or lighting uncertainty. |
 | `undo`, `home` | `{}`. Undo needs an earlier confirmed light; it lasts until the next change or a new connection. |
@@ -116,7 +116,7 @@ Replies echo `version` and `request_id`. Result fields vary by action and includ
 `fixture_words` (pairs of `[x,y]` and drive-word arrays). Checks can report `ownership_verified: false`.
 Capability fields are `capabilities`, `programme`, `blinds_connected`, `manual_blocked`,
 `silent`. Failures use `state: "failed"` with `detail` and
-`outcome_unknown`, and may include `stable`, `status_offline` or `fixture`.
+`outcome_unknown`, and may include `stable`, `changing` (the values moved between two reads while every light kept answering), `status_offline` or `fixture`.
 
 Reads expect ten fixture identities. Up to two empty drive replies are treated
 as silent and listed in `silent` as `[x,y]` pairs. Gradient skips them. Timeouts, malformed

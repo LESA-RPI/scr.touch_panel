@@ -375,3 +375,13 @@ def test_touched_button_drops_hover_colours_after_release(view):
         button.event_generate(sequence)
         view.root.update()
         assert str(button.cget("state")) == "normal"
+
+
+def test_a_question_nobody_answers_goes_away(view):
+    asked = []
+    view.confirmation_dialog("Fix the lights?", "Text", "Fix", lambda close, say: asked.append(1))
+    view.update_idle()
+    assert view.dialog_open()
+    view.last_touch -= 121
+    view.update_idle()
+    assert not view.dialog_open() and not asked

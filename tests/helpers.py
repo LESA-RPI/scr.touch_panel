@@ -108,10 +108,11 @@ def shared_worker(view):
 
 
 class RoomComputer:
-    """The room computer at the other end of ssh: it writes down what it was asked and answers at once."""
+    """The room computer at the other end of ssh: it writes down what it was asked and answers at once.
+    While `slow`, a status look waits for answer()."""
 
     def __init__(self, view, clock, key, **status):
-        self.status, self.replies, self.asked = status, {}, []
+        self.status, self.replies, self.asked, self.slow, self.waiting = status, {}, [], False, []
         view.room_actions = RoomActions("room@host", key, popen=self.popen, clock=clock)
 
     def popen(self, command, **options):
@@ -119,9 +120,19 @@ class RoomComputer:
         self.asked.append(verb)
         reply = dict(self.status, result="status") if verb == "status" else self.replies.get(verb)
         out, into = os.pipe()
-        with os.fdopen(into, "w") as line:
-            line.write(json.dumps(reply) + "\n" if reply else "")
-        return SimpleNamespace(stdout=os.fdopen(out, "rb"), poll=lambda: 0, wait=lambda: 0, kill=lambda: None)
+
+        def answer():
+            with os.fdopen(into, "w") as line:
+                line.write(json.dumps(reply) + "\n" if reply else "")
+        self.waiting.append(answer)
+        if not (self.slow and verb == "status"):
+            self.answer()
+        return SimpleNamespace(stdout=os.fdopen(out, "rb"), poll=lambda: None if answer in self.waiting else 0,
+                               wait=lambda: 0, kill=lambda: None)
+
+    def answer(self):
+        while self.waiting:
+            self.waiting.pop()()
 
     @property
     def restarts(self):
