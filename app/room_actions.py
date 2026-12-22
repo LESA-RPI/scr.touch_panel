@@ -24,7 +24,7 @@ RESTART_NOTES = {
     "restart-computer": "The room computer switches off and on, then starts the room software again, about 5 minutes. The lights stay as they are; controls pause. Anything else open on that computer is closed. Use this when Restart room services did not help.",
 }
 RESTARTS = tuple(RESTART_NAMES)
-COMPUTER_BACK_S = 600  # a restarted room computer answers again well before this
+COMPUTER_BACK_S, COMPUTER_LOOK_S = 600, 40  # a restarted room computer answers well before this; look this often
 WEBSITE_RESTARTS = ("restart-lights", "restart-services")  # the room stays lit: may be asked from a phone
 STATUS_EVERY_S = 300
 
@@ -73,9 +73,9 @@ class RoomActions:
             self.result = None
         return True
 
-    def due(self):
+    def due(self, every=STATUS_EVERY_S):
         return (self.configured and self.process is None
-                and (self.status_at is None or self.clock() - self.status_at > STATUS_EVERY_S))
+                and (self.status_at is None or self.clock() - self.status_at > every))
 
     def poll(self):
         """Read new lines; return the finished verb's result line, or None."""

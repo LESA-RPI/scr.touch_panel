@@ -101,36 +101,6 @@ def test_the_room_computer_restart_waits_for_a_tick_and_needs_setup(view):
     assert button(view, "Restart room computer").cget("state") == "disabled"
 
 
-def test_room_services_start_once_the_computer_is_back(remote_owner, monkeypatch):
-    now, started, said = [1000.0], [], []
-    monkeypatch.setattr(panel_recovery, "monotonic", lambda: now[0])
-    owner = remote_owner
-    owner.lighting_feedback, owner.refresh_page = said.append, lambda: None
-    result = {"verb": "restart-computer", "result": "done", "detail": "The room computer is restarting."}
-    owner.room_actions = actions = SimpleNamespace(
-        configured=True, running=None, status=dict(STATUS), status_at=900.0, reachable=True, progress="", result=None,
-        clock=lambda: now[0], due=lambda: False, start=lambda verb: started.append(verb) or True, poll=lambda: result)
-    owner.poll_room_actions()
-    assert owner.restart_in_progress() and actions.status is None
-    actions.poll = lambda: None
-    owner.poll_room_actions()
-    assert started == []  # it needs a moment to go down first
-    now[0] += 41
-    owner.poll_room_actions()
-    assert started == ["status"]
-    actions.status = {"uptime_days": 0, "ros_master": True}  # answered before it went down
-    actions.status_at = now[0]
-    owner.poll_room_actions()
-    assert started == ["status"]
-    actions.status = {"uptime_days": 0, "ros_master": False}
-    owner.poll_room_actions()
-    assert started == ["status", "restart-services"] and owner.restart_verb == "restart-services"
-    assert owner.computer_back_by is None
-    owner.computer_back_by = now[0] - 1
-    owner.poll_room_actions()
-    assert "did not come back" in said[-1] and owner.computer_back_by is None
-
-
 def test_both_front_ends_show_the_same_power_page(view):
     ready(view)
     shown = json.loads(json.dumps(view.room_power()))
@@ -216,3 +186,36 @@ def test_home_says_what_stays_down_and_since_when(remote_owner, monkeypatch):
     rows[0]["state"] = "listed"
     owner.note_faults()
     assert owner.fault_text() == ""
+
+
+def test_room_services_start_once_the_computer_is_back(remote_owner, room):
+    room.replies = {"restart-computer": {"result": "done"}, "restart-services": {"result": "done"}}
+    remote_owner.confirm_restart_lights("restart-computer")
+    room.wait(30)
+    assert room.asked == ["restart-computer"]  # it needs a moment to go down first
+    room.wait(60)
+    assert remote_owner.restarting() == "restart-computer" and room.restarts == ["restart-computer"]  # it answered before it went down
+    room.status.update(uptime_days=0, ros_master=False)
+    room.wait(100)
+    assert room.restarts == ["restart-computer", "restart-services"] and not remote_owner.restarting()
+    room.wait(3600)  # the light check never came back, and the old reading does not count
+    assert len(room.restarts) == 2
+
+
+def test_a_room_computer_that_stays_away_gives_the_panel_back(remote_owner, room):
+    room.replies["restart-computer"] = {"result": "done"}
+    remote_owner.confirm_restart_lights("restart-computer")
+    room.wait(700)
+    assert not remote_owner.restarting() and "did not come back" in remote_owner.said[-1]
+
+
+def test_an_error_while_a_restart_answers_does_not_lock_the_panel(remote_owner, room, monkeypatch):
+    room.replies["restart-lights"] = {"result": "done"}
+    with monkeypatch.context() as broken:
+        broken.setattr(remote_owner, "restart_answered", lambda result: 1 / 0)
+        remote_owner.confirm_restart_lights()
+        with pytest.raises(ZeroDivisionError):
+            room.wait(5)
+    room.wait(5)
+    assert remote_owner.restart is None and not remote_owner.restarting()
+    assert remote_owner.restart_lights_blocker() is None  # another one may be tried

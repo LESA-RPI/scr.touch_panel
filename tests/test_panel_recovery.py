@@ -649,7 +649,7 @@ def test_restart_checks_during_touch_and_restores_only_an_unsuperseded_on_scene(
     for scheduled in view.scheduled:
         scheduled[-1]()
     assert applied == (["Fid"] if snapshot == "Fid" and not new_command else [])
-    assert view.restore_after_restart is None
+    assert view.restart is None or not view.restart.restore
 
 
 @pytest.mark.parametrize("reply", [
@@ -729,7 +729,7 @@ def test_a_restart_that_left_the_lights_alone_puts_nothing_back(recoverable, tmp
     view.confirmed_power, view.confirmed_scene = "on", "Fid"
     view.confirm_restart_lights()
     finish_room_action(view)
-    assert view.restore_after_restart is None
+    assert view.restart is None or not view.restart.restore
 
 
 def test_a_failed_save_while_coming_back_from_legacy_leaves_check_connection_working(recoverable):
@@ -819,7 +819,8 @@ def test_legacy_entry_path_and_remote_commands_share_restart_interlock(recoverab
     view = recoverable
     view.room_actions, sent = room_computer(tmp_path, {"result": "failed"})
     if phase == "running":
-        view.room_actions.start("restart-lights")
+        live_helper(view)
+        view.confirm_restart_lights()
     else:
         view.recovery.begin_restart()
     blocker = view.restart_interlock()

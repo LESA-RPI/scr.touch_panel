@@ -76,9 +76,8 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     undoing, level_mix = False, None
     # Legacy, room restarts and panel power.
     legacy_process = legacy_previous_pid = legacy_stopping_at = None
-    legacy_returning = legacy_killed = unchecked_before = False
-    legacy_save_started = restore_until = restart_light_revision = None
-    restart_save_started = computer_back_by = restore_after_restart = auto_restart_day = recovery_displayed = None
+    legacy_returning = legacy_killed = False
+    legacy_save_started = auto_restart_day = recovery_displayed = None
     power_deadline = power_sequence = None
     power_cleanup_confirmed = power_checkpoint_saved = False
     # Where the panel is.

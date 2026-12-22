@@ -9,6 +9,7 @@ Runs from the version installed on HOST. Real touches go through the screen, so 
 import ctypes
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tarfile
@@ -163,7 +164,7 @@ def here(arguments):
 
 
 def main(host, arguments):
-    quoted = " ".join("'%s'" % value.replace("'", "") for value in arguments)
+    quoted = " ".join(map(shlex.quote, arguments))
     code = subprocess.call(["ssh", host, "DISPLAY=:0 python3 -B ~/scr-panel/current/tests/room.py --here " + quoted])
     if code or arguments[0].startswith("--"):
         return code

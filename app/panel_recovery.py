@@ -1,5 +1,6 @@
 """Ownership and read-first recovery on the existing panel event loop."""
 
+from dataclasses import dataclass
 from pathlib import Path
 import os
 import signal
@@ -10,7 +11,7 @@ from time import localtime, monotonic
 from lighting_recovery import LightingRecovery
 from panel_guides import LIGHTS_HELP
 from preferences import sync_directory
-from room_actions import COMPUTER_BACK_S, RESTARTS
+from room_actions import COMPUTER_BACK_S, COMPUTER_LOOK_S, RESTARTS, STATUS_EVERY_S
 from panel_common import WRITES
 from scr_touch_panel_lights import PRESETS
 
@@ -34,9 +35,21 @@ STATUS = {
 }
 STATUS_DETAIL = {"ready": "The lights are ready to use.", "applying": "Waiting for the lights to confirm."}
 
+
+@dataclass
+class Restart:
+    """The one room restart under way, from the button until the lights were read again."""
+    verb: str
+    phase: str           # saving, running, away (the room computer reboots), checking
+    until: float         # saving, away and checking end here at the latest
+    restore: tuple       # the light to put back if its power was cut, ...
+    revision: int        # ... unless a newer one was chosen
+    earlier: bool        # an earlier restart still needed a good check
+
+
 class PanelRecovery:
+    restart = None
     services_retry_at = 0
-    restart_verb = "restart-lights"  # the room action of the current or last restart
 
     def init_recovery(self):
         path = self.args.lighting_state
@@ -101,12 +114,15 @@ class PanelRecovery:
         """A question or a list waits for a touch: redrawing the page now would close it."""
         return self.root is not None and bool(self.root.tk.call("grab", "current"))
 
-    def restart_in_progress(self):
-        return (self.restart_save_started is not None or self.computer_back_by is not None
-                or self.room_actions.running in RESTARTS)
+    def restarting(self):
+        """Which room restart is under way, or None. "Running" is only believed from the connection itself:
+        an error here can then never leave the panel waiting. After lost contact it lasts until the time is up."""
+        if self.restart and self.restart.phase in ("saving", "away"):
+            return self.restart.verb
+        return self.room_actions.running if self.room_actions.running in RESTARTS else None
 
     def restart_interlock(self):
-        if self.restart_in_progress():
+        if self.restarting():
             return "Wait for the restart to finish."
         if self.recovery.restart_pending:
             return "Run Check connection before continuing."
@@ -142,13 +158,13 @@ class PanelRecovery:
         if self.pending and self.pending.get("action") == "check":
             result.update(status="checking", title="Checking the lights", detail="Reading the lights. Light levels stay as they are.", can_check=False)
         actions = self.room_actions
-        if self.restart_in_progress():
+        if self.restarting():
             title = {"restart-services": "Restarting room services",
                      "restart-computer": "Restarting the room computer",
-                     "power-cycle-lights": "Power-cycling lights"}.get(self.restart_verb, "Restarting lights")
+                     "power-cycle-lights": "Power-cycling lights"}.get(self.restarting(), "Restarting lights")
             result.update(status="restarting", title=title,
                           detail=(actions.progress if actions.running in RESTARTS else
-                                  "Waiting for the room computer to come back." if self.computer_back_by else
+                                  "Waiting for the room computer to come back." if self.restart and self.restart.phase == "away" else
                                   "Getting ready.") or "Working on the room computer.",
                           can_check=False, write_blocked=True)
         problem = self.light_problem
@@ -199,7 +215,7 @@ class PanelRecovery:
     def restart_lights_blocker(self):
         """Why no restart can start now, or None. A failed one does not block the next, stronger one:
         the lights, blinds and Legacy stay blocked until a check passes, but there is always a way on."""
-        if self.restart_in_progress():
+        if self.restarting():
             return self.restart_interlock()
         actions = self.room_actions
         if not (actions and actions.configured and self.args.live_lights):
@@ -224,110 +240,108 @@ class PanelRecovery:
             self.lighting_feedback(blocker)
             self.refresh_page()
             return
-        # Remember what the room showed, so it can be put back afterwards.
-        self.restore_after_restart = None
+        restore = None  # what the room showed, to put back if its power is cut
         if self.confirmed_power != "off" and self.confirmed_scene != "Off":
-            if self.confirmed_scene:
-                self.restore_after_restart = ("preset", self.confirmed_scene)
-            elif self.room_intent:
-                self.restore_after_restart = ("apply", self.room_intent)
-        self.restart_light_revision = self.light_command_revision
-        self.restart_verb = verb
-        self.unchecked_before = self.recovery.restart_pending
+            restore = ("preset", self.confirmed_scene) if self.confirmed_scene else ("apply", self.room_intent)
+        earlier = self.recovery.restart_pending
         self.cancel_intent()
         try:
             self.recovery.begin_restart()
         except RuntimeError:
-            self.restore_after_restart = None
             self.lighting_feedback("The panel could not prepare the restart. Ask at the CSCMS Suite (CII 7015).")
             self.refresh_page()
             return
+        self.restart = Restart(verb, "saving", monotonic() + 10, restore, self.light_command_revision, earlier)
         self.light_state = "failed"
-        self.restart_save_started = monotonic()
-        self.start_saved_restart()
-        self.refresh_page()
+        self.step_restart()
         self.refresh_page()
 
-    def start_saved_restart(self):
-        recovery = self.recovery
-        if recovery.pending and monotonic() - self.restart_save_started <= 10:
+    def step_restart(self):
+        """Move the restart on. While it is running, the room computer's answer does that: restart_answered()."""
+        restart, recovery, actions = self.restart, self.recovery, self.room_actions
+        if not restart:
             return
-        self.restart_save_started = None
-        if recovery.error or recovery.pending or self.closing:
-            self.restore_after_restart = None
-            self.lighting_feedback("The panel could not prepare the restart in time. Press Check connection or ask at the CSCMS Suite (CII 7015).")
-        elif self.room_actions.start(self.restart_verb):
-            self.emit("room_action", verb=self.restart_verb)
+        late, problem = monotonic() > restart.until, None
+        if restart.phase == "saving" and (late or not recovery.pending):
+            if recovery.error or recovery.pending or self.closing:
+                problem = "The panel could not prepare the restart in time. Press Check connection or ask at the CSCMS Suite (CII 7015)."
+            elif actions.start(restart.verb):
+                restart.phase = "running"
+                self.emit("room_action", verb=restart.verb)
+            else:
+                problem = "The room computer could not be reached. Press Check connection."
+        elif restart.phase == "running" and not actions.running:
+            self.restart = None  # its answer was lost to an error; the lights still need a check
+        elif restart.phase == "away" and late:
+            problem = "The room computer did not come back. Ask at the CSCMS Suite (CII 7015)."
+        elif restart.phase == "away" and self.room_software_missing() and actions.start("restart-services"):
+            restart.verb, restart.phase = "restart-services", "running"
+        elif restart.phase == "checking" and late:
+            self.restart = None
+        if problem:
+            self.restart = None
+            self.lighting_feedback(problem)
+            self.refresh_page()
+
+    def restart_answered(self, result):
+        restart, outcome, actions = self.restart, result.get("result"), self.room_actions
+        if not result.get("power_cycled"):
+            restart.restore = None  # the lights stayed as they were
+        if result["verb"] == "restart-computer" and outcome == "done":
+            restart.phase, restart.until = "away", monotonic() + COMPUTER_BACK_S
+            actions.status, actions.status_at = None, actions.clock()  # what it said before no longer counts
+            self.lighting_feedback("The room computer is restarting. Controls come back by themselves.")
+        elif outcome in ("done", "partial", "refused"):
+            restart.phase, restart.until = "checking", monotonic() + 120
+            self.lighting_feedback(result.get("detail", "Lights restarted.") + " Checking the lights.")
+            try:
+                self.check_connection(ignore_touch=True, acknowledge_blinds=False)
+            except RuntimeError:
+                self.restart = None
+            if outcome == "refused" and not restart.earlier and not self.recovery.error:
+                self.recovery.finish_restart_check()  # nothing was stopped, so nothing needs to be proven
         else:
-            self.restore_after_restart = None
-            self.lighting_feedback("The room computer could not be reached. Press Check connection.")
-        self.refresh_page()
+            self.restart = None
+            self.lighting_feedback((result.get("detail") or "Lights could not be restarted.")
+                                   + " Press Check connection before using room controls.")
 
     def poll_room_actions(self):
-        actions = self.room_actions
-        if actions is None:
-            return
-        status_started = False
-        if self.restart_save_started is not None:
-            self.start_saved_restart()
-        elif self.computer_back_by is not None:
-            self.services_after_computer()
-        elif self.room_software_missing() and monotonic() >= self.services_retry_at:
-            self.programme = None  # whatever ran before stopped with the computer
-            if not (self.restart_lights_blocker() or self.recovery.restart_pending):
-                self.services_retry_at = monotonic() + SERVICES_RETRY_S
-                self.emit("auto_restart", reason="room computer started")
-                self.confirm_restart_lights("restart-services")
-        elif self.auto_restart_due():
-            self.auto_restart_day = localtime().tm_yday  # one try a night, whatever the outcome
-            self.emit("auto_restart", age_days=actions.status.get("services_age_days"))
-            self.confirm_restart_lights("restart-services")
-        elif actions.due() and self.page != "legacy":
-            status_started = actions.start("status")
-        before = actions.progress
+        actions, before = self.room_actions, self.room_actions.progress
+        self.step_restart()
+        phase = self.restart and self.restart.phase
+        looking = (phase != "saving" and self.page != "legacy"
+                   and actions.due(COMPUTER_LOOK_S if phase == "away" else STATUS_EVERY_S) and actions.start("status"))
         result = actions.poll()
-        if result is None:
-            if status_started or actions.progress != before:
-                self.refresh_page()
-            return
-        if result["verb"] == "status":
+        if result and result["verb"] == "status":
             self.power_reading(result)
             self.note_faults()
             # "Ready" is only as old as the last look: read the lights again when their software is not there.
             if (not actions.reachable or result.get("light_service") is False or result.get("ros_master") is False) and (
                     self.light_state == "ready" and not self.programme and self.recovery_snapshot()["can_check"]):
                 self.check_connection(acknowledge_blinds=False)
-        else:
+        elif result:
             self.emit("room_action_result", result=result)
             actions.status_at = actions.status_at and actions.status_at - 3600  # look again soon
-        if result["verb"] in RESTARTS:
-            outcome = result.get("result")
-            if not result.get("power_cycled"):
-                self.restore_after_restart = None  # the lights stayed as they were, so nothing to put back
-            if result["verb"] == "restart-computer" and outcome == "done":
-                self.computer_back_by = monotonic() + COMPUTER_BACK_S
-                actions.status, actions.status_at = None, actions.clock()  # what it said before no longer counts
-                self.lighting_feedback("The room computer is restarting. Controls come back by themselves.")
-            elif outcome in ("done", "partial", "refused"):
-                self.lighting_feedback(result.get("detail", "Lights restarted.") + " Checking the lights.")
-                if self.recovery_snapshot(ignore_touch=True)["can_check"]:
-                    self.restore_until = monotonic() + 120
-                    try:
-                        self.check_connection(ignore_touch=True, acknowledge_blinds=False)
-                    except RuntimeError:
-                        self.restore_after_restart = None
-                    if self.worker is None:
-                        self.restore_after_restart = None
-                else:
-                    self.restore_after_restart = None
-                if outcome == "refused" and not self.unchecked_before and not self.recovery.error:
-                    self.recovery.finish_restart_check()  # nothing was stopped, so nothing needs to be proven
-            else:
-                self.restore_after_restart = None
-                detail = result.get("detail") or "Lights could not be restarted."
-                self.lighting_feedback(detail + " Press Check connection before using room controls.")
+            if result["verb"] in RESTARTS:
+                self.restart_answered(result)
+        self.restart_by_itself()
+        if result or looking or actions.progress != before:
             self.refresh_page()
-        self.refresh_page()
+
+    def restart_by_itself(self):
+        """The two restarts nobody asks for: after a power cut, and weekly at night."""
+        after_power_cut = self.room_software_missing() and not self.restart and monotonic() >= self.services_retry_at
+        if after_power_cut:
+            self.programme = None  # whatever ran before stopped with the computer
+            if self.restart_lights_blocker() or self.recovery.restart_pending:
+                return
+            self.services_retry_at = monotonic() + SERVICES_RETRY_S
+        elif self.auto_restart_due():
+            self.auto_restart_day = localtime().tm_yday  # one try a night, whatever the outcome
+        else:
+            return
+        self.emit("auto_restart", reason="power cut" if after_power_cut else "weekly")
+        self.confirm_restart_lights("restart-services")
 
     def room_software_missing(self):
         """The room computer came up today (a power cut, a restart) and, as always, started nothing by itself.
@@ -336,19 +350,6 @@ class PanelRecovery:
         status = actions.status or {}
         return bool(actions.reachable and actions.clock() - actions.status_at < 60 and actions.running is None and not self.legacy_active() and self.page != "legacy"
                     and status.get("uptime_days") == 0 and status.get("ros_master") is False)
-
-    def services_after_computer(self):
-        """A restart asked for here: wait for the room computer, then start the room services."""
-        actions = self.room_actions
-        if monotonic() > self.computer_back_by:
-            self.computer_back_by = self.restore_after_restart = None
-            self.lighting_feedback("The room computer did not come back. Ask at the CSCMS Suite (CII 7015).")
-            self.refresh_page()
-        elif self.room_software_missing():
-            self.computer_back_by, self.restart_verb = None, "restart-services"
-            actions.start("restart-services")
-        elif actions.running is None and actions.clock() - actions.status_at > 40:
-            actions.start("status")
 
     def auto_restart_due(self):
         age = (self.room_actions.status or {}).get("services_age_days")
@@ -545,7 +546,7 @@ class PanelRecovery:
         elif action == "check" and state == "checked":
             if self.recovery.restart_pending:
                 if response.get("stable") is not True or response.get("fixtures") != 10 or response.get("manual_blocked"):
-                    self.restore_after_restart = None
+                    self.restart = None
                     # The next check starts fresh: this light process may remember a Sun or Circ that is long gone.
                     self.fail_worker("The lights are still changing. Press Check connection to try again.")
                     return
@@ -556,10 +557,10 @@ class PanelRecovery:
             self.lighting_feedback("Lighting could not be read. Press Check connection to try again.")
         if action not in ("acquire", "check", "return_legacy"):
             return
-        restore = self.restore_after_restart
-        if state == "failed" or (action == "return_legacy" and self.recovery.restart_pending):
-            self.restore_after_restart = None
-        elif restore and action != "acquire" and not self.recovery.restart_pending:
-            revision, deadline = self.restart_light_revision, self.restore_until
-            self.restore_after_restart = None
-            self.root.after(300, lambda: self.restore_scene_after_restart(restore, revision, deadline))
+        restart = self.restart
+        if not restart or restart.phase != "checking":
+            return
+        if state == "failed" or action == "return_legacy" or not self.recovery.restart_pending:
+            self.restart = None
+        if state != "failed" and restart.restore and not self.recovery.restart_pending:
+            self.root.after(300, lambda: self.restore_scene_after_restart(restart.restore, restart.revision, restart.until))

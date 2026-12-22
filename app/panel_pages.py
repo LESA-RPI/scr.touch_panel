@@ -143,7 +143,7 @@ class Page:
                      "ask": ask and dict(zip(("title", "text", "tick"), tuple(ask) + ("",)))}, **more)
 
     def restart(self, verb, note, why="", tick="", tone="muted"):
-        name, busy = RESTART_NAMES[verb], self.panel and self.panel.restart_in_progress() and self.panel.restart_verb == verb
+        name, busy = RESTART_NAMES[verb], self.panel and self.panel.restarting() == verb
         return self.button("Restarting…" if busy else name, "restart", {"verb": verb, "confirmed": True}, note, tone, why,
                            ask=(name, RESTART_NOTES[verb], tick))
 
