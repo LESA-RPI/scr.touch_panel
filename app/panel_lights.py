@@ -214,7 +214,8 @@ class PanelLights:
 
     def undo_available(self):
         """One rule for the panel's and the website's Undo: the light before the last change."""
-        return (self.undo_intent is not None and self.light_state == "ready" and not self.pending and not self.queued_intent)
+        return bool(self.undo_intent and self.light_state == "ready" and not self.pending and not self.queued_intent
+                    and not self.lights_blocker())
 
     def undo_light_change(self):
         intent, self.undo_intent = self.undo_intent, None

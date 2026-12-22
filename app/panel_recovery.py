@@ -154,7 +154,7 @@ class PanelRecovery:
         if problem and result["status"] in ("uncertain", "offline"):
             # Say which light is out before asking for another check.
             result["detail"] = problem + " " + result["detail"]
-        if (result["status"] in ("uncertain", "offline") and not recovery.restart_pending and actions is not None
+        if (result["status"] in ("uncertain", "offline") and actions is not None
                 and actions.configured and self.args.live_lights):
             result["detail"] += RESTART_HINT
         result["can_check"] = bool(result["can_check"] and self.args.live_lights and not self.light_busy()
@@ -195,9 +195,10 @@ class PanelRecovery:
         return bool(self.light_problem or state["status"] in ("uncertain", "offline", "restarting"))
 
     def restart_lights_blocker(self):
-        interlock = self.restart_interlock()
-        if interlock:
-            return interlock
+        """Why no restart can start now, or None. A failed one does not block the next, stronger one:
+        the lights, blinds and Legacy stay blocked until a check passes, but there is always a way on."""
+        if self.restart_in_progress():
+            return self.restart_interlock()
         actions = self.room_actions
         if not (actions and actions.configured and self.args.live_lights):
             return "Restart lights is unavailable."
@@ -207,7 +208,7 @@ class PanelRecovery:
             return "Wait for lighting recovery to finish saving or ask at the CSCMS Suite (CII 7015)."
         if self.page == "legacy" or self.legacy_active():
             return "Close Legacy first."
-        if self.programme in ("Sun", "Circ"):
+        if self.worker and self.programme in ("Sun", "Circ"):  # without contact, the room computer decides
             return "Press Stop on Sun/Circ first."
         if self.light_busy():
             return "Wait for the current light change to finish."
@@ -230,6 +231,7 @@ class PanelRecovery:
                 self.restore_after_restart = ("apply", self.room_intent)
         self.restart_light_revision = self.light_command_revision
         self.restart_verb = verb
+        self.unchecked_before = self.recovery.restart_pending
         self.cancel_intent()
         try:
             self.recovery.begin_restart()
@@ -270,7 +272,7 @@ class PanelRecovery:
             self.services_after_computer()
         elif self.room_software_missing() and monotonic() >= self.services_retry_at:
             self.programme = None  # whatever ran before stopped with the computer
-            if not self.restart_lights_blocker():
+            if not (self.restart_lights_blocker() or self.recovery.restart_pending):
                 self.services_retry_at = monotonic() + SERVICES_RETRY_S
                 self.emit("auto_restart", reason="room computer started")
                 self.confirm_restart_lights("restart-services")
@@ -294,8 +296,8 @@ class PanelRecovery:
             actions.status_at = actions.status_at and actions.status_at - 3600  # look again soon
         if result["verb"] in RESTARTS:
             outcome = result.get("result")
-            if outcome == "refused":
-                self.restore_after_restart = None  # nothing was changed, so nothing to put back
+            if not result.get("power_cycled"):
+                self.restore_after_restart = None  # the lights stayed as they were, so nothing to put back
             if result["verb"] == "restart-computer" and outcome == "done":
                 self.computer_back_by = monotonic() + COMPUTER_BACK_S
                 actions.status, actions.status_at = None, actions.clock()  # what it said before no longer counts
@@ -312,6 +314,8 @@ class PanelRecovery:
                         self.restore_after_restart = None
                 else:
                     self.restore_after_restart = None
+                if outcome == "refused" and not self.unchecked_before and not self.recovery.error:
+                    self.recovery.finish_restart_check()  # nothing was stopped, so nothing needs to be proven
             else:
                 self.restore_after_restart = None
                 detail = result.get("detail") or "Lights could not be restarted."
@@ -345,7 +349,7 @@ class PanelRecovery:
                 and localtime().tm_hour == AUTO_RESTART_HOUR
                 and self.auto_restart_day != localtime().tm_yday
                 and monotonic() - self.last_touch >= AUTO_RESTART_IDLE_S
-                and not self.restart_lights_blocker())
+                and not self.restart_lights_blocker() and not self.recovery.restart_pending)
 
     def restore_scene_after_restart(self, restore, revision, deadline):
         if (self.light_state != "ready" or self.ownership_blocked()

@@ -66,10 +66,11 @@ or remove only the added one. Use an authorized reboot test. Autostart does not 
   confirmation. If uncertain, block changes and retries until checked. A replacement helper reads first
   and never replays. Verify the owner and last private receipt before relaunching a crashed panel.
 - Use **Restart lights** on the panel only after checking state and coordinating the potential blackout.
-  Wait for the automatic check after `done`, `partial` or `refused`. After failure, timeout or reboot, run
-  **Check connection**. The durable interlock blocks lighting, blinds, Legacy and another restart until the
-  check succeeds. Automatic recovery may restore the last confirmed on setting within two minutes if no
-  newer command was accepted. Check the fixture's power and network cable if it still fails.
+  Wait for the automatic check after `done` or `partial`. After failure, timeout or reboot, run
+  **Check connection**. The durable interlock blocks lighting, blinds and Legacy until the check succeeds.
+  If it does not, a person may use the next, stronger restart; automatic restarts wait. A `refused` restart
+  changed nothing, so it blocks nothing. Only when the lights' power was switched does the panel put the
+  last confirmed setting back, within two minutes and if no newer command was accepted. Check the fixture's power and network cable if it still fails.
 - Use **Legacy** only after safe release. **Home** waits for Legacy to exit and checks current settings
   before resuming Beta. A failed return permits a fresh Check connection, or Legacy again when its entry
   guards permit. The handoff needs configured Status. If Status refuses a connection, stable fixture

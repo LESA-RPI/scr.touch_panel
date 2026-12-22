@@ -150,8 +150,9 @@ if SSH exits or times out without a result (30 s for status, 330 s for the light
 | Either → `failed` | `detail`. Restart failures may add `failed_phase`, `outlet_state` (`on`, `not confirmed on`, `unknown`) and `service_running`. After preflight, recovery switches the power on again for up to a minute and starts the service only once the outlet reads on; otherwise the button works again at once. |
 
 The panel persists the restart interlock before SSH dispatch and attempts an automatic
-Check connection after `done`, `partial` or `refused`. A lost or failed result requires a
-check before another restart or device change. SSH disconnection does not cancel the room action.
+Check connection after `done`, `partial` or `refused`. Until a check succeeds, a lost or failed
+result blocks lights, blinds, Legacy and automatic restarts; a person may still start another
+restart. `refused` lifts the interlock it set. The last setting is put back only with `power_cycled`. SSH disconnection does not cancel the room action.
 
 ## Panel journal
 

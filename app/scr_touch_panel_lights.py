@@ -432,13 +432,8 @@ class Lights:
             if actual != expected:
                 raise ValueError("Gradient fixture drive readback differs from the command")
             self.current = actual
-            result = {
-                "state": "completed", "scene": "Gradient", "power": "on", "fixtures": 10,
-                "detail": "Gradient drive settings confirmed on 10 lights",
-                "fixture_words": fixture_words(actual),
-            }
-            result.update(self.capabilities())
-            return result
+            return dict(reading(actual), state="completed", scene="Gradient",
+                        detail="Gradient drive settings confirmed on 10 lights", **self.capabilities())
         except Exception:
             self.failed = True
             raise
@@ -513,14 +508,8 @@ class Lights:
             if any(value != expected for value in actual.values()):
                 raise ValueError("Fixture drive readback differs from the command")
             self.current = actual
-            result = {
-                "state": "completed",
-                "fixtures": 10,
-                "detail": "Drive settings confirmed on 10 lights",
-                "words": list(expected),
-            }
-            result.update(self.capabilities())
-            return result
+            return dict(reading(actual), state="completed", detail="Drive settings confirmed on 10 lights",
+                        **self.capabilities())
         except Exception:
             self.failed = True
             raise

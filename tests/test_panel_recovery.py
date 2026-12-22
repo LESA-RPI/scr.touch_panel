@@ -621,7 +621,7 @@ def test_restart_checks_during_touch_and_restores_only_an_unsuperseded_on_scene(
 ):
     view = recoverable
     view.room_actions, sent = room_computer(
-        tmp_path, {"result": "done", "detail": "Lights restarted; all 10 answer."})
+        tmp_path, {"result": "done", "detail": "Lights restarted; all 10 answer.", "power_cycled": True})
     view.room_actions.status_at = panel.monotonic()  # no background status during this test
     worker = live_helper(view)
     view.confirmed_scene = snapshot if snapshot != "custom off" else None
@@ -655,7 +655,6 @@ def test_restart_checks_during_touch_and_restores_only_an_unsuperseded_on_scene(
 @pytest.mark.parametrize("reply", [
     {"result": "done"},
     {"result": "partial"},
-    {"result": "refused", "detail": "Sun/Circ is running. Press Stop first."},
     {"result": "failed", "detail": "The light service did not stop. Lights unchanged."},
     "timeout",
     None,
@@ -677,17 +676,18 @@ def test_every_restart_exit_requires_a_successful_check(recoverable, tmp_path, r
     assert view.light_state != "ready"
     assert panel_remote.snapshot(view)["can"]["on"]
     assert not view.blind_state()["available"]
-    assert view.legacy_entry_blocker() == view.restart_lights_blocker()
+    assert view.legacy_entry_blocker()
     assert not view.request("gradient") and not view.request("blind")
     assert LightingRecovery(view.recovery.path).restart_pending
-    # A refused restart stopped nothing, so it checks automatically like done/partial.
-    if not isinstance(reply, dict) or reply["result"] not in ("done", "partial", "refused"):
+    if not isinstance(reply, dict) or reply["result"] not in ("done", "partial"):
         assert not worker.stdin.getvalue(), "error exits wait for an explicit check"
         detail = view.room_actions.result["detail"]
         assert detail in view.messages[-1] and "Press Check connection" in view.messages[-1]
         view.check_connection()
     finish_restart_check(view, stable=False)
     assert view.ownership_blocked() and LightingRecovery(view.recovery.path).restart_pending
+    assert view.legacy_entry_blocker() and not view.auto_restart_due()
+    assert not view.restart_lights_blocker()  # the next, stronger restart is the way on
     assert worker.stdin.closed  # it may remember a Sun or Circ from before the restart: the next check starts fresh
     live_helper(view)
     view.check_connection()
@@ -695,6 +695,41 @@ def test_every_restart_exit_requires_a_successful_check(recoverable, tmp_path, r
     assert not panel_remote.snapshot(view)["can"]["on"] and view.blind_state()["available"]
     assert not view.legacy_entry_blocker() and not view.restart_lights_blocker()
     assert not LightingRecovery(view.recovery.path).restart_pending
+
+
+@pytest.mark.parametrize("earlier_failure", [False, True])
+def test_a_refused_restart_lifts_only_the_block_it_set(recoverable, tmp_path, earlier_failure):
+    view = recoverable
+    view.room_actions, sent = room_computer(tmp_path, {"result": "refused", "detail": "Sun or Circ is running. Press Stop first."})
+    view.room_actions.status_at = panel.monotonic()
+    worker = live_helper(view)
+    if earlier_failure:
+        view.recovery.begin_restart()
+    view.confirm_restart_lights()
+    finish_room_action(view)
+    assert json.loads(worker.stdin.getvalue().splitlines()[-1])["action"] == "check"  # it still reads the lights
+    assert view.recovery.restart_pending is earlier_failure
+
+
+def test_the_room_decides_about_sun_and_circ_when_the_panel_has_no_contact(recoverable, tmp_path):
+    view = recoverable
+    view.room_actions, sent = room_computer(tmp_path, {"result": "done"})
+    view.programme = "Sun"
+    live_helper(view)
+    assert "Press Stop" in view.restart_lights_blocker()
+    view.worker = None
+    assert not view.restart_lights_blocker()
+
+
+def test_a_restart_that_left_the_lights_alone_puts_nothing_back(recoverable, tmp_path):
+    view = recoverable
+    view.room_actions, sent = room_computer(tmp_path, {"result": "done"})
+    view.room_actions.status_at = panel.monotonic()
+    live_helper(view)
+    view.confirmed_power, view.confirmed_scene = "on", "Fid"
+    view.confirm_restart_lights()
+    finish_room_action(view)
+    assert view.restore_after_restart is None
 
 
 def test_a_failed_save_while_coming_back_from_legacy_leaves_check_connection_working(recoverable):

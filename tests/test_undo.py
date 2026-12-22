@@ -52,6 +52,15 @@ def test_undo_stays_until_the_next_change_or_a_new_connection(view, monkeypatch)
     assert not view.undo_available()  # Legacy or someone else may have used them
 
 
+def test_undo_is_not_offered_while_the_lights_need_a_check(view):
+    room = RoomLights(view)
+    view.nudge_level(-1)
+    room.answer()
+    assert view.undo_available()
+    view.recovery.mark_uncertain("Not confirmed")
+    assert not view.undo_available()
+
+
 def test_every_scene_is_confirmed_on_and_marked_current(view):
     room = RoomLights(view)
     for scene in ("Sat", "Gradient", "Off", "Dul", "Fid"):
