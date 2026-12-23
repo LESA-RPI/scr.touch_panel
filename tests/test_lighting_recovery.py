@@ -13,7 +13,7 @@ def test_the_newest_note_is_the_one_on_the_card(tmp_path, card):
     guard = LightingRecovery(tmp_path / "lighting.json")
     card.free.clear()
     guard.enter_legacy()
-    guard.mark_uncertain("Legacy handoff did not confirm a preserved release.")
+    guard.mark_uncertain()
     assert guard.state["status"] == "uncertain" and guard.pending and not guard.error
     card.free.set()
     assert on_card(guard).state["status"] == "uncertain" and not guard.pending
@@ -82,9 +82,7 @@ def test_malformed_storage_fails_closed_and_is_preserved(tmp_path, raw):
     assert not on_card(guard).error and guard.public()["status"] == "uncertain"
 
 
-@pytest.mark.parametrize("key,value", (("version", True), ("status", "unknown"),
-                                      ("updated_at", float("nan")), ("updated_at", 10 ** 300),
-                                      ("revision", -1)))
+@pytest.mark.parametrize("key,value", (("status", "unknown"), ("restart_pending", 1), ("blinds_blocked", None)))
 def test_semantically_invalid_state_also_fails_closed(tmp_path, key, value):
     path = tmp_path / "lighting.json"
     state = dict(LightingRecovery().state, **{key: value})

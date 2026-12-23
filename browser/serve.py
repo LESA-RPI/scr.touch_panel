@@ -28,7 +28,7 @@ ASSETS = {
     "/tokens.css": ("tokens.css", "text/css"),
     "/app.css": ("app.css", "text/css"),
     "/room-content.json": ("room-content.json", "application/json"),
-    "/logo.jpg": ("lesa-logo.jpeg", "image/jpeg"),
+    "/logo.jpg": ("../assets/lesa-logo.jpeg", "image/jpeg"),
     "/fonts.css": ("fonts.css", "text/css"),
     "/fonts/Cantarell-Regular.otf": ("fonts/Cantarell-Regular.otf", "font/otf"),
     "/fonts/Cantarell-Bold.otf": ("fonts/Cantarell-Bold.otf", "font/otf"),
@@ -64,18 +64,18 @@ def client_network(value):
 def asset(filename, changed):
     """A website file as read once: (its bytes, smaller for sending, its tag)."""
     data = (ROOT / filename).read_bytes()
-    small = data if filename.endswith((".woff2", ".jpg", ".png")) else gzip.compress(data)
+    small = data if filename.endswith(".jpeg") else gzip.compress(data)
     return data, small, '"%s"' % hashlib.sha256(data).hexdigest()[:16]
 
 
 class RoomServer(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 64  # a class opening the website together
+    controller = None
 
     def __init__(self, *args, **kwargs):
         self.slots = threading.BoundedSemaphore(64)
         super().__init__(*args, **kwargs)
-        self.controller = None
         self.control_nonce = secrets.token_urlsafe(32)
 
     def process_request(self, request, client_address):
@@ -169,30 +169,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         # A foreign origin cannot use this as a cross-origin status API. Exact Host
         # also prevents DNS rebinding; links use the configured literal IP address.
-        if self.headers.get_all("Host") != [self.server.expected_host]:
-            self.respond(403)
-            return
-        origin = self.headers.get("Origin")
-        if origin is not None and self.headers.get_all("Origin") != [
-            "http://" + self.server.expected_host
-        ]:
+        origin = ["http://" + self.server.expected_host]
+        if self.headers.get_all("Host") != [self.server.expected_host] or self.headers.get_all("Origin", origin) != origin:
             self.respond(403)
             return
         path, _, query = self.path.partition("?")
         if path == "/api/controller":
-            gateway = getattr(self.server, "controller", None)
-            value = (
-                gateway.read(parse_qs(query).get("page", ["home"])[0])
-                if gateway
-                else {
-                    "available": False,
-                    "detail": "Browser control is not configured.",
-                }
-            )
-            value["csrf"] = getattr(self.server, "control_nonce", "")
-            self.respond(
-                200, json.dumps(value, allow_nan=False).encode(), "application/json"
-            )
+            gateway = self.server.controller
+            value = (gateway.read(parse_qs(query).get("page", ["home"])[0]) if gateway else
+                     {"available": False, "detail": "Browser control is not configured."})
+            value["csrf"] = self.server.control_nonce
+            self.respond(200, json.dumps(value, allow_nan=False).encode(), "application/json")
         elif path in ASSETS:
             filename, content_type = ASSETS[path]
             try:
@@ -215,7 +202,7 @@ class Handler(BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def do_POST(self):
-        gateway = getattr(self.server, "controller", None)
+        gateway = self.server.controller
         if self.path != "/api/command" or gateway is None:
             self.respond(405, b"Control is not configured")
             return

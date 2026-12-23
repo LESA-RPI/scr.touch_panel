@@ -1,7 +1,5 @@
 """Short display-only room guides. No command execution or hardware access."""
 
-from help_reference import commands as reference_commands
-
 # (what, how, the page its button opens)
 EVERYDAY = (
     ("Lights", "On, Off, Brightness and Warmth are on Home. The words beside Lights there say when the room "
@@ -110,35 +108,73 @@ TOUR = (
 )
 
 
-SUPPORT = (
-    (
-        "Lighting",
-        "Check connection reads current settings without changing the lights. If a change cannot be confirmed, the panel reads the lights again; press the control again if needed.",
-        "",
+# For the people who look after the room. Commands to read, never run from here:
+# title: (words, where, when, (step, command, why, what to expect)...)
+SUPPORT = {
+    "Lighting": (
+        "Check connection reads current settings without changing the lights. If a change cannot be confirmed, the "
+        "panel reads the lights again; press the control again if needed.",
+        "", "",
     ),
-    (
-        "Power",
-        "Low supply voltage can slow the Pi and affect storage reliability. Check its supply, cable and connector; a separately powered LCD does not rule out a Pi power problem.\n\n"
-        "Open the reference to distinguish current warnings from earlier ones. Do not hide warnings or repeatedly power-cycle. Shut down normally before changing power.",
-        reference_commands("Power"),
+    "Power": (
+        "Low supply voltage can slow the Pi and affect storage reliability. Check its supply, cable and connector; "
+        "a separately powered LCD does not rule out a Pi power problem.\n\nOpen the reference to distinguish "
+        "current warnings from earlier ones. Do not hide warnings or repeatedly power-cycle. Shut down normally "
+        "before changing power.",
+        "Raspberry Pi", "Read only",
+        ("Check power warnings", "vcgencmd get_throttled",
+         "Read the Pi firmware flags when the panel is slow or reports a power warning.",
+         "0x0 means no flags. Nonzero can include earlier warnings; it does not always mean a fault is active now."),
     ),
-    (
-        "Ubuntu checks",
+    "Ubuntu checks": (
         "Use a Terminal on the Ubuntu room computer. These commands inspect state; they do not start devices.\n\n"
-        "ROS owns room controls. Status owns the TV display and its clients. Session presence alone does not prove health.",
-        reference_commands("Ubuntu checks"),
+        "ROS owns room controls. Status owns the TV display and its clients. Session presence alone does not prove "
+        "health.",
+        "Ubuntu room computer", "Check in this order",
+        ("Confirm the computer", "hostname",
+         "Check which computer this Terminal is connected to.",
+         "A host name. Confirm it is the room computer before continuing."),
+        ("Check running time and load", "uptime",
+         "See time since boot and recent system load.",
+         "Uptime and load averages. Load is not a CPU percentage."),
+        ("Check memory", "free -m",
+         "Inspect memory in MiB when the room computer feels slow.",
+         "Memory totals and available/free space. Cached memory is not automatically a problem."),
+        ("Check storage", "df -h /",
+         "Check space on the root filesystem before collecting more data.",
+         "Filesystem size, used space, available space and use percentage."),
+        ("Inspect existing sessions", "tmux list-sessions",
+         "Look for existing sessions before considering a service start.",
+         "Session names, or no server. A session name alone does not prove the service is healthy."),
+        ("Load the ROS environment", "source /opt/ros/indigo/setup.bash",
+         "Make the installed ROS tools available in this Terminal. This does not start ROS.",
+         "Usually no output. If the file is missing, stop and check the installed setup with staff."),
+        ("Load the room workspace", "source ~/catkin_ws/devel/setup.bash",
+         "Add the installed room packages to this Terminal after loading ROS.",
+         "Usually no output. Keep using the same Terminal for the next check."),
+        ("List advertised services", "timeout 10 rosservice list",
+         "Ask the configured ROS master for service names, with a ten-second time limit.",
+         "Service names, an error or a timeout. Names show registration, not working sensors or devices."),
     ),
-    (
-        "Start services",
-        "Room host only: stop experiments and check tmux sessions first. "
-        "startROS.py replaces the ROS session; startStatus.py replaces Status. Do not use them as a quick connection fix.\n\n"
-        "Installed paths below are instructions only, not automatic recovery.",
-        reference_commands("Start services"),
+    "Start services": (
+        "Room host only: stop experiments and check tmux sessions first. startROS.py replaces the ROS session; "
+        "startStatus.py replaces Status. Do not use them as a quick connection fix.\n\nInstalled paths below are "
+        "instructions only, not automatic recovery.",
+        "Ubuntu room computer", "Room host only · replaces sessions",
+        ("Start the ROS session", "cd ~/catkin_ws/src/scr_control && python startROS.py",
+         "Only after studies are stopped, ownership is checked and the existing sessions are understood.",
+         "The launcher replaces the ROS session. Inspect its output and check services before using controls."),
+        ("Start the Status session", "cd ~/scr.status_display && python startStatus.py",
+         "Use only when the room host has decided the shared TV/Status session must be started.",
+         "The launcher replaces Status. Check the TV and required feeds; a session name is not a health check."),
     ),
-    (
-        "Restart computer",
-        "Room host only: stop recordings and coordinate with other room users. Restarting interrupts shared controls and feeds.\n\n"
-        "Use the Ubuntu Restart action or its Terminal command below. After the desktop and network return, check ROS and Status; service autostart is not verified.",
-        reference_commands("Restart computer"),
+    "Restart computer": (
+        "Room host only: stop recordings and coordinate with other room users. Restarting interrupts shared "
+        "controls and feeds.\n\nUse the Ubuntu Restart action or its Terminal command below. After the desktop and "
+        "network return, check ROS and Status; service autostart is not verified.",
+        "Ubuntu room computer", "Room host only · interrupts shared work",
+        ("Restart the room computer", "sudo reboot",
+         "Use after recordings have stopped and room users have coordinated the interruption.",
+         "The connection ends. Wait for the desktop/network, then check ROS and Status; autostart is not assured."),
     ),
-)
+}

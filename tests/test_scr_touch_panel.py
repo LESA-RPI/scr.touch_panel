@@ -293,7 +293,7 @@ def test_slow_adapter_initialization_sends_fresh_request_once_and_honors_exit(
             live_lights=True,
         )
         state.root = SimpleNamespace(after=lambda *args: None)
-        state.run_id, state.request_seq, state.last_heartbeat = "trial", 0, 100.0
+        state.run_id, state.request_seq = "trial", 0
         state.pending = state.release_target = state.closing = None
         state.closed, state.page = False, "home"
         state.status_text = SimpleNamespace(set=lambda value: None)
@@ -311,16 +311,10 @@ def test_slow_adapter_initialization_sends_fresh_request_once_and_honors_exit(
             state.close("signal")
             assert state.closing == "signal" and state.release_target == "close"
 
-        # Cold imports exceed the ten-second command lease. Heartbeats may flow,
-        # but no acquire/release command can age in the helper's unread pipe.
+        # A cold start takes a while; nothing may wait in the pipe until then.
         now[0] = 125.0
-        state.worker_buffer = json.dumps({"version": 2, "state": "initialized"}) + "\n"
         state.poll_worker()
-        commands = lambda: [
-            json.loads(line)
-            for line in worker.stdin.getvalue().splitlines()
-            if json.loads(line)["action"] != "heartbeat"
-        ]
+        commands = lambda: [json.loads(line) for line in worker.stdin.getvalue().splitlines()]
         assert commands() == [] and not state.worker_ready
         state.worker_buffer = json.dumps({"version": 1, "state": "initialized"}) + "\n"
         state.poll_worker()
@@ -338,7 +332,6 @@ def test_confirmed_display_uses_matching_request_not_newer_selection(monkeypatch
     state = bare_panel()
     state.closed, state.closing, state.worker_ready = False, None, True
     state.worker = SimpleNamespace(stdin=BytesIO(), stdout=object(), poll=lambda: None)
-    state.last_heartbeat = panel.monotonic()
     state.light_state, state.confirmed_light = "applying", "Fid"
     state.pending = {
         "request_id": "one",
@@ -598,7 +591,7 @@ def test_only_a_trusted_reading_marks_the_current_light(monkeypatch):
         vars(state).update(change)
         assert marked() == [], change
         vars(state).update(before)
-    state.recovery.mark_uncertain("Not confirmed")
+    state.recovery.mark_uncertain()
     assert marked() == []
 
 

@@ -112,13 +112,11 @@ def test_socket_timeout_expires_without_late_write_or_automatic_retry(
 
 
 def test_power_replay_keeps_original_receipt_after_owner_state_changes():
-    import collections
     import queue
 
     bridge = Bridge.__new__(Bridge)
     bridge.requests = queue.Queue()
-    bridge.receipts = collections.OrderedDict()
-    bridge.fingerprints = {}
+    bridge.receipts = {}
     calls = []
     revision = ["current"]
     value = {

@@ -18,7 +18,6 @@ import fake_room  # noqa: E402
 from room import CUT_OFF  # noqa: E402
 import scr_touch_panel as panel  # noqa: E402
 import weather  # noqa: E402
-from help_reference import reference  # noqa: E402
 from panel_common import light_problem  # noqa: E402
 from panel_guides import SUPPORT  # noqa: E402
 from panel_pages import ADDRESSES, Page  # noqa: E402
@@ -100,9 +99,9 @@ class Pictures(Walk):
         # From the app's own lists: a page added there is drawn and measured here without another word.
         everyday = [show(address) for address in ADDRESSES if not address.startswith("tour")] + [("clock", lambda: self.show("saver"))]
         yield from everyday + [show(address) for address in ADDRESSES if address.startswith("tour")]
-        for title, _, commands in SUPPORT:
+        for title, (_, _, _, *steps) in SUPPORT.items():
             guide = "settings/system/" + title
-            yield from [show(guide)] + [show(guide + "/%d" % (step + 1)) for step in range(len(reference(title)["steps"]) if commands else 0)]
+            yield from [show(guide)] + [show(guide + "/%d" % (step + 1)) for step in range(len(steps))]
         yield from [
             show("settings/system"),
             ("confirm", lambda: self.press(Page(self).restart("restart-lights", ""))),

@@ -1,14 +1,11 @@
 """Local-only bridge into the existing Tk command owner. No hardware imports."""
 
-import collections
 import json
 import os
 from pathlib import Path
 import queue
 import re
-import socket
 import socketserver
-import stat
 import threading
 import time
 from panel_remote import COMMANDS
@@ -16,12 +13,7 @@ from panel_remote import COMMANDS
 
 def command(value):
     """Strict shared command vocabulary; no paths or shell text. Owner guards readiness."""
-    if not isinstance(value, dict) or set(value) != {
-        "id",
-        "session",
-        "action",
-        "arguments",
-    }:
+    if not isinstance(value, dict) or set(value) != {"id", "session", "action", "arguments"}:
         raise ValueError("Invalid command envelope")
     if not isinstance(value["id"], str) or not re.fullmatch(
         r"[a-zA-Z0-9-]{16,80}", value["id"]
@@ -62,20 +54,9 @@ class Bridge:
         self.lease = open(str(self.path) + ".lock", "a")
         os.fchmod(self.lease.fileno(), 0o600)
         fcntl.flock(self.lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if self.path.exists():
-            info = self.path.lstat()
-            if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
-                raise ValueError("Control socket path is not an owned socket")
-            with socket.socket(socket.AF_UNIX) as probe:
-                try:
-                    probe.connect(str(self.path))
-                except ConnectionRefusedError:
-                    self.path.unlink()
-                else:
-                    raise ValueError("A panel controller is already serving")
+        self.path.unlink(missing_ok=True)  # holding the lock, so a socket still here is an ended panel's
         self.requests = queue.Queue(maxsize=64)
-        self.receipts = collections.OrderedDict()
-        self.fingerprints = {}
+        self.receipts = {}  # the newest 64: command ID → (the command, its reply)
         bridge = self
 
         class Handler(socketserver.StreamRequestHandler):
@@ -134,18 +115,15 @@ class Bridge:
                 if not item["cancelled"]:
                     item["reply"] = {"available": False, "detail": "The panel could not describe this page."}
                     try:
-                        item["reply"] = dict(read(value["page"]), available=True, receipts=list(self.receipts.values())[-16:])
+                        item["reply"] = dict(read(value["page"]), available=True, receipts=[reply for _, reply in self.receipts.values()][-16:])
                     finally:
                         item["done"].set()  # an error is logged once by the caller; the next question starts afresh
                 continue
             key = value["id"]
-            fingerprint = json.dumps(value, sort_keys=True)
             if key in self.receipts:
-                reply = (
-                    self.receipts[key]
-                    if self.fingerprints[key] == fingerprint
-                    else {"ok": False, "code": 409, "detail": "Command ID already used", "id": key}
-                )
+                first, reply = self.receipts[key]
+                if first != value:
+                    reply = {"ok": False, "code": 409, "detail": "Command ID already used", "id": key}
             else:
                 try:
                     if item["cancelled"] or time.monotonic() > item["deadline"]:
@@ -170,11 +148,9 @@ class Bridge:
                         "ok": False, "code": 503, "id": key,
                         "detail": "Command failed unexpectedly; outcome unknown. Check the panel; do not retry.",
                     }
-                self.receipts[key] = reply
-                self.fingerprints[key] = fingerprint
-                while len(self.receipts) > 64:
-                    old, _ = self.receipts.popitem(last=False)
-                    self.fingerprints.pop(old, None)
+                self.receipts[key] = value, reply
+                if len(self.receipts) > 64:
+                    del self.receipts[next(iter(self.receipts))]
             item["reply"] = reply
             item["done"].set()
 
@@ -183,6 +159,5 @@ class Bridge:
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=2)
-        if self.path.exists():
-            self.path.unlink()
+        self.path.unlink(missing_ok=True)
         self.lease.close()

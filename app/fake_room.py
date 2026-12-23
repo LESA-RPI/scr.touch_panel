@@ -95,9 +95,9 @@ def run(panel_class=None, theme="light", silent=0):
     """Open the panel against the pretend room. A check passes its own Panel subclass (tests/walk.py)."""
     if not sys.platform.startswith("linux"):
         sys.exit("The fake room needs Linux (CI, WSL or a Linux desktop).")
+    for name in [name for name in os.environ if name.startswith("SCR_")]:
+        del os.environ[name]  # nothing from a real deployment reaches the pretend room
     os.environ.update(SCR_FAKE_ROOM="1", SCR_FAKE_SILENT=str(silent), ROS_MASTER_URI=MASTER)
-    for name in ("SCR_STATUS_URL", "SCR_ROOM_ACTION_HOST", "SCR_ROOM_ACTION_KEY"):
-        os.environ.pop(name, None)  # nothing from a real deployment reaches the pretend room
     work = tempfile.mkdtemp(prefix="scr-fake-room-")
     key, settings = os.path.join(work, "key"), os.path.join(work, "settings.json")
     open(key, "w").close()

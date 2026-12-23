@@ -1,96 +1,64 @@
-"""Bounded reads from the existing owner; no hardware or Unix socket is needed."""
+"""The website's one question or command to the panel, without a real socket."""
 
+from io import BytesIO
 
 import pytest
 
 import controller
 
 
+class Panel:
+    """The panel's end of the socket."""
+    answer, sent, connect_error, send_error = b"", b"", None, None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *unused):
+        pass
+
+    def settimeout(self, seconds):
+        assert 0 < seconds < 4  # the website server ends a request after four
+
+    def connect(self, path):
+        if self.connect_error:
+            raise self.connect_error
+
+    def sendall(self, raw):
+        if self.send_error:
+            raise self.send_error
+        self.sent += raw
+
+    def makefile(self, mode):
+        return BytesIO(self.answer)
+
+
 @pytest.fixture
-def transport(monkeypatch):
-    class Socket:
-        def __init__(self):
-            self.parts = []
-            self.now = 0
-            self.advance = 1
-            self.timeouts = []
-            self.sent = []
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *unused):
-            pass
-
-        def settimeout(self, value):
-            self.timeouts.append(value)
-
-        def connect(self, path):
-            self.path = path
-
-        def sendall(self, value):
-            self.sent.append(value)
-
-        def recv(self, size):
-            self.now += self.advance
-            value = self.parts.pop(0) if self.parts else b""
-            assert len(value) <= size
-            return value
-
-    connection = Socket()
+def panel(monkeypatch):
+    end = Panel()
     monkeypatch.setattr(controller.socket, "AF_UNIX", 1, raising=False)
-    monkeypatch.setattr(controller.socket, "socket", lambda *args: connection)
-    monkeypatch.setattr(controller.time, "monotonic", lambda: connection.now)
-    return connection
+    monkeypatch.setattr(controller.socket, "socket", lambda *args: end)
+    return end
 
 
-def test_trickled_owner_reply_has_one_absolute_deadline(transport):
-    transport.parts = [b'{', b'"', b'a', b'"', b':1}\n']
-    with pytest.raises(TimeoutError, match="deadline"):
-        controller.Controller("owner.sock").exchange({"op": "read"})
-    assert len(transport.parts) == 2
-    assert transport.timeouts[-3:] == pytest.approx([2.8, 1.8, 0.8])
-    assert transport.sent == [b'{"op": "read"}\n']
+def test_one_line_is_asked_and_one_is_read(panel):
+    panel.answer = b'{"available":true}\nunused'
+    assert controller.Controller("owner.sock").read("help") == {"available": True}
+    assert panel.sent == b'{"op": "read", "page": "help"}\n'
 
 
-def test_complete_owner_reply_stops_at_first_line(transport):
-    transport.parts = [b'{"available":', b'true}\nunused']
-    assert controller.Controller("owner.sock").read() == {"available": True}
-
-
-@pytest.mark.parametrize("raw", [b'null\n', b'[]\n', b'{"x":NaN}\n', b'{"x":Infinity}\n', b'{}'])
-def test_unusable_owner_snapshot_disables_controls(transport, raw):
-    transport.parts = [raw]
+@pytest.mark.parametrize("raw", [b"", b"null\n", b"[]\n", b'{"available":', b" " * 70000 + b"{}\n"])
+def test_an_unusable_answer_disables_the_controls(panel, raw):
+    panel.answer = raw
     value = controller.Controller("owner.sock").read()
-    assert value["available"] is False
-    assert "unavailable" in value["detail"]
+    assert value["available"] is False and "unavailable" in value["detail"]
 
 
-def test_owner_reply_size_limit_remains_bounded(transport):
-    transport.advance = 0
-    transport.parts = [b' ' * 4096] * 16 + [b' ']
-    assert controller.Controller("owner.sock").read()["available"] is False
-    assert len(transport.sent) == 1
-    assert transport.parts == []
-
-
-def test_oversized_command_is_rejected_without_sending(transport):
-    reply = controller.Controller("owner.sock").exchange({"value": "x" * 32768})
-    assert reply["code"] == 409 and "too large" in reply["detail"]
-    assert not transport.sent
-
-
-def test_connect_failure_is_definitely_not_sent_but_send_failure_is_unknown(transport):
-    def fail(*unused):
-        raise ConnectionRefusedError("Offline")
-
-    original_connect = transport.connect
-    transport.connect = fail
+def test_a_command_that_never_left_is_told_apart_from_one_without_an_answer(panel):
+    panel.connect_error = ConnectionRefusedError("Offline")
     value = controller.Controller("owner.sock").exchange({"action": "off"})
-    assert value["code"] == 409 and "not sent" in value["detail"]
-    assert not transport.sent
+    assert value["code"] == 409 and "not sent" in value["detail"] and not panel.sent
     assert controller.Controller("owner.sock").read()["available"] is False
-    transport.connect = original_connect
-    transport.sendall = fail
+    panel.connect_error, panel.send_error = None, TimeoutError()
     with pytest.raises(OSError):
         controller.Controller("owner.sock").exchange({"action": "off"})

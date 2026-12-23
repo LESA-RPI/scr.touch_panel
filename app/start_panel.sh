@@ -3,7 +3,9 @@
 set -eu
 config=${1:-"$HOME/.config/scr-panel/deployment.env"}
 test -r "$config" || { echo "Missing private deployment configuration: $config" >&2; exit 1; }
+set -a  # every value in it is for the programs started here
 . "$config"
+set +a
 umask 077
 : "${SCR_CLASSIC_DIR:?Set the installed original checkout}"
 : "${SCR_ROS_SETUP:?Set the installed ROS workspace setup}"
@@ -44,27 +46,12 @@ set +u
 . "$SCR_ROS_SETUP"
 set -u
 export ROS_MASTER_URI="$SCR_PANEL_MASTER"
-export SCR_PANEL_MASTER
 export ROS_IP ROS_HOSTNAME
 export ROS_LOG_DIR="$cache/ros"
 sleep "${SCR_START_DELAY:-8}"
 run_dir=$(mktemp -d "$cache/panel-XXXXXXXX") || run_dir=$(mktemp -d "$memory/panel-XXXXXXXX")
-set -- --preferences "${SCR_PANEL_PREFERENCES:-$HOME/.config/scr-panel/appearance.json}"
-if test -n "${SCR_WEATHER_LATITUDE:-}" && test -n "${SCR_WEATHER_LONGITUDE:-}"; then
-    set -- "$@" --weather-latitude "$SCR_WEATHER_LATITUDE" --weather-longitude "$SCR_WEATHER_LONGITUDE" \
-        --weather-name "${SCR_WEATHER_NAME:-Local area}"
-fi
-if test -n "${SCR_CONTROL_SOCKET:-}"; then
-    set -- "$@" --control-socket "$SCR_CONTROL_SOCKET"
-fi
-if test -n "${SCR_STATUS_URL:-}"; then
-    set -- "$@" --status-url "$SCR_STATUS_URL"
-fi
-if test -n "${SCR_ROOM_ACTION_HOST:-}"; then
-    set -- "$@" --room-action-host "$SCR_ROOM_ACTION_HOST"
-fi
-export SCR_ROOM_NETWORK_NAME SCR_ROOM_NETWORK_PASSWORD SCR_PANEL_POWER_WARNINGS
 exec "$panel_python" -B "$app_dir/scr_touch_panel.py" \
     --live-lights \
     --classic-python "$classic_python" --classic-dir "$SCR_CLASSIC_DIR" \
-    --journal "$run_dir/events.jsonl" "$@"
+    --preferences "${SCR_PANEL_PREFERENCES:-$HOME/.config/scr-panel/appearance.json}" \
+    --journal "$run_dir/events.jsonl"

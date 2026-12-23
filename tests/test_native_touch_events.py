@@ -107,7 +107,7 @@ def test_real_check_then_sun_request_keeps_navigation_responsive(view):
 def test_pending_check_clears_uncertain_handoff_only_after_bounded_success(view):
     shared_worker(view)
     view.worker = None
-    view.recovery.mark_uncertain("Legacy handoff did not confirm a preserved release.")
+    view.recovery.mark_uncertain()
     view.light_state = "failed"
     view.go(LIGHTS_HELP)
     view.root.update()

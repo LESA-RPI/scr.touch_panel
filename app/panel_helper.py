@@ -24,35 +24,15 @@ class PanelHelper:
             self.lighting_feedback(self.recovery_snapshot().get("detail", "The lights need a check."))
             return
         self.legacy_returning = legacy_return
-        path = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "scr_touch_panel_lights.py"
-        )
-        receipt = self.args.journal + ".lights-" + uuid.uuid4().hex[:8] + ".jsonl"
-        command = [
-            sys.executable,
-            "-u",
-            "-B",
-            path,
-            "--receipt",
-            receipt,
-            "--parent-pid",
-            str(os.getpid()),
-            "--expected-master",
-            self.args.expected_master,
-        ]
+        command = [sys.executable, "-u", "-B", os.path.join(os.path.dirname(os.path.abspath(__file__)), "scr_touch_panel_lights.py"),
+                   "--receipt", "%s.lights-%s.jsonl" % (self.args.journal, uuid.uuid4().hex[:8]),
+                   "--expected-master", self.args.expected_master]
         if self.args.status_url:
             command.extend(["--status-url", self.args.status_url])
         self.release_confirmed = self.light_changes_requested = False
         self.worker_started, self.helper_stopping_at = monotonic(), None
         try:
-            self.worker = subprocess.Popen(
-                command,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=sys.stderr,
-                close_fds=True,
-                bufsize=0,
-            )
+            self.worker = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=sys.stderr, bufsize=0)
             if isinstance(self.worker.stdin, FileIO) and sys.platform.startswith("linux"):
                 os.set_blocking(self.worker.stdin.fileno(), False)
         except OSError:
@@ -63,7 +43,7 @@ class PanelHelper:
             self.light_state = "failed"
             if legacy_return:
                 self.legacy_returning = False
-                self.recovery.mark_uncertain("The light controls could not start. Press Check connection to try again.")
+                self.recovery.mark_uncertain()
             self.status_text.set("The light controls could not start. See Help → Lights don't respond.")
             self.lighting_feedback("The lights cannot be controlled right now.")
             return
@@ -77,20 +57,11 @@ class PanelHelper:
 
     def request(self, action, arguments=None):
         recovery = self.recovery
-        if (
-            self.pending
-            or not self.worker
-            or self.worker.poll() is not None
-            or not self.worker_ready
-        ):
-            return False
-        if self.legacy_active():
-            return False
-        if action in WRITES and self.restart_interlock():
+        if (self.pending or not self.worker or self.worker.poll() is not None or not self.worker_ready
+                or self.legacy_active() or action in WRITES and self.restart_interlock()):
             return False
         self.request_seq += 1
         item = {
-            "version": 1,
             "request_id": self.run_id + ":" + str(self.request_seq),
             "action": action,
             "arguments": arguments or {},
@@ -114,26 +85,22 @@ class PanelHelper:
         elif not self.send_request(item):
             return False
         if action in LIGHT_WRITES:
-            self.light_command_revision = self.light_command_revision + 1
+            self.light_command_revision += 1
         return True
 
     def send_request(self, item):
         item["sent_monotonic_s"] = monotonic()
+        raw = (json.dumps(item) + "\n").encode("utf-8")
         try:
-            self.write_helper(item)
-        except (IOError, OSError) as error:
+            # One small atomic pipe write; a stuck helper must never block Tk.
+            if len(raw) > 4096 or self.worker.stdin.write(raw) != len(raw):
+                raise OSError("Lighting helper pipe is busy")
+            self.worker.stdin.flush()
+        except OSError as error:
             self.emit("light_controls_lost", detail=str(error))
-            self.fail_worker("The light controls stopped answering.",
-                             "The room did not answer the last change.")
+            self.fail_worker("The light controls stopped answering.")
             return False
         return True
-
-    def write_helper(self, value):
-        raw = (json.dumps(value) + "\n").encode("utf-8")
-        # One small atomic pipe write; a stuck helper must never block Tk.
-        if len(raw) > 4096 or self.worker.stdin.write(raw) != len(raw):
-            raise OSError("Lighting helper pipe is busy")
-        self.worker.stdin.flush()
 
     def poll_worker(self):
         if self.closed:
@@ -142,8 +109,7 @@ class PanelHelper:
         try:
             self.poll_worker_once()
         except Exception as error:
-            self.fail_worker("Lighting stopped responding. No command will be repeated.",
-                             "Lighting recovery could not be confirmed. Ask at the CSCMS Suite (CII 7015).")
+            self.fail_worker("Lighting stopped responding. No command will be repeated.")
             self.emit("lighting_recovery_error", detail=str(error)[:240])
         finally:
             if not self.closed:
@@ -175,8 +141,7 @@ class PanelHelper:
 
     def poll_ancillary(self):
         """Power, room status, room actions and weather: one failing never stops the light path."""
-        polls = ("poll_power", "poll_room_actions", "poll_weather")
-        for name in polls:
+        for name in ("poll_power", "poll_room_actions", "poll_weather"):
             try:
                 getattr(self, name)()
             except Exception as error:
@@ -188,7 +153,7 @@ class PanelHelper:
         if self.release_target == "legacy_save" and not recovery.pending:
             self.release_target = None
             if recovery.error:
-                recovery.mark_uncertain("Legacy could not be opened.")
+                recovery.mark_uncertain()
                 self.fail_worker("Legacy did not open. " + CARD_TROUBLE)
             else:
                 self.show("legacy")
@@ -206,12 +171,8 @@ class PanelHelper:
             self.send_request(unsent)
 
     def watch_worker(self, worker):
-        """Startup and reply deadlines, and the heartbeat that keeps the helper's lease."""
-        if (
-            self.light_state == "connecting"
-            and not self.worker_ready
-            and monotonic() - self.worker_started > 30
-        ):
+        """Deadlines for starting, answering and ending."""
+        if self.light_state == "connecting" and not self.worker_ready and monotonic() - self.worker_started > 30:
             # No acquire or setter has been sent before initialization.
             worker.terminate()
             self.fail_worker("The light controls took too long to start. Legacy still works.")
@@ -222,86 +183,27 @@ class PanelHelper:
             self.helper_stopping_at = self.helper_stopping_at or monotonic()
             if monotonic() - self.helper_stopping_at > 45:
                 worker.kill()  # told to stop but hung: its own deadline was 30 s
-        if (
-            worker.poll() is None
-            and not worker.stdin.closed
-            and monotonic() - self.last_heartbeat >= 2
-        ):
-            try:
-                self.write_helper({
-                    "version": 1,
-                    "action": "heartbeat",
-                    "sent_monotonic_s": monotonic(),
-                })
-                self.last_heartbeat = monotonic()
-            except (IOError, OSError):
-                pass
 
     def read_worker(self, worker):
-        try:
-            while select.select([worker.stdout], [], [], 0)[0]:
-                chunk = os.read(worker.stdout.fileno(), 8192)
-                if not chunk:
-                    break
-                self.worker_buffer += chunk.decode("utf-8")
-                if len(self.worker_buffer) > 8192:
-                    raise ValueError("Adapter reply too large")
-        except (IOError, OSError, ValueError, UnicodeError):
-            self.fail_worker("Unreadable lighting reply.")
+        while select.select([worker.stdout], [], [], 0)[0] and (chunk := os.read(worker.stdout.fileno(), 8192)):
+            self.worker_buffer += chunk.decode("utf-8")
 
     def handle_replies(self):
-        """Parse each complete reply line; anything malformed ends the helper safely."""
+        """Every complete line is a reply. One that makes no sense ends the helper, in poll_worker()."""
         while "\n" in self.worker_buffer:
             line, self.worker_buffer = self.worker_buffer.split("\n", 1)
-            try:
-                response = json.loads(line)
-            except (ValueError, RecursionError):
-                self.fail_worker("The light controls gave an answer the panel does not understand.")
-                return
-            if not isinstance(response, dict) or (
-                "detail" in response and not isinstance(response["detail"], str)
-            ) or (
-                response.get("baseline") is not None
-                and not isinstance(response["baseline"], str)
-            ) or (
-                "capabilities" in response and (
-                    not isinstance(response["capabilities"], dict)
-                    or any(type(value) is not bool for value in response["capabilities"].values())
-                )
-            ) or (
-                "programme" in response and response["programme"] not in (None, "Sun", "Circ")
-            ) or (
-                "blinds_connected" in response and type(response["blinds_connected"]) is not bool
-            ):
-                self.fail_worker("The light controls gave an answer the panel does not understand.")
-                return
-            if (
-                response.get("version") == 1
-                and response.get("state") == "initialized"
-                and not self.worker_ready
-                and self.light_state == "connecting"
-            ):
+            response = json.loads(line)
+            if response["state"] == "initialized":
+                if self.light_state != "connecting":
+                    continue  # too late: this helper was already told to stop
                 self.worker_ready = True
                 self.adapter_metadata(response)
-                if self.release_target or self.closing:
-                    action = "release"
-                elif self.legacy_returning:
-                    action = "return_legacy"
-                else:
-                    action = "acquire"
-                self.request(action)
-                continue
-            if (
-                not self.pending
-                or response.get("request_id") != self.pending["request_id"]
-            ):
-                continue
-            expected = HELPER_ACTIONS.get(self.pending["action"])
-            if (expected is None or response.get("version") != 1
-                    or response.get("state") not in (expected, "failed")):
-                self.fail_worker("The light controls gave an answer the panel does not understand.")
-                continue
-            self.handle_result(response)
+                self.request("release" if self.release_target or self.closing else
+                             "return_legacy" if self.legacy_returning else "acquire")
+            elif self.pending and response["request_id"] == self.pending["request_id"]:
+                if response["state"] not in (HELPER_ACTIONS[self.pending["action"]], "failed"):
+                    raise ValueError("Unexpected lighting reply: %s" % response["state"])
+                self.handle_result(response)
 
     def handle_result(self, response):
         """The reply to the pending request: record it, show it, then move on."""
@@ -354,24 +256,21 @@ class PanelHelper:
         if action == "release":
             self.release_confirmed = state == "released" and response.get("preserved") is True
             if self.power and self.power.phase == "restoring":
-                if self.release_confirmed:
-                    self.power_cleanup_confirmed = True
-                else:
-                    self.power.fail(
-                        "The lights did not confirm, so the panel stays on."
-                    )
+                self.power_cleanup_confirmed = self.release_confirmed
+                if not self.release_confirmed:
+                    self.power.fail("The lights did not confirm, so the panel stays on.")
             if not self.release_confirmed:
                 self.light_state = "failed"
                 self.release_target = None
-                self.status_text.set(
-                    "The lights did not confirm. Press Check connection before changing them."
-                )
+                self.status_text.set("The lights did not confirm. Press Check connection before changing them.")
         elif self.release_target and (state != "failed" or status_offline):
             self.request("release")
         elif state == "failed" and not status_offline:
             self.release_target = None
             self.cancel_intent()
-            self.status_text.set(detail if action == "blind" else detail + (" " + RECONNECTING if self.reconnect_after_exit else " Press Check connection to try again."))
+            if action != "blind":
+                detail += " " + (RECONNECTING if self.reconnect_after_exit else "Press Check connection to try again.")
+            self.status_text.set(detail)
         elif self.queued_intent and self.intent_timer is None:
             self.dispatch_intent()
         self.refresh_page()
@@ -387,13 +286,12 @@ class PanelHelper:
 
     def worker_exited(self, worker):
         """The helper ended. Returns True when that finished closing the panel."""
-        lost = "The light controls stopped before the lights confirmed."
         if self.pending or self.light_state != "disconnected":
-            self.fail_worker("The light controls stopped. Press Check connection to try again.", lost)
+            self.fail_worker("The light controls stopped. Press Check connection to try again.")
             if self.reconnect_after_exit:
                 self.status_text.set(RECONNECTING)
         else:
-            self.command_lost(lost)
+            self.command_lost()
         self.worker = None
         target, self.release_target = self.release_target, None
         if self.closing:
@@ -404,15 +302,10 @@ class PanelHelper:
             if target is None and not self.ownership_blocked():
                 self.start_worker()  # Read-only acquire; the failed command is never repeated.
         if target == "legacy":
-            safe = (
-                worker.returncode == 0 and self.release_confirmed
-            )
-            if safe:
+            if worker.returncode == 0 and self.release_confirmed:
                 self.show("legacy")
             else:
-                self.status_text.set(
-                    "The lights did not confirm, so Legacy stayed closed. Press Check connection."
-                )
+                self.status_text.set("The lights did not confirm, so Legacy stayed closed. Press Check connection.")
         elif target == "power":
             self.power_after_release(worker.returncode)
         elif target == "check_connection":
@@ -422,12 +315,12 @@ class PanelHelper:
 
     def show_recovery_saved(self):
         recovery = self.recovery
-        saved = (recovery.pending, recovery.error, recovery.state["revision"])
+        saved = (recovery.pending, recovery.error, recovery.state)
         if saved != self.recovery_displayed:
             self.recovery_displayed = saved
             self.refresh_page()
 
-    def fail_worker(self, message, lost="The lights did not confirm the last change."):
+    def fail_worker(self, message):
         """The one way a helper failure ends: nothing pending, nothing resent, helper told to stop.
 
         State changes come first, so a later display error cannot leave a command pending."""
@@ -435,7 +328,7 @@ class PanelHelper:
         self.light_state = "failed"
         self.worker_ready = False
         self.worker_buffer = ""
-        self.command_lost(lost)
+        self.command_lost()
         if self.worker and self.worker.poll() is None and not self.worker.stdin.closed:
             try:
                 self.worker.stdin.close()

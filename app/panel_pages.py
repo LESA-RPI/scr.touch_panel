@@ -28,7 +28,6 @@ with more than one part has tabs, from TABS below.
 from time import monotonic
 
 from panel_common import CHANNELS, CHANNEL_COLOURS, ago, clock_time
-from help_reference import reference
 from panel_guides import EVERYDAY, HELP, LIGHTS_HELP, SUPPORT, TOUR
 from panel_icons import weather_kind
 from panel_twin import gradient_colours
@@ -374,7 +373,7 @@ def system(page, topic="", step=""):
                  "warning" if blinds["blocked"] else "muted"))
     return [columns([[
         card([values(rows), text(*checked, size="small")], "Room health", [page.button("Refresh", "refresh_status")]),
-        card([choice("Staff guides", "Choose", [link(title, "settings/system/" + title) for title, *_ in SUPPORT],
+        card([choice("Staff guides", "Choose", [link(title, "settings/system/" + title) for title in SUPPORT],
                      "Commands for the people who look after the room.")])], [
         card([
             row("Lights or blinds", "What to try, the quickest first.", [link("Open Help", LIGHTS_HELP)]),
@@ -423,16 +422,15 @@ def about(page):
 def staff_guide(title, step="", web=False):
     """Commands for the people who look after the room: to read, never run from here. The touch panel
     shows one step at a time, the website all of them."""
-    _, words, commands = next(topic for topic in SUPPORT if topic[0] == title)
-    here, guide = "settings/system/" + title, reference(title) if commands else {"steps": []}
-    count, number = len(guide["steps"]), int(step or 0)
+    words, where, when, *steps = SUPPORT[title]
+    here, count, number = "settings/system/" + title, len(steps), int(step or 0)
 
     def one(index):
-        item = guide["steps"][index]
-        return card([text(item["why"]), code(item["commands"]), text("Expect: " + item["expect"], "muted")],
-                    item["title"], [text("Step %d of %d" % (index + 1, count), "muted", "small")])
+        name, command, why, expect = steps[index]
+        return card([text(why), code(command), text("Expect: " + expect, "muted")],
+                    name, [text("Step %d of %d" % (index + 1, count), "muted", "small")])
     if number:
-        return [text("%s. %s. Use the same Terminal for every step." % (guide["machine"], guide["effect"]), "muted", "small"),
+        return [text("%s. %s. Use the same Terminal for every step." % (where, when), "muted", "small"),
                 one(number - 1),
                 buttons([link("Back", here + "/%d" % (number - 1) if number > 1 else here, icon="chevron-left"),
                          link("Next step", here + "/%d" % (number + 1), why="" if number < count else "This is the last step.")])]
@@ -463,7 +461,7 @@ def tabs_of(address):
 def offline_pages():
     """What the website can still show while the panel does not answer: Help, Tour and the staff guides."""
     pages = {name + "/" + part: draw(Page(None, web=True)) for name in ("help", "tour") for _, part, draw in TABS[name]}
-    pages.update({"settings/system/" + topic[0]: staff_guide(topic[0], web=True) for topic in SUPPORT})
+    pages.update({"settings/system/" + title: staff_guide(title, web=True) for title in SUPPORT})
     return {address: [tabs_of(address)] + page for address, page in pages.items()}
 
 
@@ -479,6 +477,6 @@ class PanelPages:
         """The page the website asks for. "help" is its first tab; what does not exist is Home."""
         address = asked + "/" + START[asked] if asked in START else asked
         staff = address.split("/")[2:3] if address.startswith("settings/system/") else []
-        if staff and staff[0] in [topic[0] for topic in SUPPORT]:
+        if staff and staff[0] in SUPPORT:
             return [tabs_of(address)] + staff_guide(staff[0], web=True)
         return self.describe(address if address in ADDRESSES else "home", web=True)

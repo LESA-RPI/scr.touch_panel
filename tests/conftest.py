@@ -24,6 +24,7 @@ def view(monkeypatch):
         except panel.tk.TclError:
             pytest.skip("Tk display unavailable; run with a display or xvfb-run")
         root.withdraw()
+        root.maxsize(1280, 800)  # the panel's size, also on a smaller screen
         root.attributes("-alpha", 0)
         root.tk.call("tk", "scaling", 96 / 72)
         return root

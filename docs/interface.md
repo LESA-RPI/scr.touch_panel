@@ -93,12 +93,13 @@ maintenance commands are outside the gateway vocabulary. Reference commands are 
 
 ## Local light helper
 
-One subprocess under the approved ROS environment. JSON lines carry `version: 1`,
+One subprocess under the approved ROS environment. JSON lines carry
 `request_id`, `action`, `arguments`, `sent_monotonic_s`. The unsolicited `initialized`
-reply includes capabilities. The same-host monotonic lease is ten seconds. One non-heartbeat
-request may be pending, up to 4096 bytes per line and 8192 bytes buffered. Operations have a
+reply includes capabilities. The panel sends one request at a time, up to 4096 bytes. The helper lives as
+long as its stdin: when the panel ends, however it ends, the system closes it, nothing more is sent and the
+helper lets go of the lights. (systemd ends a panel that hangs for a minute.) Operations have a
 30-second budget and individual ROS calls are capped at 12 seconds. These deadlines exclude
-filesystem stalls.
+filesystem stalls. A failed or uncertain result ends the helper (a refused Sun/Circ request does not); the next one reads the lights first.
 
 | Action | Arguments and result |
 |---|---|
@@ -109,11 +110,10 @@ filesystem stalls.
 | `programme` | `name` = `Sun`, `Circ`, `Stop` → `completed` on accepted fixed Status requests with a stable drive check after Stop. Start acknowledgement does not measure running status. |
 | `blind` | `name` = `lift` (lift 100), `open` (tilt 50), `close` (tilt 100, then lift 0 after two seconds) → `completed` with `blind`. Requires matched service acknowledgement. Physical position is unmeasured. |
 | `release` | `{}` → `released` with `preserved: true`; current settings are kept. |
-| `heartbeat` | No request ID or response. Renews the parent lease. |
 
-Replies echo `version` and `request_id`. Result fields vary by action and include
+Replies echo `request_id`. Result fields vary by action and include
 `fixtures`, `baseline` (null for a custom mix), `power`, `scene`, `words` (uniform) and
-`fixture_words` (pairs of `[x,y]` and drive-word arrays). Checks can report `ownership_verified: false`.
+`fixture_words` (pairs of `[x,y]` and drive-word arrays).
 Capability fields are `capabilities`, `programme`, `blinds_connected`, `manual_blocked`,
 `silent`. Failures use `state: "failed"` with `detail` and
 `outcome_unknown`, and may include `stable`, `changing` (the values moved between two reads while every light kept answering), `status_offline` or `fixture`.
@@ -124,7 +124,7 @@ replies, changing membership or unstable readback block confirmation. With Statu
 the helper attempts to stop Sun/Circ before a manual setter, then requires stable reads.
 Connection refusal can allow those stable reads to qualify manual control or Legacy return.
 An undelivered Sun/Circ start gives `status_offline: true, outcome_unknown: false`. Other
-delivery errors can leave the outcome uncertain. A version or lease mismatch is refused.
+delivery errors can leave the outcome uncertain.
 
 ## Room actions
 

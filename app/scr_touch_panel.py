@@ -66,7 +66,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
     worker = worker_started = worker_poll_due = pending = unsent_request = release_target = closing = None
     worker_buffer = ""
     worker_ready = closed = release_confirmed = reconnect_after_exit = light_changes_requested = False
-    last_heartbeat, request_seq, light_command_revision = -10, 0, 0
+    request_seq = light_command_revision = 0
     # What the lights last confirmed, and the selection waiting to be sent.
     light_state, confirmed_light, light_message, light_problem = "disconnected", "Not checked", "Lighting not connected", ""
     light_capabilities, blinds_connected, programme = {}, False, None
@@ -126,10 +126,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             self.root.bind_class("Button", sequence, unhover, add="+")
         self.icon_cache = {}
         self.root.title("LESA Smart Conference Room · Beta")
-        if (self.root.winfo_screenwidth(), self.root.winfo_screenheight()) != (
-            1280,
-            800,
-        ) and not args.windowed:
+        if (self.root.winfo_screenwidth(), self.root.winfo_screenheight()) != (1280, 800) and not args.windowed:
             self.root.destroy()
             self.journal.close()
             raise ValueError("Expected 1280x800; use --windowed for local review")
@@ -138,31 +135,17 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
         self.root.attributes("-topmost", True)
         self.root.bind("<Escape>", lambda event: self.close("escape"))
         self.root.protocol("WM_DELETE_WINDOW", lambda: self.close("window_close"))
-        self.root.bind_all("<ButtonRelease-1>", self.slider_released, add="+")
-        self.root.bind_all(
-            "<ButtonPress-1>", lambda event: self.activity(True), add="+"
-        )
-        self.root.bind_all(
-            "<ButtonRelease-1>", lambda event: self.activity(False), add="+"
-        )
-        self.root.bind_all("<KeyPress>", lambda event: self.activity(), add="+")
-        self.root.bind_all("<KeyPress>", lambda event: self.button_focus(True), add="+")
-        self.root.bind_all("<ButtonPress-1>", lambda event: self.button_focus(False), add="+")
-        self.root.bind_class(
-            "PanelWake", "<ButtonPress-1>", lambda event: self.wake_idle(True)
-        )
-        self.root.bind_class(
-            "PanelWake", "<ButtonRelease-1>",
-            lambda event: self.wake_idle(False, getattr(event.widget, "_wake_to", None))
-        )
-        self.root.bind_class(
-            "PanelWake",
-            "<B1-Motion>",
-            lambda event: "break" if self.page == "saver" else None,
-        )
-        self.root.bind_class(
-            "PanelWake", "<KeyPress>", lambda event: self.wake_idle(False)
-        )
+        # Every touch and key counts as use of the panel; on the idle clock it only wakes it.
+        for sequence, use, wake in (
+            ("<ButtonPress-1>", lambda event: (self.activity(True), self.button_focus(False)),
+             lambda event: self.wake_idle(True)),
+            ("<ButtonRelease-1>", lambda event: (self.slider_released(event), self.activity(False)),
+             lambda event: self.wake_idle(False, getattr(event.widget, "_wake_to", None))),
+            ("<KeyPress>", lambda event: (self.activity(), self.button_focus(True)), lambda event: self.wake_idle(False)),
+        ):
+            self.root.bind_all(sequence, use, add="+")
+            self.root.bind_class("PanelWake", sequence, wake)
+        self.root.bind_class("PanelWake", "<B1-Motion>", lambda event: "break" if self.page == "saver" else None)
         # What the sliders show; named by the field of the command each one changes.
         self.cct, self.intensity = tk.IntVar(value=3500), tk.IntVar(value=1000)
         self.percent, self.kelvin = tk.IntVar(value=100), tk.IntVar(value=4000)
@@ -254,10 +237,7 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
             panel_run_id=self.run_id,
             boot_id=self.boot_id,
             sequence=self.sequence,
-            utc=datetime.datetime.now(datetime.timezone.utc)
-            .replace(tzinfo=None)
-            .isoformat()
-            + "Z",
+            utc=datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
             elapsed_s=round(monotonic() - self.started, 3),
         )
         self.journal.append(json.dumps(values, sort_keys=True) + "\n")
@@ -608,14 +588,10 @@ class Panel(PanelWidgets, PanelLights, PanelHelper, PanelRecovery, PanelPower, P
 
     def finish_close(self):
         if not self.closed:
-            if self.recovery.pending:
-                self.root.after(50, self.finish_close)
-                return
-            if self.legacy_process is not None or self.legacy_previous_pid is not None:
+            legacy = self.legacy_process is not None or self.legacy_previous_pid is not None
+            if legacy and not self.recovery.pending:
                 self.stop_legacy()
-                self.root.after(50, self.finish_close)
-                return
-            if self.preferences and not self.preferences.settled.is_set():
+            if legacy or self.recovery.pending or self.preferences and not self.preferences.settled.is_set():
                 self.root.after(50, self.finish_close)
                 return
             self.emit("panel_closed", reason=self.closing or "mainloop_exit", light_state=self.light_state)
@@ -638,37 +614,34 @@ def arguments(argv=None):
     app = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     parser = argparse.ArgumentParser(description=__doc__)
 
-    def option(name, text, **kwargs):
+    def option(name, text, variable="", **kwargs):
+        """`variable` is its name in deployment.env."""
+        if variable:
+            kwargs["default"] = os.environ.get(variable) or kwargs.get("default")
         parser.add_argument(name, help=text, **kwargs)
 
     option("--windowed", "Local 1280x800 review without screen-size enforcement", action="store_true")
     option("--live-lights", "Control the room lights; needs Linux, --journal and --expected-master", action="store_true")
-    option("--expected-master", "Approved ROS_MASTER_URI", default=os.environ.get("SCR_PANEL_MASTER"))
-    option("--status-url", "Existing Status service for Sun and Circ", default=os.environ.get("SCR_STATUS_URL"))
-    option("--room-action-host", "user@host that runs room/room_action.py for this panel's key",
-           default=os.environ.get("SCR_ROOM_ACTION_HOST"))
-    option("--room-action-key", "Restricted SSH key for room actions (default ~/.ssh/scr_room_action)",
-           default=os.environ.get("SCR_ROOM_ACTION_KEY"))
-    option("--control-socket", "Private socket for the room website")
+    option("--expected-master", "Approved ROS_MASTER_URI", "SCR_PANEL_MASTER")
+    option("--status-url", "Existing Status service for Sun and Circ", "SCR_STATUS_URL")
+    option("--room-action-host", "user@host that runs room/room_action.py for this panel's key", "SCR_ROOM_ACTION_HOST")
+    option("--room-action-key", "Restricted SSH key for room actions (default ~/.ssh/scr_room_action)", "SCR_ROOM_ACTION_KEY")
+    option("--control-socket", "Private socket for the room website", "SCR_CONTROL_SOCKET")
     option("--journal", "New private JSONL event journal")
     option("--preferences", "Private file for the saved settings")
     option("--lighting-state", "Private file recording who controls the lights")
     option("--classic-dir", "The original app's main.py directory", default=app)
     option("--classic-python", "Interpreter for the original app", default="/usr/bin/python3")
-    option("--weather-latitude", "Forecast location, -90..90 degrees", type=float)
-    option("--weather-longitude", "Forecast location, -180..180 degrees", type=float)
-    option("--weather-name", "Forecast area label", default="Local area")
+    option("--weather-latitude", "Forecast location, -90..90 degrees", "SCR_WEATHER_LATITUDE", type=float)
+    option("--weather-longitude", "Forecast location, -180..180 degrees", "SCR_WEATHER_LONGITUDE", type=float)
+    option("--weather-name", "Forecast area label", "SCR_WEATHER_NAME", default="Local area")
     option("--timezone", "Timezone for the clock and theme schedule", default="America/New_York")
     option("--logo", "Logo image", default=os.path.join(app, "assets", "lesa-logo.jpeg"))
     args = parser.parse_args(argv)
-    if (
-        (args.weather_latitude is None) != (args.weather_longitude is None)
-        or args.weather_latitude is not None
-        and not (
-            -90 <= args.weather_latitude <= 90 and -180 <= args.weather_longitude <= 180
-        )
-    ):
-        parser.error("Weather needs both valid latitude and longitude")
+    if None in (args.weather_latitude, args.weather_longitude):
+        args.weather_latitude = args.weather_longitude = None
+    elif not (-90 <= args.weather_latitude <= 90 and -180 <= args.weather_longitude <= 180):
+        parser.error("Weather needs a valid latitude and longitude")
     if args.live_lights and not (args.journal and args.expected_master and sys.platform.startswith("linux")):
         parser.error("Live lights need Linux, --journal and --expected-master")
     return args

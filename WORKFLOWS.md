@@ -83,7 +83,7 @@ or remove only the added one. Use an authorized reboot test.
   guards permit. The handoff needs configured Status. If Status refuses a connection, stable fixture
   reads may still permit return and manual lighting. Sun/Circ remain unavailable. Ask the researcher
   before repairing ownership files or restoring Status. Verify uncertain results before retrying a setter.
-- Use **Settings → System → Staff guides** for the [installed reference commands](app/help_reference.py).
+- Use **Settings → System → Staff guides** for the [installed reference commands](app/panel_guides.py).
   With the researcher's yes, stop experiments, coordinate ownership and use the installed working
   directories. The launchers replace their named tmux sessions. Use the installed environment and
   `DISPLAY=:0` for the TV. The commands below bypass a ROS rebuild.

@@ -57,11 +57,8 @@ def test_commands_reject_blinds_shell_paths_extra_fields_and_invalid_numbers():
 
 def test_stale_expired_and_duplicate_commands_never_dispatch_twice():
     bridge = Bridge.__new__(Bridge)
-    import collections
-
     bridge.requests = queue.Queue()
-    bridge.receipts = collections.OrderedDict()
-    bridge.fingerprints = {}
+    bridge.receipts = {}
     calls = []
 
     def put(value, expired=False):
@@ -83,8 +80,8 @@ def test_stale_expired_and_duplicate_commands_never_dispatch_twice():
     assert put(stale)["code"] == 409 and not calls
     assert put(expired, True)["code"] == 408 and not calls
     assert put(expired)["code"] == 408 and not calls
-    assert bridge.receipts[stale["id"]]["id"] == stale["id"]
-    assert bridge.receipts[expired["id"]]["id"] == expired["id"]
+    assert bridge.receipts[stale["id"]][1]["id"] == stale["id"]
+    assert bridge.receipts[expired["id"]][1]["id"] == expired["id"]
     first = put(envelope())
     assert first["ok"] and len(calls) == 1
     assert put(envelope()) == first and len(calls) == 1
@@ -99,8 +96,8 @@ def test_stale_expired_and_duplicate_commands_never_dispatch_twice():
         bridge.requests.put({"value": envelope(id=key), "deadline": time.monotonic() + 2,
                              "cancelled": False, "done": threading.Event()})
     bridge.drain("current", None, broken)
-    assert bridge.receipts["broken-command-0001"]["code"] == 503
-    assert bridge.receipts["later-command-0001"]["ok"]
+    assert bridge.receipts["broken-command-0001"][1]["code"] == 503
+    assert bridge.receipts["later-command-0001"][1]["ok"]
     assert put(envelope(id="broken-command-0001"))["code"] == 503
     assert len(calls) == 1
 

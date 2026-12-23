@@ -58,7 +58,7 @@ def test_tour_light_actions_keep_the_guards(view, guard):
     if guard == "failed":
         view.light_state = "failed"
     elif guard == "ownership":
-        view.recovery.mark_uncertain("An earlier test result was not confirmed")
+        view.recovery.mark_uncertain()
     else:
         view.light_capabilities["gradient"] = False
     requests = []

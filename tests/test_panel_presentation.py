@@ -8,24 +8,14 @@ from panel_icons import weather_kind
 from touch_slider import TouchSlider, selected_value
 from panel_guides import SUPPORT
 from command_reference import command_tokens
-from help_reference import reference
 
 
 def test_help_steps_preserve_copy_text_and_explain_machine_purpose_and_result():
-    for title, guidance, commands in SUPPORT:
-        guide = reference(title)
-        if not commands:
-            assert guide["steps"] == []
-            continue
-        assert guide["machine"] and guide["effect"]
-        assert "\n\n".join(step["commands"] for step in guide["steps"]) == commands
-        for step in guide["steps"]:
-            assert step["title"] and step["why"] and step["expect"]
-            assert "".join(token["text"] for token in command_tokens(step["commands"])) == step["commands"]
-    assert all(
-        " && python " in step["commands"]
-        for step in reference("Start services")["steps"]
-    )
+    for words, where, when, *steps in SUPPORT.values():
+        assert words and bool(where and when) is bool(steps)
+        for step in steps:
+            assert all(step) and "".join(token["text"] for token in command_tokens(step[1])) == step[1]
+    assert all(" && python " in command for _, command, *_ in SUPPORT["Start services"][3:])
 
 
 def test_weather_symbols_preserve_day_night_and_precipitation_meaning():

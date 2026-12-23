@@ -77,7 +77,7 @@ def test_the_status_word_opens_what_helps(view):
     worker = shared_worker(view)
     view.go("settings/system/Start services/1")
     view.open_home()
-    view.recovery.mark_uncertain("An earlier result needs checking")
+    view.recovery.mark_uncertain()
     view.light_state = "failed"
     view.update_connection_badges()
     view.connection_badge.invoke()

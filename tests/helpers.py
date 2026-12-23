@@ -96,7 +96,7 @@ def shared_worker(view):
     worker = SimpleNamespace(pid=7301, stdin=BytesIO(), stdout=SimpleNamespace(fileno=lambda: 99), poll=lambda: None)
     view.worker = worker
     view.worker_ready = True
-    view.worker_started = view.last_heartbeat = panel.monotonic()
+    view.worker_started = panel.monotonic()
     view.args.live_lights = True
     view.light_state = "ready"
     view.light_capabilities = {"gradient": True, "programmes": True}
@@ -151,9 +151,7 @@ class RoomLights:
         self.answer()
 
     def write(self, raw):
-        item = json.loads(raw)
-        if item["action"] != "heartbeat":
-            self.item = item
+        self.item = json.loads(raw)
         return len(raw)
 
     def stop(self):

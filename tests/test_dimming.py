@@ -44,7 +44,7 @@ def test_home_sliders_change_the_confirmed_light(view):
     view.pending, view.light_state = None, "ready"
     view.set_warmth(5000, True)
     assert sent.pop()[1]["cct"] == 5000
-    view.recovery.mark_uncertain("An earlier result is not confirmed")
+    view.recovery.mark_uncertain()
     view.refresh_page()
     view.root.update()
     assert [slider.cget("state") for slider in sliders(view)] == ["disabled"]  # what helps takes Warmth's place

@@ -76,7 +76,7 @@ def test_changing_baseline_cannot_be_acquired_or_written():
 
     lights = adapter.Lights(changing_call)
     result = lights.acquire()
-    assert result["state"] == "ready" and result["manual_blocked"]
+    assert result["state"] == "ready" and lights.capabilities()["manual_blocked"]
     assert lights.baseline is None
     with pytest.raises(ValueError, match="unavailable"):
         lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})
@@ -129,7 +129,6 @@ def controller(monkeypatch):
     state.light_capabilities = {}
     state.light_programme, state.light_manual_blocked = None, False
     state.pending = {"request_id": "test:1", "action": "acquire", "arguments": {}}
-    state.last_heartbeat = panel.monotonic()
     state.root = SimpleNamespace(after=lambda *args: state.scheduled.append(args))
     state.scheduled, state.messages, state.events, state.shown = [], [], [], []
     state.status_text = SimpleNamespace(set=state.messages.append)
@@ -300,7 +299,7 @@ def test_helper_starts_without_any_hardware_change(controller, monkeypatch):
 
     monkeypatch.setattr(subprocess, "Popen", launch)
     controller.start_worker()
-    assert "--receipt" in commands[0] and "--parent-pid" in commands[0]
+    assert "--receipt" in commands[0]
     assert controller.light_state == "connecting"
     assert not controller.light_changes_requested and not controller.release_confirmed
 

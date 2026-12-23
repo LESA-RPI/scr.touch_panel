@@ -1,7 +1,6 @@
 """Lights, blinds and programmes as the buttons see them: what may change now, what was chosen, what was confirmed."""
 
 import json
-from lighting_recovery import CARD_TROUBLE
 from panel_common import UNDOABLE, ago, confirmed_power, confirmed_scene, light_change, light_selection
 from panel_recovery import BLINDS_UNCONFIRMED
 from room_controls import (

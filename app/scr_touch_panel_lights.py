@@ -6,13 +6,15 @@ Uses the existing ROS owner. Releasing control keeps the current light settings.
 import argparse
 import ast
 import errno
+import functools
 import json
 import math
 import os
-import select
+import queue
 import signal
 import socket
 import sys
+import threading
 import time
 from preferences import sync_directory
 from time import monotonic as clock
@@ -26,18 +28,7 @@ PRESETS = {
     "Dul": (41, 2, 25, 53, 38, 100, 2, 0),
     "Off": (0,) * 8,
 }
-COORDINATES = {
-    (0, 0),
-    (0, 2),
-    (1, 1),
-    (2, 0),
-    (2, 2),
-    (3, 0),
-    (3, 2),
-    (4, 1),
-    (5, 0),
-    (5, 2),
-}
+COORDINATES = {(0, 0), (0, 2), (1, 1), (2, 0), (2, 2), (3, 0), (3, 2), (4, 1), (5, 0), (5, 2)}
 # A fixture that answers with an empty reading is off the network: the room
 # keeps working on the rest, but never on fewer than eight confirmed lights.
 MAX_SILENT = 2
@@ -47,7 +38,11 @@ GRADIENT = dict(
 )
 
 
-class StatusOffline(ValueError):
+class Refused(ValueError):
+    """Nothing was sent, so the lights are as they were."""
+
+
+class StatusOffline(Refused):
     """Status refused the connection, so no programme request was delivered."""
 
 
@@ -198,6 +193,21 @@ def reading(state):
     return result
 
 
+def uncertain(request):
+    """A request that fails halfway leaves the lights unknown. Nothing more is sent: this process ends,
+    and a new one reads the lights first."""
+    @functools.wraps(request)
+    def run(self, *arguments):
+        try:
+            return request(self, *arguments)
+        except Refused:
+            raise
+        except Exception:
+            self.failed = True
+            raise
+    return run
+
+
 class Lights:
     def __init__(self, call, can_write=lambda: None, programmes=None, sleep=time.sleep,
                  blinds_connected=False, gradient_connected=True):
@@ -216,23 +226,20 @@ class Lights:
         self.silent, self.reading = (), None
 
     def capabilities(self):
+        """What this helper can do now: part of every reply."""
         return {
-            "capabilities": {"gradient": self.gradient_connected,
-                             "programmes": bool(self.programmes)},
+            "capabilities": {"gradient": self.gradient_connected, "programmes": bool(self.programmes)},
             "programme": self.programme,
             "blinds_connected": self.blinds_connected and not self.blinds_failed,
-            "manual_blocked": (self.failed or self.programme is not None
-                               or self.baseline is None),
+            "manual_blocked": self.failed or self.programme is not None or self.baseline is None,
             "silent": [list(xy) for xy in self.silent],
         }
 
     def coordinates(self):
         flat = list(self.call("get_lights").lights)
-        coords = [tuple(flat[i : i + 2]) for i in range(0, len(flat), 2)]
-        if len(flat) != 20 or len(set(coords)) != 10 or set(coords) != COORDINATES:
-            raise ValueError(
-                "Installed fixture identities differ from the qualified ten"
-            )
+        coords = list(zip(flat[::2], flat[1::2]))
+        if len(flat) != 20 or set(coords) != COORDINATES:
+            raise ValueError("Installed fixture identities differ from the qualified ten")
         return sorted(coords)
 
     def read(self):
@@ -257,91 +264,53 @@ class Lights:
 
     def acquire(self):
         if self.baseline is not None:
-            raise ValueError("Lighting control already acquired")
+            raise Refused("Lighting control already acquired")
         state = self.read()
         again = self.read()
         if again != state:
-            result = {"state": "ready", "baseline": None, "fixtures": 10,
-                      "detail": (FLAPPING if set(again) != set(state) else
-                                 "Lights are changing. Stop the programme before manual control.")}
-            result.update(self.capabilities())
-            return result
+            return {"state": "ready", "baseline": None, "fixtures": 10,
+                    "detail": (FLAPPING if set(again) != set(state) else
+                               "Lights are changing. Stop the programme before manual control.")}
         self.baseline = self.current = state
-        return dict(reading(state), state="ready", **self.capabilities())
+        return dict(reading(state), state="ready")
 
+    @uncertain
     def check(self):
-        """Check identities during requested programmes; otherwise read drives twice."""
-        if self.programme in ("Sun", "Circ") and self.current is None:
-            try:
-                coords = self.coordinates()
-            except Exception:
-                self.failed = True
-                raise
-            blocked = self.failed
-            result = {
-                "state": "failed" if blocked else "checked",
-                "stable": False,
-                "fixtures": len(coords),
-                "ownership_verified": False,
-                "outcome_unknown": blocked,
-                "detail": ("Earlier result remains unconfirmed; controls stay blocked."
-                           if blocked else
-                           "Ten fixtures listed; programme requested. Stop for a stable drive check. Running status is unverified."),
-            }
-            result.update(self.capabilities())
-            return result
-        try:
-            first = self.read()
-            self.sleep(0.25)
-            state = self.read()
-        except Exception:
+        """Read every light twice and adopt what they show. While Sun or Circ runs, only see that all are there."""
+        if self.failed:
+            raise Refused("The earlier result is still uncertain")
+        if self.programme:
+            return {"state": "checked", "stable": False, "fixtures": len(self.coordinates()), "outcome_unknown": False,
+                    "detail": "Ten fixtures listed; programme requested. Stop for a stable drive check. Running status is unverified."}
+        first = self.read()
+        self.sleep(0.25)
+        state = self.read()
+        stable, flapping = first == state, set(first) != set(state)
+        if stable:
+            self.current, self.baseline = state, self.baseline or state
+        else:
             self.failed = True
-            raise
-        stable = first == state
-        flapping = set(first) != set(state)
-        # Room control adopts what the lights show now.
-        if not stable:
-            self.failed = True
-        if stable and not self.failed and self.programme is None:
-            self.current = state
-            if self.baseline is None:
-                self.baseline = state
-        blocked = not stable or self.failed
-        result = {
-            "state": "failed" if blocked else "checked",
-            "stable": stable,
-            "changing": not stable and not flapping,
-            "ownership_verified": False,
-            "outcome_unknown": self.failed,
-            "detail": (FLAPPING if flapping else
-                       "Light settings are changing; connection is not confirmed."
-                       if not stable else
-                       "Current settings read; the earlier uncertain result remains blocked."
-                       if blocked else
-                       "Current settings read twice on 10 lights."),
-        }
-        return dict(reading(state), **dict(result, **self.capabilities()))
+        return dict(reading(state), state="checked" if stable else "failed", stable=stable,
+                    changing=not stable and not flapping, outcome_unknown=self.failed,
+                    detail=(FLAPPING if flapping else "Current settings read twice on 10 lights." if stable else
+                            "Light settings are changing; connection is not confirmed."))
 
+    @uncertain
     def return_legacy(self):
         """Stop original programmes, then acquire the current scene without a setter.
 
         The parent establishes that the original process has exited.
         A failed return ends this helper; retry requires a fresh helper.
         """
-        try:
-            if not self.programmes or self.failed or self.baseline is not None:
-                raise ValueError("Legacy return requires a fresh persistent controller and Status programmes")
-            self.can_write()
-            self.request_stop()
-            self.sleep(0.25)
-            result = self.acquire()
-            if result.get("manual_blocked") is not False:
-                raise ValueError("Legacy programmes stopped but light settings are still changing")
-            result["detail"] = "Legacy programmes stopped; current settings confirmed on 10 lights"
-            return result
-        except Exception:
-            self.failed = True
-            raise
+        if not self.programmes or self.failed or self.baseline is not None:
+            raise ValueError("Legacy return requires a fresh persistent controller and Status programmes")
+        self.can_write()
+        self.request_stop()
+        self.sleep(0.25)
+        result = self.acquire()
+        if self.baseline is None:
+            raise ValueError("Legacy programmes stopped but light settings are still changing")
+        return dict(result, detail="Legacy programmes stopped; current settings confirmed on 10 lights")
 
     def request_stop(self):
         """Ask Status to stop Sun/Circ; return False if Status is offline.
@@ -366,146 +335,88 @@ class Lights:
             raise ValueError(STATUS_OFFLINE + " Lights are changing, so they were left alone."
                              if self.status_offline else
                              "Programme stop accepted but lights are still changing")
-        self.programme = None
-        self.programmes_quiet = True
-        if self.baseline is None:
-            self.baseline = state
-        self.current = state
+        self.programme, self.programmes_quiet = None, True
+        self.current, self.baseline = state, self.baseline or state
 
+    @uncertain
     def run_programme(self, name):
-        if name not in ("Sun", "Circ", "Stop"):
-            raise ValueError("Unknown original programme")
-        if not self.programmes or self.failed:
-            raise ValueError("Original programmes are unavailable")
-        try:
-            self.stop_programmes()
-            if name != "Stop":
-                if self.status_offline:
-                    raise StatusOffline(STATUS_OFFLINE + " Lights unchanged.")
-                self.can_write()
-                self.current = None
-                self.programmes_quiet = False
-                self.programmes.start(name)
-                self.programme = name
-            result = {
-                "state": "completed",
-                "detail": (STATUS_OFFLINE + " Lights are steady, so no programme is running."
-                           if self.status_offline else
-                           "Sun and Circ are stopped."
-                           if name == "Stop" else name + " was asked to start. Press Stop programmes to end it."),
-                "manual_blocked": name != "Stop",
-            }
-            if name == "Stop":
-                result.update(reading(self.current))
-            result.update(self.capabilities())
-            return result
-        except StatusOffline:
-            # Nothing was delivered and the lights were read steady: nothing is uncertain.
-            raise
-        except Exception:
-            self.failed = True
-            raise
-
-    def apply_gradient(self):
-        if not self.gradient_connected:
-            raise ValueError("Gradient service is unavailable")
-        self.require_control()
-        try:
-            self.prepare_manual()
-            self.can_write()
-            self.current = None
-            # A silent light can block a per-light write, so leave it out.
-            targets = dict((xy, values) for xy, values in GRADIENT.items()
-                           if xy not in self.silent)
-            for xy, values in sorted(targets.items()):
-                self.can_write()
-                self.call("sources", *(list(values) + list(xy)))
-            expected = dict((xy, setter_words(values)) for xy, values in targets.items())
-            actual = self.read()
-            if actual != expected:
-                raise ValueError("Gradient fixture drive readback differs from the command")
-            self.current = actual
-            return dict(reading(actual), state="completed", scene="Gradient",
-                        detail="Gradient drive settings confirmed on 10 lights", **self.capabilities())
-        except Exception:
-            self.failed = True
-            raise
-
-    def require_control(self):
-        if self.failed or (self.baseline is None and not self.programmes):
-            raise ValueError("Lighting control is unavailable")
+        if name not in ("Sun", "Circ", "Stop") or not self.programmes or self.failed:
+            raise Refused("Original programmes are unavailable")
+        self.stop_programmes()
+        if name == "Stop":
+            return dict(reading(self.current), state="completed", detail=(
+                STATUS_OFFLINE + " Lights are steady, so no programme is running."
+                if self.status_offline else "Sun and Circ are stopped."))
+        if self.status_offline:
+            raise StatusOffline(STATUS_OFFLINE + " Lights unchanged.")
+        self.can_write()
+        self.current, self.programmes_quiet = None, False
+        self.programmes.start(name)
+        self.programme = name
+        return {"state": "completed", "detail": name + " was asked to start. Press Stop programmes to end it."}
 
     def prepare_manual(self):
+        if self.failed or (self.baseline is None and not self.programmes):
+            raise Refused("Lighting control is unavailable")
         # A helper restart cannot know whether Sun/Circ is still running.
         if self.programmes and not self.programmes_quiet:
             self.stop_programmes()
+        self.can_write()
+        self.current = None  # unknown until a matching readback arrives
+
+    def confirm(self, expected):
+        """A change is done once every light that answers reads back what was sent."""
+        actual = self.read()
+        if any(values != expected[xy] for xy, values in actual.items()):
+            raise ValueError("Fixture drive readback differs from the command")
+        self.current = actual
+        return dict(reading(actual), state="completed", detail="Drive settings confirmed on 10 lights")
+
+    @uncertain
+    def apply_gradient(self):
+        if not self.gradient_connected:
+            raise Refused("Gradient service is unavailable")
+        self.prepare_manual()
+        for xy, values in sorted(GRADIENT.items()):
+            if xy not in self.silent:  # a silent light can block a per-light write
+                self.can_write()
+                self.call("sources", *values, *xy)
+        return self.confirm({xy: setter_words(values) for xy, values in GRADIENT.items()})
+
+    @uncertain
+    def apply(self, action, arguments):
+        if action == "channels":
+            args = arguments["values"]
+            if len(args) != 8 or any(type(v) is not int or not 0 <= v <= 100 for v in args):
+                raise Refused("Channels must be eight integers in 0..100")
+        elif action == "cct":
+            args = [arguments["cct"], arguments["intensity"]]
+            if any(type(v) is not int for v in args) or not (1600 <= args[0] <= 10000 and 0 <= args[1] <= 1900):
+                raise Refused("CCT 1600..10000 K and intensity 0..1900 required")
+        else:
+            raise Refused("Unknown lighting action")
+        self.prepare_manual()
+        reply = self.call({"channels": "sources_all", "cct": "cct_all"}[action], *args)
+        calculated = ast.literal_eval(reply.cmdstr)
+        if len(calculated) != 8 or any(not 0 <= v <= 1 for v in calculated):
+            raise ValueError("Malformed service response")
+        return self.confirm(dict.fromkeys(COORDINATES, tuple(int(float(v) * 65535) for v in calculated)))
 
     def move_blinds(self, name):
-        if name not in ("lift", "open", "close"):
-            raise ValueError("Unknown blind action")
-        if not self.blinds_connected or self.blinds_failed:
-            raise ValueError("Blind controller is unavailable")
-        try:
-            actions = {"lift": [("lift_all", 100)], "open": [("tilt_all", 50)],
-                       "close": [("tilt_all", 100), ("lift_all", 0)]}[name]
-            for index, (action, value) in enumerate(actions):
-                if index:
-                    self.sleep(2)
-                self.can_write()
-                response = self.call(action, value)
-                if getattr(response, "lift" if action == "lift_all" else "tilt", None) != value:
-                    raise ValueError("Blind service acknowledgement did not match")
-            result = {"state": "completed", "blind": name,
-                      "detail": "Blind command accepted; physical position is not measured."}
-            result.update(self.capabilities())
-            return result
-        except Exception:
-            self.blinds_failed = True
-            raise
-
-    def apply(self, action, arguments):
-        self.require_control()
-        if action == "channels":
-            values = arguments["values"]
-            if len(values) != 8 or any(
-                isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 100
-                for v in values
-            ):
-                raise ValueError("Channels must be eight integers in 0..100")
-            name, args = "sources_all", values
-        elif action == "cct":
-            cct, intensity = arguments["cct"], arguments["intensity"]
-            if (
-                any(
-                    isinstance(v, bool) or not isinstance(v, int)
-                    for v in (cct, intensity)
-                )
-                or not 1600 <= cct <= 10000
-                or not 0 <= intensity <= 1900
-            ):
-                raise ValueError("CCT 1600..10000 K and intensity 0..1900 required")
-            name, args = "cct_all", [cct, intensity]
-        else:
-            raise ValueError("Unknown lighting action")
-        try:
-            self.prepare_manual()
+        steps = {"lift": [("lift_all", 100)], "open": [("tilt_all", 50)],
+                 "close": [("tilt_all", 100), ("lift_all", 0)]}.get(name)
+        if not steps or not self.blinds_connected or self.blinds_failed:
+            raise Refused("Blind controller is unavailable")
+        self.blinds_failed = True  # until the blind service answered everything
+        for index, (service, value) in enumerate(steps):
+            if index:
+                self.sleep(2)
             self.can_write()
-            # Until a matching readback arrives, the result is uncertain.
-            self.current = None
-            reply = self.call(name, *args)
-            calculated = ast.literal_eval(reply.cmdstr)
-            if len(calculated) != 8 or any(not 0 <= v <= 1 for v in calculated):
-                raise ValueError("Malformed service response")
-            expected = tuple(int(float(v) * 65535) for v in calculated)
-            actual = self.read()
-            if any(value != expected for value in actual.values()):
-                raise ValueError("Fixture drive readback differs from the command")
-            self.current = actual
-            return dict(reading(actual), state="completed", detail="Drive settings confirmed on 10 lights",
-                        **self.capabilities())
-        except Exception:
-            self.failed = True
-            raise
+            if getattr(self.call(service, value), service.split("_")[0], None) != value:
+                raise ValueError("Blind service acknowledgement did not match")
+        self.blinds_failed = False
+        return {"state": "completed", "blind": name,
+                "detail": "Blind command accepted; physical position is not measured."}
 
     def do(self, action, arguments):
         """One request from the panel, and its reply."""
@@ -521,15 +432,10 @@ class Lights:
 
     def release(self):
         if self.failed:
-            raise ValueError(
-                "Outcome unknown; no automatic restore or retry. Inspect the retained receipt"
-            )
+            raise ValueError("Outcome unknown; no automatic restore or retry. Inspect the retained receipt")
         self.baseline = self.current = None
-        return {
-            "state": "released",
-            "preserved": True,
-            "detail": "Lighting ownership released; current settings unchanged",
-        }
+        return {"state": "released", "preserved": True,
+                "detail": "Lighting ownership released; current settings unchanged"}
 
 
 FAKE_MASTER = "http://fake-room:11311"
@@ -554,26 +460,12 @@ def service_names(master, caller):
 def ros_call(deadline):
     """Call one room light service, within the operation's deadline."""
     import rospy
-    from scr_control.srv import (
-        GetLights,
-        GetSources,
-        OctaLight_sourcesAll,
-        OctaLight_CCTAll,
-        OctaLight_sources,
-        BlindLiftAll,
-        BlindTiltAll,
-    )
+    from scr_control import srv
 
     rospy.init_node("scr_panel_lights", anonymous=True, disable_signals=True)
-    types = dict(
-        get_lights=GetLights,
-        get_sources=GetSources,
-        sources_all=OctaLight_sourcesAll,
-        cct_all=OctaLight_CCTAll,
-        sources=OctaLight_sources,
-        lift_all=BlindLiftAll,
-        tilt_all=BlindTiltAll,
-    )
+    types = dict(get_lights=srv.GetLights, get_sources=srv.GetSources, sources_all=srv.OctaLight_sourcesAll,
+                 cct_all=srv.OctaLight_CCTAll, sources=srv.OctaLight_sources,
+                 lift_all=srv.BlindLiftAll, tilt_all=srv.BlindTiltAll)
 
     def call(name, *values):
         remaining = deadline[0] - clock()
@@ -591,27 +483,16 @@ def main():
     import fcntl
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--receipt", help="New private JSONL recovery journal")
-    parser.add_argument(
-        "--parent-pid", type=int, help="Direct panel parent; no foreign process control"
-    )
-    parser.add_argument(
-        "--expected-master", required=True, help="Approved deployment ROS_MASTER_URI"
-    )
+    parser.add_argument("--receipt", required=True, help="New private JSONL recovery journal")
+    parser.add_argument("--expected-master", required=True, help="Approved deployment ROS_MASTER_URI")
     parser.add_argument("--status-url", default=os.environ.get("SCR_STATUS_URL"),
                         help="Approved existing Status HTTP service for Sun/Circ")
     args = parser.parse_args()
     if os.environ.get("ROS_MASTER_URI") != args.expected_master:
         parser.error("ROS_MASTER_URI does not match the approved master")
     master = urlparse(args.expected_master)
-    if (
-        master.scheme != "http"
-        or not master.hostname
-        or master.hostname in ("localhost", "127.0.0.1", "::1")
-    ):
+    if master.scheme != "http" or master.hostname in (None, "localhost", "127.0.0.1", "::1"):
         parser.error("A configured remote room master is required")
-    if not args.receipt or not args.parent_pid:
-        parser.error("Connected control requires --receipt and --parent-pid")
     fake = fake_room(args.expected_master)
     # Read-only is enough to hold it, and still works when a failing card no longer accepts writing.
     lock = os.open("/tmp/scr-panel-light-owner%s.lock" % ("-fake" if fake else ""), os.O_RDONLY | os.O_CREAT, 0o600)
@@ -630,44 +511,23 @@ def main():
     else:
         call = ros_call(deadline)
 
-    inbox = {"buffer": "", "last_seen": clock(), "eof": False, "requests": []}
+    # The panel's end of stdin closes when the panel ends, however it ends: then nothing more is sent.
+    requests, gone = queue.SimpleQueue(), threading.Event()
 
-    def consume():
-        while select.select([sys.stdin], [], [], 0)[0] and not inbox["eof"]:
-            chunk = os.read(sys.stdin.fileno(), 4096).decode("utf-8")
-            if not chunk:
-                inbox["eof"] = True
-                break
-            inbox["buffer"] += chunk
-            if len(inbox["buffer"]) > 8192:
-                raise ValueError("Oversized adapter input")
-            while "\n" in inbox["buffer"]:
-                line, inbox["buffer"] = inbox["buffer"].split("\n", 1)
-                if len(line) > 4096:
-                    raise ValueError("Oversized adapter request")
-                item = json.loads(line)
-                if item.get("version") != 1:
-                    raise ValueError("Unsupported adapter protocol version")
-                sent = float(item["sent_monotonic_s"])
-                if not 0 <= clock() - sent <= 10:
-                    if item["action"] == "heartbeat":
-                        continue
-                    raise ValueError("Stale adapter request")
-                inbox["last_seen"] = max(sent, inbox["last_seen"])
-                if item["action"] != "heartbeat":
-                    inbox["requests"].append(item)
-                    if len(inbox["requests"]) > 1:
-                        raise ValueError("Only one pending light request is permitted")
+    def leave(*unused):
+        gone.set()
+        requests.put(None)
+
+    def listen():
+        try:
+            for line in sys.stdin.buffer.raw:  # unbuffered: a thread that waits here must not hold up the exit
+                requests.put(json.loads(line))
+        finally:
+            leave()
 
     def can_write():
-        consume()
-        if (
-            stopping[0]
-            or inbox["eof"]
-            or os.getppid() != args.parent_pid
-            or clock() - inbox["last_seen"] > 10
-        ):
-            raise ValueError("Panel lease ended before dispatch; no command sent")
+        if gone.is_set():
+            raise ValueError("The panel is gone; no command sent")
 
     programmes = (StatusProgrammes(args.status_url, can_write, lambda: deadline[0])
                   if args.status_url and not fake else None)
@@ -692,62 +552,39 @@ def main():
         journal.append(values)
 
     def respond(request_id, result):
-        result.update(lights.capabilities())
+        result = dict(result, **lights.capabilities())
         record("result", request_id=request_id, result=result)
-        print(json.dumps(dict(result, version=1, request_id=request_id)))
-        sys.stdout.flush()
+        print(json.dumps(dict(result, request_id=request_id)), flush=True)
 
-    stopping = [False]
-    signal.signal(signal.SIGTERM, lambda signum, frame: stopping.__setitem__(0, True))
-    signal.signal(signal.SIGINT, lambda signum, frame: stopping.__setitem__(0, True))
-    initialized = {"version": 1, "state": "initialized"}
-    initialized.update(lights.capabilities())
-    print(json.dumps(initialized))
-    sys.stdout.flush()
+    signal.signal(signal.SIGTERM, leave)
+    signal.signal(signal.SIGINT, leave)
+    threading.Thread(target=listen, daemon=True).start()
+    print(json.dumps(dict(lights.capabilities(), state="initialized")), flush=True)
     try:
-        while not stopping[0]:
-            if not inbox["requests"]:
-                select.select([sys.stdin], [], [], 1)
-            consume()
-            if (
-                inbox["eof"]
-                or clock() - inbox["last_seen"] > 10
-                or os.getppid() != args.parent_pid
-            ):
+        for item in iter(requests.get, None):
+            if gone.is_set():
                 break
-            if not inbox["requests"]:
-                continue
-            item = inbox["requests"].pop(0)
             deadline[0] = clock() + 30
             action, request_id = item["action"], item.get("request_id")
-            if action == "heartbeat":
-                continue
             record("request", request=item)
             try:
                 if action in ("acquire", "return_legacy", "check"):
                     find_services()
                 result = lights.do(action, item.get("arguments", {}))
                 respond(request_id, result)
-                if action == "release" or result.get("state") == "failed":
+                if action == "release" or result["state"] == "failed":
                     break
             except Exception as error:
-                respond(
-                    request_id,
-                    {
-                        "state": "failed",
-                        "detail": str(error),
-                        "outcome_unknown": lights.failed or lights.blinds_failed,
-                        "stable": False,
-                        "status_offline": isinstance(error, StatusOffline),
-                        # The light being read when it hung or answered badly.
-                        "fixture": list(lights.reading) if lights.reading else None,
-                    },
-                )
+                respond(request_id, {
+                    "state": "failed", "detail": str(error), "stable": False,
+                    "outcome_unknown": lights.failed or lights.blinds_failed,
+                    "status_offline": isinstance(error, StatusOffline),
+                    # The light being read when it hung or answered badly.
+                    "fixture": list(lights.reading) if lights.reading else None,
+                })
                 lights.reading = None
-                if action == "programme" and not lights.failed:
-                    # Nothing was sent: a refused Sun/Circ request leaves on/off usable.
-                    continue
-                break
+                if action != "programme" or lights.failed:  # a refused Sun/Circ request leaves on/off usable
+                    break
     finally:
         deadline[0] = clock() + 30
         try:

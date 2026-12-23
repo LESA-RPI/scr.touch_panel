@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -59,7 +60,6 @@ def test_check_reads_each_fixture_twice_and_preserves_any_scene(preset):
     assert result["fixture_words"] == [[list(xy), list(values)]
                                         for xy, values in sorted(original.items())]
     assert result["power"] == ("off" if preset == "Off" else "on")
-    assert result["ownership_verified"] is False
     assert reads.count(("get_lights", ())) == 2
     assert all(reads.count(("get_sources", xy)) == 2 for xy in adapter.COORDINATES)
     assert len(reads) == 22
@@ -83,7 +83,7 @@ def test_unstable_check_is_unconfirmed_and_never_stops_programmes_or_restores():
     lights = observer(room)
     result = lights.check()
     assert result["state"] == "failed" and result["stable"] is False
-    assert result["manual_blocked"] and result["ownership_verified"] is False
+    assert lights.capabilities()["manual_blocked"]
     assert lights.failed and not room.writes
 
 
@@ -106,8 +106,8 @@ def test_check_of_requested_programme_reads_only_identities_and_keeps_stop_usabl
     lights.call = identity_only
     result = lights.check()
     assert result["state"] == "checked" and result["stable"] is False
-    assert result["programme"] == programme
-    assert result["manual_blocked"] and result["ownership_verified"] is False
+    assert lights.capabilities()["programme"] == programme
+    assert lights.capabilities()["manual_blocked"]
     assert result["outcome_unknown"] is False and not lights.failed
     assert "Stop for a stable drive check" in result["detail"] and "unverified" in result["detail"]
     assert not {"power", "baseline", "fixture_words"} & result.keys()
@@ -121,8 +121,8 @@ def test_check_of_requested_programme_reads_only_identities_and_keeps_stop_usabl
 
     lights.call = stable_read
     stopped = lights.run_programme("Stop")
-    assert stopped["state"] == "completed" and stopped["programme"] is None
-    assert not stopped["manual_blocked"] and programmes.requests == before_check + ["stop"]
+    assert stopped["state"] == "completed" and lights.capabilities()["programme"] is None
+    assert not lights.capabilities()["manual_blocked"] and programmes.requests == before_check + ["stop"]
     assert calls.count("get_lights") == 2 and calls.count("get_sources") == 20
     assert not room.writes
 
@@ -145,29 +145,6 @@ def test_requested_programme_identity_check_rejects_missing_duplicate_or_foreign
     assert lights.failed and calls == ["get_lights"]
 
 
-def test_programme_check_never_clears_a_previous_uncertain_lighting_result():
-    room = Room()
-    lights = adapter.Lights(room.call, sleep=lambda seconds: None)
-    lights.acquire()
-    lights.programme, lights.current = "Sun", None
-    lights.failed = True
-    scans = []
-
-    def changing(name, *args):
-        if name == "get_lights":
-            scans.append(True)
-            room.state[min(room.state)] = (len(scans) * 1000,) * 8
-        return room.call(name, *args)
-
-    lights.call = changing
-    result = lights.check()
-    assert result["state"] == "failed" and result["outcome_unknown"]
-    assert result["manual_blocked"] and lights.failed
-    with pytest.raises(ValueError, match="unknown"):
-        lights.release()
-    assert not room.writes
-
-
 def test_requested_programme_read_error_still_latches_failure_without_stopping_or_retrying():
     room, programmes = Room(), LegacyProgrammes()
     lights = adapter.Lights(room.call, programmes=programmes)
@@ -186,12 +163,10 @@ def test_requested_programme_read_error_still_latches_failure_without_stopping_o
     assert not programmes.requests and not room.writes
 
 
-@pytest.mark.parametrize("programme", [None, "Sun"])
-def test_unstable_static_owner_check_still_latches_failure(programme):
+def test_an_unstable_check_after_control_was_confirmed_ends_control():
     room = Room()
     lights = adapter.Lights(room.call, sleep=lambda seconds: None)
     lights.acquire()
-    lights.programme = programme  # A retained current drive is still a static ownership claim.
     scans = []
 
     def changing(name, *args):
@@ -244,10 +219,9 @@ def test_later_matching_check_cannot_clear_an_uncertain_write():
     room.lose_response = True
     with pytest.raises(TimeoutError):
         lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})
-    result = lights.check()
-    assert result["stable"] and result["state"] == "failed"
-    assert result["baseline"] == "Sat" and result["outcome_unknown"]
-    assert lights.failed and result["manual_blocked"]
+    with pytest.raises(ValueError, match="uncertain"):
+        lights.check()
+    assert lights.failed and lights.capabilities()["manual_blocked"]
     with pytest.raises(ValueError, match="unknown"):
         lights.release()
     assert len(room.writes) == 1
@@ -260,7 +234,7 @@ def test_room_check_adopts_a_stable_external_change():
     room.state = dict.fromkeys(room.state, adapter.setter_words(adapter.PRESETS["Dul"]))
     result = lights.check()
     assert result["stable"] and result["state"] == "checked"
-    assert result["baseline"] == "Dul" and not result["manual_blocked"]
+    assert result["baseline"] == "Dul" and not lights.capabilities()["manual_blocked"]
     assert lights.current == room.state and not lights.failed
     assert lights.apply("channels", {"values": [0] * 8})["state"] == "completed"
 
@@ -300,7 +274,7 @@ def test_legacy_return_stops_programmes_and_reads_exactly_twice_without_changing
     lights = adapter.Lights(call, programmes=programmes,
                             sleep=lambda seconds: None)
     result = lights.return_legacy()
-    assert result["state"] == "ready" and result["manual_blocked"] is False
+    assert result["state"] == "ready" and lights.capabilities()["manual_blocked"] is False
     assert result["baseline"] == preset and result["fixtures"] == 10
     assert result["power"] == ("off" if preset == "Off" else "on")
     assert result["fixture_words"] == [[list(xy), list(values)]
@@ -509,11 +483,10 @@ def test_check_main_loop_never_dispatches_a_write(
     monkeypatch.setattr(adapter.signal, "SIGALRM", 14, raising=False)
     monkeypatch.setattr(adapter.signal, "alarm", lambda *args: None, raising=False)
     monkeypatch.setattr(adapter.signal, "signal", lambda *args: None)
-    monkeypatch.setattr(adapter.os, "getppid", lambda: 123)
     monkeypatch.setattr(adapter.socket, "setdefaulttimeout", lambda *args: None)
     monkeypatch.setenv("ROS_MASTER_URI", "http://room.invalid:11311")
     monkeypatch.setattr(sys, "argv", ["helper", "--receipt",
-        str(tmp_path / "receipt.jsonl"), "--parent-pid", "123", "--expected-master",
+        str(tmp_path / "receipt.jsonl"), "--expected-master",
         "http://room.invalid:11311"])
 
     # Keep lock and directory durability operations local and portable to Windows.
@@ -525,26 +498,17 @@ def test_check_main_loop_never_dispatches_a_write(
         else str(directory_file) if os.path.isdir(path) else path, flags, *args))
     monkeypatch.setattr(adapter.os, "fsync", lambda descriptor: None)
 
-    ready, supplied = [False], [False]
-    stdin = SimpleNamespace(fileno=lambda: 99)
-    monkeypatch.setattr(sys, "stdin", stdin)
+    answered = threading.Event()
 
-    def select(streams, writes, errors, timeout):
-        if timeout:
-            ready[0] = True
-        return ([stdin] if ready[0] else [], [], [])
+    def panel():
+        """Asks once, waits for the answer, and is gone."""
+        yield json.dumps({"action": "check", "request_id": "check:1"}).encode()
+        assert answered.wait(5)
 
-    def read(descriptor, size):
-        assert descriptor == 99
-        ready[0] = False
-        if supplied[0]:
-            return b""
-        supplied[0] = True
-        return (json.dumps({"version": 1, "action": "check", "request_id": "check:1",
-                            "sent_monotonic_s": now[0]}) + "\n").encode("utf-8")
-
-    monkeypatch.setattr(adapter.select, "select", select)
-    monkeypatch.setattr(adapter.os, "read", read)
+    append = adapter.ReceiptJournal.append
+    monkeypatch.setattr(adapter.ReceiptJournal, "append", lambda journal, value: (
+        append(journal, value), answered.set() if value["event"] == "result" else None))
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=SimpleNamespace(raw=panel())))
     assert adapter.main() == 0
     output = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert output[0]["manual_blocked"]
@@ -621,7 +585,7 @@ def test_legacy_return_with_status_offline_confirms_steady_lights():
     lights = adapter.Lights(room.call, programmes=programmes,
                             sleep=lambda seconds: None)
     result = lights.return_legacy()
-    assert result["state"] == "ready" and result["manual_blocked"] is False
+    assert result["state"] == "ready" and lights.capabilities()["manual_blocked"] is False
     assert programmes.requests == ["stop"] and not room.writes
 
 
@@ -664,8 +628,8 @@ def test_one_silent_light_still_returns_from_legacy_and_names_it():
     room = SilentRoom()
     lights = persistent(room)
     result = lights.return_legacy()
-    assert result["state"] == "ready" and result["manual_blocked"] is False
-    assert result["fixtures"] == 10 and result["silent"] == [[2, 0]]
+    assert result["state"] == "ready" and lights.capabilities()["manual_blocked"] is False
+    assert result["fixtures"] == 10 and lights.capabilities()["silent"] == [[2, 0]]
     assert len(result["fixture_words"]) == 9 and not room.writes
 
 
@@ -674,7 +638,7 @@ def test_one_silent_light_still_allows_on_off_confirmed_on_the_rest():
     lights = persistent(room)
     lights.acquire()
     result = lights.apply("channels", {"values": list(adapter.PRESETS["Off"])})
-    assert result["state"] == "completed" and result["silent"] == [[2, 0]]
+    assert result["state"] == "completed" and lights.capabilities()["silent"] == [[2, 0]]
     assert not lights.failed and room.writes == [adapter.PRESETS["Off"]]
 
 

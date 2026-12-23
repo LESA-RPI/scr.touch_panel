@@ -187,7 +187,7 @@ def test_home_highlight_tracks_trusted_confirmation_across_navigation(view, them
     view.open_home()
     view.root.update()
     assert [button.cget("bg") for button in shown(view, "On", "Off")] == [view.control, view.accent]
-    view.recovery.mark_uncertain("A prior lighting result is unconfirmed")
+    view.recovery.mark_uncertain()
     view.light_state = "failed"
     view.refresh_page()
     view.root.update()
@@ -223,7 +223,7 @@ def test_warm_white_preset_only_applies_explicitly_and_keeps_lighting_guards(vie
     assert not requests and apply.cget("state") == "normal"
     apply.invoke()
     assert requests == [("cct", {"cct": 3500, "intensity": 1000})]
-    view.recovery.mark_uncertain("A previous test result was not confirmed")
+    view.recovery.mark_uncertain()
     view.light_state = "failed"
     view.lighting_feedback("Lighting result unconfirmed. Check before trying again.")
     view.refresh_page()
@@ -241,7 +241,7 @@ def test_lights_keeps_what_helps_and_every_control_inside_the_view(view, theme):
     worker = shared_worker(view)
     view.go("lights")
     view.root.update()
-    view.recovery.mark_uncertain("A previous test result was not confirmed")
+    view.recovery.mark_uncertain()
     view.light_state = "failed"
     view.lighting_feedback("Lighting result unconfirmed. Check before trying again.")
     view.refresh_page()

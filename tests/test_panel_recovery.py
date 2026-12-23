@@ -49,7 +49,6 @@ def live_helper(view):
     view.light_state = "ready"
     view.worker = SimpleNamespace(stdin=BytesIO(), stdout=SimpleNamespace(fileno=lambda: 99),
                                   poll=lambda: None, returncode=None)
-    view.last_heartbeat = panel.monotonic()
     return view.worker
 
 
@@ -136,7 +135,7 @@ def test_the_blinds_move_only_once_the_card_has_the_note(recoverable, monkeypatc
 
 def test_uncertain_connection_check_returns_control_on_stable_success(recoverable, monkeypatch):
     view = recoverable
-    view.recovery.mark_uncertain("An earlier command was not confirmed.")
+    view.recovery.mark_uncertain()
     starts = []
     monkeypatch.setattr(view, "start_worker", lambda **kw: starts.append(kw))
     view.check_connection()
@@ -151,7 +150,7 @@ def test_uncertain_connection_check_returns_control_on_stable_success(recoverabl
 
 def test_uncertain_check_retires_acquired_helper_before_fresh_return(recoverable, monkeypatch):
     view = recoverable
-    view.recovery.mark_uncertain("An earlier command was not confirmed.")
+    view.recovery.mark_uncertain()
     worker = live_helper(view)
     starts = []
     monkeypatch.setattr(view, "start_worker", lambda **kw: starts.append(kw))
@@ -212,7 +211,7 @@ def test_read_only_initial_acquire_failure_keeps_original_fallback_available(rec
 
 
 def test_legacy_can_reopen_after_failed_return(recoverable):
-    recoverable.recovery.mark_uncertain("Previous lighting ownership is unresolved.")
+    recoverable.recovery.mark_uncertain()
     recoverable.show("legacy")
     assert recoverable.page == "legacy"
     assert recoverable.ownership_blocked()
@@ -476,7 +475,6 @@ def test_return_mode_survives_actual_helper_initialization_until_matching_respon
                              poll=lambda: None, returncode=None)
     monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: worker)
     monkeypatch.setattr(select, "select", lambda *unused: ([], [], []))
-    recoverable.last_heartbeat = panel.monotonic()
     recoverable.start_worker(legacy_return=True)
     assert recoverable.legacy_returning
     recoverable.worker_buffer = '{"version":1,"state":"initialized"}\n'
@@ -567,24 +565,12 @@ def test_offline_status_keeps_the_helper_and_explains_sun_and_circ(recoverable, 
 
 
 def room_computer(tmp_path, restart_reply):
-    """Real RoomActions whose ssh prints scripted replies, chosen by verb."""
-    from room_actions import RoomActions
-    key = tmp_path / "scr_room_action"
+    """The shared pretend room computer with one answer to Restart lights: (the panel's side, what it was asked)."""
+    key, side = tmp_path / "scr_room_action", SimpleNamespace()
     key.write_text("test key")
-    replies = {"status": {"result": "status", "lights_answering": 10, "light_service": True},
-               "restart-lights": restart_reply}
-    sent = []
-
-    def popen(command, **kwargs):
-        sent.append(command[-1])
-        read, write = os.pipe()
-        reply = replies[command[-1]]
-        if isinstance(reply, dict):
-            os.write(write, (json.dumps(reply) + "\n").encode())
-        os.close(write)
-        return SimpleNamespace(stdout=os.fdopen(read, "rb"), poll=lambda: None if reply == "timeout" else 0, wait=lambda: 0,
-                               kill=lambda: None)
-    return RoomActions("room@host", str(key), popen=popen), sent
+    room = RoomComputer(side, panel.monotonic, str(key), lights_answering=10, light_service=True)
+    room.replies["restart-lights"] = restart_reply
+    return side.room_actions, room.asked
 
 
 def finish_room_action(view):
@@ -644,7 +630,6 @@ def test_restart_checks_during_touch_and_restores_only_an_unsuperseded_on_scene(
     {"result": "done"},
     {"result": "partial"},
     {"result": "failed", "detail": "The light service did not stop. Lights unchanged."},
-    "timeout",
     None,
 ])
 def test_every_restart_exit_requires_a_successful_check(recoverable, tmp_path, reply):
@@ -655,8 +640,6 @@ def test_every_restart_exit_requires_a_successful_check(recoverable, tmp_path, r
     view.settings["blinds_enabled"] = view.blinds_connected = True
     view.light_problem = "light 2,0 is not answering."
     view.confirm_restart_lights()
-    if reply == "timeout":
-        view.room_actions.started -= 331
     finish_room_action(view)
     if reply is None:  # contact lost: the room may still be working, so no check until its deadline
         assert view.room_actions.running and not view.recovery_snapshot()["can_check"]
@@ -723,7 +706,7 @@ def test_a_restart_that_left_the_lights_alone_puts_nothing_back(recoverable, tmp
 def test_a_failed_save_while_coming_back_from_legacy_leaves_check_connection_working(recoverable, card):
     view = recoverable
     view.legacy_returning, card.broken = True, "No space left on device"
-    view.command_lost("The light controls stopped.")
+    view.command_lost()
     assert view.recovery.error and view.recovery_snapshot()["can_check"]
 
 

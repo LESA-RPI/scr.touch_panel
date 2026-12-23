@@ -63,7 +63,7 @@ def test_undo_is_not_offered_while_the_lights_need_a_check(view):
     view.set_level(90, True)
     room.answer()
     assert view.undo_available()
-    view.recovery.mark_uncertain("Not confirmed")
+    view.recovery.mark_uncertain()
     assert not view.undo_available()
 
 

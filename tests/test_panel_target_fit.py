@@ -26,7 +26,7 @@ def test_home_says_why_the_blinds_cannot_move_and_always_offers_the_check(view):
     view.args.live_lights = True
     view.light_state = "disconnected"
     view.confirmed_light, view.confirmed_at = "Fid", panel.monotonic()
-    view.recovery.mark_uncertain("A previous test result was not confirmed")
+    view.recovery.mark_uncertain()
     view.light_state = "failed"
     for enabled, connected, reason in ((False, False, "Not connected"), (True, False, "Not connected"),
                                        (True, True, "Check the lights first")):

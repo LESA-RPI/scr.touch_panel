@@ -6,7 +6,7 @@ are noted first; without the note they do not start.
 
 import json
 import os
-from time import monotonic, time
+from time import monotonic
 
 from preferences import Saver
 
@@ -19,27 +19,23 @@ class LightingRecovery:
 
     STATUSES = ("normal", "uncertain", "legacy")
 
-    def __init__(self, path=None, clock=time):
-        self.path, self.clock, self.saver = os.fspath(path) if path else None, clock, None
+    def __init__(self, path=None):
+        self.path, self.saver = os.fspath(path) if path else None, None
         self.saving_since, self.request_id, self.returning = 0, None, False
-        self.state = {"version": 1, "status": "normal", "revision": 0, "restart_pending": False,
-                      "blinds_blocked": False,
-                      "reason": "", "updated_at": clock()}
+        self.state = {"status": "normal", "restart_pending": False, "blinds_blocked": False}
         if self.path is None:
             return
         self.saver = Saver(self.path)
         try:
             with open(self.path, encoding="utf-8") as stream:
-                raw = stream.read(8193)
-            value = json.loads(raw)
-            if isinstance(value, dict):
-                value = dict(self.state, **value)
-            if len(raw) > 8192 or not self._valid(value):
+                saved = json.load(stream)
+            saved = {key: saved[key] for key in self.state}
+            if saved["status"] not in self.STATUSES or {type(saved["restart_pending"]), type(saved["blinds_blocked"])} != {bool}:
                 raise ValueError("Invalid lighting recovery state")
-            self.state = value
+            self.state = saved
         except FileNotFoundError:
             pass
-        except (OSError, ValueError, TypeError, RecursionError, RuntimeError) as error:
+        except (OSError, ValueError, TypeError, KeyError, RecursionError) as error:
             self.saver.error = str(error) or "Lighting recovery state could not be read"
             self.state["status"] = "uncertain"  # Legacy may have had the lights: a check comes first
 
@@ -59,23 +55,8 @@ class LightingRecovery:
     def restart_pending(self):
         return self.state["restart_pending"]
 
-    @classmethod
-    def _valid(cls, value):
-        keys = {"version", "status", "revision", "reason", "updated_at", "restart_pending", "blinds_blocked"}
-        if not isinstance(value, dict) or set(value) != keys:
-            return False
-        if type(value["version"]) is not int or value["version"] != 1:
-            return False
-        if type(value["restart_pending"]) is not bool or type(value["blinds_blocked"]) is not bool:
-            return False
-        if value["status"] not in cls.STATUSES or type(value["revision"]) is not int or value["revision"] < 0:
-            return False
-        if not isinstance(value["reason"], str) or len(value["reason"]) > 240:
-            return False
-        return type(value["updated_at"]) in (float, int) and 0 <= value["updated_at"] < 1e15
-
     def _save(self, **changes):
-        self.state = dict(self.state, **changes, revision=self.state["revision"] + 1, updated_at=self.clock())
+        self.state = dict(self.state, **changes)
         if self.saver:
             if self.saver.settled.is_set():
                 self.saving_since = monotonic()
@@ -84,12 +65,6 @@ class LightingRecovery:
     def need_card(self):
         if self.error:
             raise RuntimeError(CARD_TROUBLE)
-
-    @staticmethod
-    def _text(value, limit, name):
-        if not isinstance(value, str) or not 1 <= len(value) <= limit or not value.strip() or any(ord(c) < 32 or ord(c) == 127 for c in value):
-            raise ValueError("Invalid " + name)
-        return value
 
     def begin_write(self, request_id, returning=False, blind=False):
         if blind:
@@ -100,10 +75,9 @@ class LightingRecovery:
             raise RuntimeError("A lighting command is already pending")
         if blind and self.state["blinds_blocked"]:
             raise RuntimeError("Blind movement must be checked first")
-        request_id = self._text(request_id, 160, "request ID")
         self.returning = returning
         if returning:
-            self.mark_uncertain("Lighting connection check did not finish.")
+            self.mark_uncertain()
         elif blind:
             self._save(blinds_blocked=True)
         self.request_id = request_id
@@ -112,16 +86,16 @@ class LightingRecovery:
         if request_id != self.request_id:
             raise ValueError("Lighting command result does not match")
         if self.returning:
-            self._save(status="normal", reason="", restart_pending=False)
+            self._save(status="normal", restart_pending=False)
         self.request_id = None
 
     def clear_blind_block(self):
         if self.state["blinds_blocked"]:
             self._save(blinds_blocked=False)
 
-    def mark_uncertain(self, reason):
+    def mark_uncertain(self):
         self.request_id = None
-        self._save(status="uncertain", reason=self._text(reason, 240, "recovery reason"))
+        self._save(status="uncertain")
 
     def retry(self):
         """Try the card again."""
@@ -140,10 +114,6 @@ class LightingRecovery:
 
     def finish_restart_check(self):
         self._save(restart_pending=False)
-
-    def ready(self, stable=False):
-        if stable is not True or self.state["status"] != "normal":
-            raise RuntimeError("A bounded lighting connection check is required")
 
     def public(self):
         status = "uncertain" if self.restart_pending else self.state["status"]

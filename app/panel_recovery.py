@@ -68,11 +68,11 @@ class PanelRecovery:
         elif not self.ownership_blocked():
             self.start_worker()
 
-    def command_lost(self, reason):
+    def command_lost(self):
         recovery = self.recovery
         returning, self.legacy_returning = self.legacy_returning, False
         if returning:
-            recovery.mark_uncertain(reason)
+            recovery.mark_uncertain()
         elif recovery.request_id:
             recovery.finish_write(recovery.request_id)
             self.reconnect_after_exit = True
@@ -505,7 +505,7 @@ class PanelRecovery:
             if self.legacy_process is not None:
                 self.stop_legacy()
             else:
-                self.recovery.mark_uncertain("Legacy could not start. Press Check connection.")
+                self.recovery.mark_uncertain()
             self.status_text.set("Legacy could not start. Press Check connection.")
             return False
 
@@ -571,7 +571,7 @@ class PanelRecovery:
             if state == "ready" and response.get("fixtures") == 10 and not response.get("manual_blocked"):
                 self.recovery.finish_write(request["request_id"])
             else:
-                self.recovery.mark_uncertain("Lighting control could not be returned. Press Check connection to try again.")
+                self.recovery.mark_uncertain()
         elif action in WRITES:
             # Confirmed or not, the panel still owns the lights. A failed result
             # ends the helper; a fresh one reads the lights before the next change.
@@ -583,10 +583,9 @@ class PanelRecovery:
                 self.reconnect_after_exit = True
         elif action == "acquire" and state == "ready":
             if response.get("fixtures") != 10:
-                self.recovery.mark_uncertain("Installed lights differ from the expected ten.")
+                self.recovery.mark_uncertain()
                 self.fail_worker("Installed lights differ from the expected ten. Ask at the CSCMS Suite (CII 7015).")
             else:
-                self.recovery.ready(stable=True)
                 if self.recovery.restart_pending:
                     if not self.request("check"):
                         self.fail_worker("Lighting could not be read. Press Check connection to try again.")

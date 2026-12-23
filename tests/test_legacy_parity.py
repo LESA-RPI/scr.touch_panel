@@ -53,7 +53,7 @@ def test_gradient_reproduces_original_ten_fixture_pattern_and_release_does_nothi
     assert not room.writes  # Never replace the spatial pattern with sources_all.
     assert result["scene"] == "Gradient" and result["power"] == "on"
     assert "words" not in result and len(result["fixture_words"]) == 10
-    assert result["manual_blocked"] is False
+    assert lights.capabilities()["manual_blocked"] is False
     assert lights.release()["preserved"]
     assert room.state == expected and len(room.actions) == 10
 
@@ -79,8 +79,8 @@ def test_programme_uses_existing_owner_and_survives_interface_release(name):
     lights.acquire()
     result = lights.run_programme(name)
     assert programmes.requests == ["stop both", name]
-    assert result["programme"] == name
-    assert result["manual_blocked"] and "asked to start" in result["detail"]
+    assert lights.capabilities()["programme"] == name
+    assert lights.capabilities()["manual_blocked"] and "asked to start" in result["detail"]
     assert room.actions == room.writes == []
     lights.release()
     assert programmes.requests == ["stop both", name]
@@ -90,7 +90,7 @@ def test_stop_is_available_without_baseline_and_qualifies_static_controls():
     room, programmes = Devices(), Programmes()
     lights = owner(room, programmes=programmes)
     result = lights.run_programme("Stop")
-    assert result["programme"] is None and not result["manual_blocked"]
+    assert lights.capabilities()["programme"] is None and not lights.capabilities()["manual_blocked"]
     assert lights.baseline == room.state
     lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})
     assert programmes.requests == ["stop both"]  # already stopped: no second round trip
@@ -115,7 +115,7 @@ def test_manual_command_stops_original_programme_and_rebases_after_quiescence():
     room.state = dict.fromkeys(room.state, adapter.setter_words(adapter.PRESETS["Dul"]))
     result = lights.apply("channels", {"values": list(adapter.PRESETS["Sat"])})
     assert programmes.requests == ["stop both", "Sun", "stop both"]
-    assert result["programme"] is None and not result["manual_blocked"]
+    assert lights.capabilities()["programme"] is None and not lights.capabilities()["manual_blocked"]
     assert len(room.writes) == 1
 
 
@@ -206,9 +206,9 @@ def test_invalid_programme_and_blind_actions_have_no_side_effects():
     room, programmes = Devices(), Programmes()
     lights = owner(room, programmes=programmes, blinds_connected=True)
     for name in ("sun;anything", "auto", ""):
-        with pytest.raises(ValueError, match="Unknown"):
+        with pytest.raises(adapter.Refused):
             lights.run_programme(name)
-        with pytest.raises(ValueError, match="Unknown"):
+        with pytest.raises(adapter.Refused):
             lights.move_blinds(name)
     assert not lights.failed and not lights.blinds_failed
     assert room.actions == room.writes == programmes.requests == []

@@ -10,7 +10,7 @@ ExecStart=/bin/bash %h/scr-panel/current/app/start_panel.sh
 NotifyAccess=main
 WatchdogSignal=SIGKILL
 Restart=on-failure
-# Longer than the 10 s after which a light helper that lost its panel lets go of the lights by itself.
+# Time for a light helper that lost its panel to finish its last reading and let go of the lights.
 RestartSec=15
 # Only the panel is told to stop: it closes its light helper and Legacy in the right order.
 KillMode=process
