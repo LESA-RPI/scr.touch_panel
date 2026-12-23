@@ -1,0 +1,144 @@
+"""Real HTTP and private socket transport, with a mocked room controller only."""
+
+import json
+import threading
+import time
+
+import pytest
+
+from controller import Controller
+from test_browser_status import request, server
+from panel_control import Bridge
+from panel_remote import execute
+
+
+@pytest.fixture
+def owner_socket(tmp_path, monkeypatch, remote_owner):
+    pytest.importorskip("fcntl")
+    bridge = Bridge(str(tmp_path / "owner.sock"))
+    calls = []
+    current = {"session": "current", "can": {"on": ""}}
+
+    def preset(name):
+        calls.append(name)
+        current["session"] = "after-write"
+        # Model a lost controller response: future writes stay blocked.
+        current["can"] = {"on": "Lighting unavailable."}
+        remote_owner.light_state = "failed"
+
+    owner = remote_owner
+    owner.activity = lambda *a: None
+    owner.preset = preset
+    stopped = threading.Event()
+    paused = threading.Event()
+
+    def drain():
+        while not stopped.wait(0.01):
+            if not paused.is_set():
+                bridge.drain(current["session"], lambda page: dict(current, pages={page: []}), lambda value: execute(owner, value))
+
+    worker = threading.Thread(target=drain, daemon=True)
+    worker.start()
+    try:
+        yield bridge, calls, current, paused
+    finally:
+        stopped.set()
+        worker.join(3)
+        bridge.close()
+
+
+def test_http_socket_duplicate_stale_and_uncertain_results(server, owner_socket):
+    bridge, calls, current, paused = owner_socket
+    server.controller = Controller(str(bridge.path))
+    headers = {
+        "Origin": "http://" + server.expected_host,
+        "X-SCR-Token": server.control_nonce,
+        "Content-Type": "application/json",
+    }
+    value = {
+        "id": "socket-command-00001",
+        "session": "current",
+        "action": "preset",
+        "arguments": {"name": "Sat"},
+    }
+
+    def send(value):
+        code, raw, _ = request(
+            server, "POST", "/api/command", headers, json.dumps(value)
+        )
+        return code, json.loads(raw)
+
+    first = send(value)
+    assert first[0] == 202 and calls == ["Sat"]
+    assert send(value) == first and calls == ["Sat"]
+    assert send(dict(value, arguments={"name": "Dul"}))[0] == 409
+    assert send(dict(value, id="socket-command-00002"))[0] == 409
+    assert (
+        send(dict(value, id="socket-command-00003", session="after-write"))[0] == 409
+    )
+    assert calls == ["Sat"]
+    code, raw, _ = request(server, "GET", "/api/controller?page=help%2FBlinds")
+    snapshot = json.loads(raw)
+    assert code == 200 and snapshot["available"] and snapshot["can"]["on"] and list(snapshot["pages"]) == ["help/Blinds"]
+    assert any(
+        r["id"] == value["id"] and r["code"] == 202 for r in snapshot["receipts"]
+    )
+
+
+def test_socket_timeout_expires_without_late_write_or_automatic_retry(
+    server, owner_socket
+):
+    bridge, calls, current, paused = owner_socket
+    paused.set()
+    server.controller = Controller(str(bridge.path))
+    headers = {
+        "Origin": "http://" + server.expected_host,
+        "X-SCR-Token": server.control_nonce,
+        "Content-Type": "application/json",
+    }
+    value = {
+        "id": "expired-socket-command-01",
+        "session": "current",
+        "action": "preset",
+        "arguments": {"name": "Sat"},
+    }
+    code, raw, _ = request(server, "POST", "/api/command", headers, json.dumps(value))
+    assert code == 503 and "do not retry" in json.loads(raw)["detail"]
+    paused.clear()
+    limit = time.monotonic() + 2
+    while not bridge.requests.empty() and time.monotonic() < limit:
+        time.sleep(0.01)
+    assert bridge.requests.empty() and not calls
+
+
+def test_power_replay_keeps_original_receipt_after_owner_state_changes():
+    import queue
+
+    bridge = Bridge.__new__(Bridge)
+    bridge.requests = queue.Queue()
+    bridge.receipts = {}
+    calls = []
+    revision = ["current"]
+    value = {
+        "id": "confirmed-power-replay-01",
+        "session": "current",
+        "action": "power",
+        "arguments": {"operation": "reboot", "confirmed": True, "acknowledged": True},
+    }
+
+    def execute_power(value):
+        calls.append(value)
+        revision[0] = "saving-and-releasing"
+        return {"ok": True, "code": 202}
+
+    for unused in range(2):
+        item = {
+            "value": value,
+            "deadline": time.monotonic() + 2,
+            "cancelled": False,
+            "done": threading.Event(),
+        }
+        bridge.requests.put(item)
+        bridge.drain(revision[0], None, execute_power)
+        assert item["reply"]["code"] == 202
+    assert calls == [value]

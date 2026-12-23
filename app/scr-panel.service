@@ -1,0 +1,17 @@
+# Runs the touch panel and starts it again after a crash or a freeze. deploy.py installs this file;
+# the desktop's autostart entry starts it (WORKFLOWS.md).
+[Unit]
+Description=Smart Conference Room touch panel
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/bin/bash %h/scr-panel/current/app/start_panel.sh
+# The panel reports in every second once it is up; the minute it allows itself is in still_alive().
+NotifyAccess=main
+WatchdogSignal=SIGKILL
+Restart=on-failure
+# Time for a light helper that lost its panel to finish its last reading and let go of the lights.
+RestartSec=15
+# Only the panel is told to stop: it closes its light helper and Legacy in the right order.
+KillMode=process
+TimeoutStopSec=45

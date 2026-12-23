@@ -1,0 +1,27 @@
+"""Primary touch destinations stay put; focus and confirmation stay explicit."""
+
+
+
+def test_primary_navigation_keeps_its_touch_positions(view):
+    view.root.update()
+    buttons = (view.rail_buttons[0], view.rail_buttons[1], view.rail_buttons[2], view.rail_buttons[4])
+    positions = [(b.winfo_rootx(), b.winfo_rooty(), b.winfo_width(), b.winfo_height()) for b in buttons]
+    for page in ("help", "lights", "settings", "home"):
+        view.go(page)
+        view.root.update()
+        assert all(b.winfo_ismapped() for b in buttons)
+        assert [(b.winfo_rootx(), b.winfo_rooty(), b.winfo_width(), b.winfo_height()) for b in buttons] == positions
+    assert view.page_title.cget("text") == "Smart Conference Room"
+
+
+def test_keyboard_focus_is_visible_without_touch_halo_or_touch_guard_changes(view):
+    button = view.rail_buttons[0]
+    button.focus_force()
+    view.root.update()
+    view.press_active = True
+    view.button_focus(True)
+    assert button.cget("highlightcolor") == view.ink
+    view.button_focus(False)
+    assert button.cget("highlightcolor") == button.cget("bg")
+    assert view.press_active is True
+    view.press_active = False
